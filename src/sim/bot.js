@@ -1,0 +1,80 @@
+// Bot riders. Every so often each bot tries a few steering plans in a quick
+// look-ahead and keeps the one that survives longest, with a pull toward pickups.
+// Skill (0..1) sets how far ahead it looks, how fast it reacts and how often it slips.
+import { BIKE, PICKUPS } from '../config.js';
+import { hitsSomething } from './race.js';
+
+const PLANS = [
+  [-1, -1], [0, 0], [1, 1],
+  [-1, 0], [1, 0],
+  [-1, 1], [1, -1],
+];
+
+export function createBrain(skill, rand) {
+  return { skill, rand, next: 0, plan: PLANS[1], planT: 0, half: 0.4 };
+}
+
+// Distance from a point to the wall another bike will have laid by time t,
+// assuming it keeps its current speed and sideways drift.
+function nearPredictedWall(o, t, s, x) {
+  const es = o.s + o.v * t, ex = o.x + o.vx * t;
+  if (s > es - 2 || s < o.s) return false;
+  const u = (s - o.s) / (es - o.s || 1);
+  return Math.abs(x - (o.x + (ex - o.x) * u)) < 1.1;
+}
+
+function simulatePlan(race, b, plan, horizon, dt, others) {
+  const R = race.R;
+  const thMax = race.track.thMax;
+  let s = b.s, th = b.th, om = b.om;
+  const half = horizon / 2;
+  let score = 0;
+  for (let t = dt; t <= horizon; t += dt) {
+    const input = t < half ? plan[0] : plan[1];
+    const acc = (-BIKE.GRAVITY * Math.sin(th) + input * BIKE.STEER) / R - BIKE.LATERAL_DAMP * om;
+    om += acc * dt;
+    const s0 = s, x0 = th * R;
+    th += om * dt;
+    if (Math.abs(th) > thMax) { th = Math.sign(th) * thMax; om = 0; }
+    s += b.v * dt;
+    if (hitsSomething(race, b, s0, x0, s, th * R, 0)) return -1000 + t * 100;
+    for (const o of others) if (nearPredictedWall(o, t, s, th * R)) return -600 + t * 100;
+    for (const p of race.pickups) {
+      if (Math.abs(p.s - s) < PICKUPS.RADIUS_S && Math.abs((p.th - th) * R) < PICKUPS.RADIUS_X) score += 25;
+    }
+  }
+  // Mild preference for the lower part of the pipe, where there is room to dodge.
+  return score - Math.abs(th) * 3;
+}
+
+export function botInput(race, b, brain) {
+  if (!b.alive || b.air) return b.air ? 0 : brain.plan[0];
+  brain.planT += 1 / 60;
+  if (race.t < brain.next) {
+    return brain.planT < brain.half ? brain.plan[0] : brain.plan[1];
+  }
+  const { skill, rand } = brain;
+  brain.next = race.t + 0.25 - skill * 0.17 + rand() * 0.05;
+
+  const horizon = 0.55 + skill * 0.6;
+  const R = race.R;
+  const others = [];
+  for (const o of race.bikes) {
+    if (o === b || !o.alive || o.air) continue;
+    if (o.s < b.s - 20 || o.s > b.s + 80) continue;
+    others.push({ s: o.s, x: o.th * R, v: o.v, vx: o.om * R * 0.5 });
+  }
+  let best = PLANS[1], bestScore = -Infinity;
+  for (const plan of PLANS) {
+    let sc = simulatePlan(race, b, plan, horizon, 1 / 30, others);
+    if (plan === brain.plan) sc += 2; // don't dither
+    sc += (rand() - 0.5) * 6;          // personality
+    if (sc > bestScore) { bestScore = sc; best = plan; }
+  }
+  // Lower-skill bots sometimes make a bad call.
+  if (rand() < (1 - skill) * 0.08) best = PLANS[Math.floor(rand() * PLANS.length)];
+  brain.plan = best;
+  brain.half = horizon / 2;
+  brain.planT = 0;
+  return best[0];
+}

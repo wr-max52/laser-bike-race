@@ -1,0 +1,21 @@
+// Antes and payouts. Everyone antes the same amount; the house takes its cut from
+// every ante; whoever is still alive at the end splits what is left.
+import { ECONOMY } from '../config.js';
+
+export function settle(racerIds, survivorIds, ante = ECONOMY.ANTE, cut = ECONOMY.HOUSE_CUT) {
+  const antes = racerIds.length * ante;
+  const houseTake = Math.round(antes * cut);
+  const pot = antes - houseTake;
+  const payouts = {};
+  for (const id of racerIds) payouts[id] = 0;
+
+  let share = 0;
+  if (survivorIds.length > 0) {
+    share = Math.floor(pot / survivorIds.length);
+    for (const id of survivorIds) payouts[id] = share;
+  } else if (ECONOMY.NO_SURVIVORS === 'refund') {
+    share = Math.floor(pot / racerIds.length);
+    for (const id of racerIds) payouts[id] = share;
+  }
+  return { ante, antes, houseTake, pot, share, payouts, survivors: survivorIds.length };
+}

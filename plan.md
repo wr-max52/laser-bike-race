@@ -1,0 +1,47 @@
+# Plan for a laser-bike racing multiplayer game mobile supported
+The race track is a long halfpipe that winds around and defies gravity (bikes always move down toward the bottom of the track) and each bike has a trail of laser wall behind it that other bikes could crash into a wreck and lose the race. Each race is about 1 minute long, and all living players split the defeated players ante, minus the house takes a bit from each ante. There are power ups and boosts and things along the track like 5 racers and immediately 3 boosts available but if they are used they disapear.
+
+# Gameplay
+There are only 2 controls, left and right, all bikes start the same speed, but boosts and power ups are picked up only after the race starts. bikes can jump from the edge of the halfpipe and will land back on the pipe. hitting a laser wall or a barrier or roadblock destroys your bike and it explods and you lose and can spectate. 
+
+# Scenery and style
+It's neon cyber punk pixel art. 3rd person chase camera. They are neon sci fy motocycles with cyborgs riding them. Each bike is a different color. The only thing you can select is the color before the race starts.
+
+# Race entry and betting
+1. Select your bike color.
+2. Press Start. Pressing Start places a bet of 1000 to enter the race. That 1000 is your ante.
+3. When the race ends, every player still alive splits the antes of the defeated players, after the house takes its cut from each ante. 
+
+
+# Decisions made in the first build
+These fill gaps in the plan above. All numbers live in `src/config.js` and are easy to change.
+- **Currency:** in-game credits only (no real money). New players start with 10,000. If you can't cover the 1,000 ante, a "refill" button tops you up for free.
+- **House cut:** 5% of every ante. With 5 racers: 5,000 in antes, 250 to the house, 4,750 split between survivors.
+- **Nobody survives:** every racer gets their ante back minus the house cut.
+- **Pickups:** 2 kinds. A boost is a speed burst for 2.5s. A shield absorbs one crash. With 5 racers there are 3 pickups on the track at a time. A used one disappears and a new one appears ahead of the leader.
+- **Laser walls:** they last 5 seconds behind each bike, then fade. They switch on 1.5s after GO so the starting grid can spread out. A bike in the air above a wall clears it.
+- **Jumps:** ride off the lip with sideways speed and you fly straight up, then land back on the same wall.
+- **Track:** generated from a seed. Each race gets a new track with loops, corkscrews and hairpins. Gravity always pulls toward the bottom of the pipe, so the track can go upside down.
+
+# Build status
+Built. To play:
+- Desktop: `npm install`, then `npm run dev`, then open http://localhost:5173.
+- Phone (needed for tilt): `npm run phone`, then open `https://<this computer's Wi-Fi IP>:5443` on a phone on the same Wi-Fi. The certificate is self-signed, so the phone warns once; tap through the warning.
+- Full loop: pick a color, Start bets 1,000, 3-2-1 countdown, 60s race, results with the pot math, payout added to your credits (saved in the browser).
+- You against 4 bots. Bots look ahead and dodge walls and roadblocks, chase pickups, and vary in skill.
+- Chase camera that follows the pipe through loops, pixel-art rendering at about 270px tall, neon trails, explosions, spectating after you wreck (tap to switch bikes).
+- Keyboard (arrows or A/D) and touch (hold the left or right half of the screen; on-screen ◀ ▶ pads light up while held). Synth sound effects.
+- Optional **tilt steer** on phones: a toggle pinned to the top of the screen. Tilt the phone like a steering wheel. Tilt gives gentle steering for small angles and full lock at about 20°. "Straight" is however you're holding the phone at GO, and a re-center button resets it. Touch still works while tilt is on. The setting is remembered.
+- Phone layouts for both upright and sideways screens.
+- Tracks never pass through themselves: loops exit off to the side of their entry, the generator steers away from earlier parts of the track, and any layout that still overlaps is regenerated.
+
+Code layout:
+- `src/sim/`: race rules with no rendering (track, race, bots, payouts). It's written so a server can run the same code.
+- `src/render/`: Three.js scenery, bikes, trails, camera.
+- `src/main.js`: menu, betting, HUD, results.
+
+# Next steps
+1. **Real multiplayer:** a Node WebSocket server runs `src/sim` as the authority; players send only left/right; bots fill empty seats.
+2. **Accounts and a server-side wallet,** so credits can't be edited in the browser.
+3. **Balance pass** from play-testing: gravity, wall life, obstacle density, bot skill.
+4. **More scenery:** a neon city around the track and a bloom glow.

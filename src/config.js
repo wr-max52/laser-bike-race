@@ -1,0 +1,81 @@
+// Every tunable number in one place. The simulation (src/sim) only reads from here,
+// so a future multiplayer server can import the same values.
+
+export const ECONOMY = {
+  ANTE: 1000,              // what pressing Start bets
+  HOUSE_CUT: 0.05,         // house takes 5% of every ante
+  STARTING_BALANCE: 10000, // new players start with this many credits
+  REFILL_AMOUNT: 10000,    // free top-up when a player can't afford the ante
+  // If every bike wrecks, each racer gets their ante back minus the house cut.
+  NO_SURVIVORS: 'refund',
+};
+
+export const RACE = {
+  RACERS: 5,
+  COUNTDOWN: 3,            // seconds before the race starts
+  DURATION: 60,            // seconds of racing
+  TICK: 1 / 60,            // fixed simulation step
+  START_S: 30,             // where the start grid sits along the track
+};
+
+export const TRACK = {
+  LENGTH: 7500,            // meters; long enough for 60s at full boost
+  STEP: 2,                 // meters between track samples
+  RADIUS: 11,              // halfpipe radius
+  TH_MAX: 1.5,             // angle of the lip from the bottom (radians, ~86°)
+  STRAIGHT_START: 250,     // straight run-up before the track starts winding
+};
+
+export const BIKE = {
+  SPEED_START: 48,         // m/s, everyone the same
+  SPEED_END: 64,           // base speed ramps up over the race
+  SPEED_RESPONSE: 2.5,     // how fast speed moves toward its target
+  GRAVITY: 24,             // track-relative gravity, always toward the bottom of the pipe
+  STEER: 38,               // lateral acceleration from holding left or right
+  LATERAL_DAMP: 1.3,       // lateral friction
+  LAUNCH_KEEP: 0.85,       // share of lateral speed kept when flying off the lip
+  LAND_KEEP: 0.6,          // share of vertical speed kept when landing back on the wall
+  BUMP: 4,                 // lateral push when two bikes touch
+};
+
+export const TRAIL = {
+  LIFE: 5,                 // seconds a laser wall stays up
+  SAMPLE: 1 / 20,          // seconds between trail points
+  HEIGHT: 1.6,             // wall height; an airborne bike above this clears it
+  HALF_WIDTH: 0.45,        // touching closer than this to a wall wrecks you
+  ARM_AFTER: 1.5,          // walls switch on this many seconds after GO, so the grid can spread out
+};
+
+export const PICKUPS = {
+  // With 5 racers there are 3 pickups on the track at once; a used one disappears
+  // and a new one appears further ahead of the leader.
+  countFor: (racers) => Math.max(1, racers - 2),
+  SPAWN_AHEAD_MIN: 140,
+  SPAWN_AHEAD_MAX: 420,
+  RADIUS_S: 3,
+  RADIUS_X: 2,
+  BOOST_TIME: 2.5,
+  BOOST_SPEED: 32,
+  SHIELD_INVULN: 1.0,      // seconds of grace after a shield absorbs a crash
+  SHIELD_CHANCE: 0.3,      // the rest are boosts
+};
+
+export const OBSTACLES = {
+  FIRST: 380,
+  GAP_MIN: 70,
+  GAP_MAX: 150,
+  HEIGHT: 2.4,
+};
+
+export const COLORS = [
+  { name: 'Cyan', hex: '#00f0ff' },
+  { name: 'Magenta', hex: '#ff2bd6' },
+  { name: 'Yellow', hex: '#ffe600' },
+  { name: 'Lime', hex: '#39ff14' },
+  { name: 'Orange', hex: '#ff7a00' },
+  { name: 'Red', hex: '#ff2a3a' },
+  { name: 'Violet', hex: '#a35cff' },
+  { name: 'White', hex: '#f2f2ff' },
+];
+
+export const BOT_NAMES = ['VOLT', 'NYX', 'RAZOR', 'HEX', 'ZERO', 'KIRA', 'BYTE', 'GLITCH', 'ION', 'RUNE'];

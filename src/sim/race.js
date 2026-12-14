@@ -1,0 +1,285 @@
+// Race simulation. Pure logic with no rendering, so it can later run on a server
+// for real multiplayer. Each bike is described in track space:
+//   s  distance along the track      th  angle around the pipe (0 = bottom)
+//   om angular speed around the pipe h   height above the lip while airborne
+import { RACE, TRACK, BIKE, TRAIL, PICKUPS, OBSTACLES } from '../config.js';
+import { buildTrack } from './track.js';
+import { mulberry32, range } from './rng.js';
+import { settle } from './economy.js';
+
+const BIKE_LEN = 2.4;
+
+export function createRace({ seed, racers }) {
+  const track = buildTrack(seed);
+  const rand = mulberry32(seed ^ 0x9e3779b9);
+  const R = track.radius;
+  const n = racers.length;
+
+  const bikes = racers.map((r, i) => {
+    const th = n === 1 ? 0 : -0.8 + (1.6 * i) / (n - 1);
+    return {
+      ...r,
+      s: RACE.START_S, prevS: RACE.START_S,
+      th, prevTh: th, om: 0,
+      v: BIKE.SPEED_START,
+      h: 0, hv: 0, air: false, airTime: 0,
+      alive: true, wreckT: 0, cause: null,
+      boost: 0, shield: false, invuln: 0,
+      input: 0,
+      trail: [], trailClock: 0,
+    };
+  });
+
+  // Roadblocks along the whole track, decided up front from the seed.
+  const obstacles = [];
+  for (let s = OBSTACLES.FIRST; s < track.length - 50; s += range(rand, OBSTACLES.GAP_MIN, OBSTACLES.GAP_MAX)) {
+    const count = rand() < 0.3 ? 2 : 1;
+    let lastC = null;
+    for (let k = 0; k < count; k++) {
+      let c = range(rand, -1.25, 1.25);
+      if (lastC !== null && Math.abs(c - lastC) < 0.9) c = lastC > 0 ? lastC - 1.1 : lastC + 1.1;
+      lastC = c;
+      const half = range(rand, 0.14, 0.32);
+      obstacles.push({ s: s + k * range(rand, 0, 18), len: range(rand, 3, 6), th0: c - half, th1: c + half, height: OBSTACLES.HEIGHT });
+    }
+  }
+  obstacles.sort((a, b) => a.s - b.s);
+
+  const race = {
+    seed, track, rand, R,
+    t: -RACE.COUNTDOWN,
+    phase: 'countdown',
+    bikes, obstacles,
+    pickups: [], pickupId: 0,
+    events: [],
+    result: null,
+  };
+  for (let i = 0; i < PICKUPS.countFor(n); i++) spawnPickup(race, RACE.START_S + 60 + i * 90);
+  return race;
+}
+
+function spawnPickup(race, minS) {
+  const { rand } = race;
+  for (let tries = 0; tries < 20; tries++) {
+    const s = minS + range(rand, 0, PICKUPS.SPAWN_AHEAD_MAX - PICKUPS.SPAWN_AHEAD_MIN);
+    const th = range(rand, -1.2, 1.2);
+    const blocked = race.obstacles.some((o) => Math.abs(o.s - s) < 18 && th > o.th0 - 0.25 && th < o.th1 + 0.25);
+    const crowded = race.pickups.some((p) => Math.abs(p.s - s) < 25);
+    if (blocked || crowded) continue;
+    race.pickups.push({ id: race.pickupId++, s, th, type: rand() < PICKUPS.SHIELD_CHANCE ? 'shield' : 'boost' });
+    return;
+  }
+}
+
+export function leader(race) {
+  let best = null;
+  for (const b of race.bikes) if (b.alive && (!best || b.s > best.s)) best = b;
+  return best;
+}
+
+export function aliveCount(race) {
+  return race.bikes.reduce((n, b) => n + (b.alive ? 1 : 0), 0);
+}
+
+// One fixed step. inputs: { [bikeId]: -1 | 0 | 1 }
+export function step(race, inputs) {
+  const dt = RACE.TICK;
+  race.events.length = 0;
+  race.t += dt;
+
+  if (race.phase === 'countdown') {
+    if (race.t >= 0) { race.phase = 'racing'; race.events.push({ type: 'go' }); }
+    return;
+  }
+  if (race.phase === 'finished') return;
+
+  const progress = Math.min(1, race.t / RACE.DURATION);
+  const baseSpeed = BIKE.SPEED_START + (BIKE.SPEED_END - BIKE.SPEED_START) * progress;
+  const { R } = race;
+  const thMax = race.track.thMax;
+
+  for (const b of race.bikes) {
+    if (!b.alive) continue;
+    b.input = inputs[b.id] || 0;
+    b.prevS = b.s; b.prevTh = b.th;
+
+    const target = baseSpeed + (b.boost > 0 ? PICKUPS.BOOST_SPEED : 0);
+    b.v += (target - b.v) * Math.min(1, BIKE.SPEED_RESPONSE * dt);
+    b.boost = Math.max(0, b.boost - dt);
+    b.invuln = Math.max(0, b.invuln - dt);
+
+    if (!b.air) {
+      const acc = (-BIKE.GRAVITY * Math.sin(b.th) + b.input * BIKE.STEER) / R - BIKE.LATERAL_DAMP * b.om;
+      b.om += acc * dt;
+      b.th += b.om * dt;
+      if (Math.abs(b.th) >= thMax) {
+        const sg = Math.sign(b.th);
+        b.th = sg * thMax;
+        if (b.om * sg > 0.05) {
+          // Off the lip: fly straight up out of the pipe and fall back onto the same wall.
+          b.air = true; b.airTime = 0;
+          b.h = 0; b.hv = Math.abs(b.om) * R * BIKE.LAUNCH_KEEP;
+          b.om = 0;
+          race.events.push({ type: 'jump', id: b.id });
+        } else b.om = 0;
+      }
+    } else {
+      b.airTime += dt;
+      b.hv -= BIKE.GRAVITY * dt;
+      b.h += b.hv * dt;
+      if (b.h <= 0) {
+        const sg = Math.sign(b.th);
+        b.air = false; b.h = 0;
+        b.om = -sg * (Math.abs(b.hv) * BIKE.LAND_KEEP) / R;
+        b.th = sg * (thMax - 0.001);
+        race.events.push({ type: 'land', id: b.id });
+      }
+    }
+    b.s += b.v * dt;
+
+    // Laser trail: drop a point on a timer while on the pipe; break the wall while airborne.
+    b.trailClock += dt;
+    if (b.air) {
+      if (b.trail.length && !b.trail[b.trail.length - 1].gap) b.trail.push({ s: b.s, x: b.th * R, t: race.t, gap: true });
+    } else if (b.trailClock >= TRAIL.SAMPLE && race.t >= TRAIL.ARM_AFTER) {
+      b.trailClock = 0;
+      b.trail.push({ s: b.s, x: b.th * R, t: race.t, gap: false });
+    }
+  }
+
+  // Fade old trail points, including those of wrecked bikes.
+  for (const b of race.bikes) {
+    while (b.trail.length && race.t - b.trail[0].t > TRAIL.LIFE) b.trail.shift();
+  }
+
+  collide(race);
+
+  // Pickups
+  for (const b of race.bikes) {
+    if (!b.alive || b.air) continue;
+    for (let i = race.pickups.length - 1; i >= 0; i--) {
+      const p = race.pickups[i];
+      if (Math.abs(p.s - b.s) < PICKUPS.RADIUS_S && Math.abs((p.th - b.th) * R) < PICKUPS.RADIUS_X) {
+        race.pickups.splice(i, 1);
+        if (p.type === 'boost') b.boost = PICKUPS.BOOST_TIME;
+        else b.shield = true;
+        race.events.push({ type: 'pickup', id: b.id, kind: p.type });
+      }
+    }
+  }
+  const lead = leader(race);
+  const want = PICKUPS.countFor(race.bikes.length);
+  if (lead) {
+    // Drop pickups the whole pack has passed, then top back up ahead of the leader.
+    let last = Infinity;
+    for (const b of race.bikes) if (b.alive) last = Math.min(last, b.s);
+    race.pickups = race.pickups.filter((p) => p.s > last - 10);
+    while (race.pickups.length < want) spawnPickup(race, lead.s + PICKUPS.SPAWN_AHEAD_MIN);
+  }
+
+  if (race.t >= RACE.DURATION || aliveCount(race) === 0) finish(race);
+}
+
+function wreck(race, b, cause) {
+  if (b.shield) {
+    b.shield = false;
+    b.invuln = PICKUPS.SHIELD_INVULN;
+    race.events.push({ type: 'shield', id: b.id });
+    return;
+  }
+  b.alive = false;
+  b.wreckT = race.t;
+  b.cause = cause;
+  b.boost = 0;
+  race.events.push({ type: 'wreck', id: b.id, cause });
+}
+
+// Distance from point (px,py) to segment (ax,ay)-(bx,by)
+function segDist(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay;
+  const l2 = dx * dx + dy * dy;
+  let t = l2 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+function segCross(ax, ay, bx, by, cx, cy, dx, dy) {
+  const d = (bx - ax) * (dy - cy) - (by - ay) * (dx - cx);
+  if (d === 0) return false;
+  const u = ((cx - ax) * (dy - cy) - (cy - ay) * (dx - cx)) / d;
+  const v = ((cx - ax) * (by - ay) - (cy - ay) * (bx - ax)) / d;
+  return u >= 0 && u <= 1 && v >= 0 && v <= 1;
+}
+
+// Walls of one bike as segments in (s, x) space, including the live piece from its
+// newest trail point up to the bike itself.
+export function forEachWall(b, R, fn) {
+  const tr = b.trail;
+  for (let i = 1; i < tr.length; i++) {
+    const p = tr[i - 1], q = tr[i];
+    if (p.gap || q.gap) continue;
+    fn(p.s, p.x, q.s, q.x);
+  }
+  if (b.alive && !b.air && tr.length && !tr[tr.length - 1].gap) {
+    const p = tr[tr.length - 1];
+    fn(p.s, p.x, b.s, b.th * R);
+  }
+}
+
+// Shared hit test used by both the race and the bots' look-ahead.
+export function hitsSomething(race, self, s0, x0, s1, x1, h) {
+  const R = race.R;
+  const th = x1 / R;
+  for (const o of race.obstacles) {
+    if (o.s > s1 + 1) break;
+    if (s1 >= o.s && s0 <= o.s + o.len && th >= o.th0 && th <= o.th1 && h < o.height) return 'barrier';
+  }
+  if (h > TRAIL.HEIGHT) return null;
+  let hit = null;
+  for (const other of race.bikes) {
+    if (other === self || hit) continue;
+    // Right alongside a live bike you bump it rather than hit its wall.
+    if (other.alive && s1 > other.s - BIKE_LEN) continue;
+    forEachWall(other, R, (as, ax, bs, bx) => {
+      if (hit) return;
+      if (Math.max(as, bs) < Math.min(s0, s1) - 1 || Math.min(as, bs) > Math.max(s0, s1) + 1) return;
+      if (segDist(s1, x1, as, ax, bs, bx) < TRAIL.HALF_WIDTH || segCross(s0, x0, s1, x1, as, ax, bs, bx)) {
+        hit = other.id;
+      }
+    });
+  }
+  return hit === null ? null : { laser: hit };
+}
+
+function collide(race) {
+  const R = race.R;
+  const bikes = race.bikes;
+  for (const b of bikes) {
+    if (!b.alive || b.invuln > 0) continue;
+    const hit = hitsSomething(race, b, b.prevS, b.prevTh * R, b.s, b.th * R, b.h);
+    if (hit) wreck(race, b, hit === 'barrier' ? { barrier: true } : hit);
+  }
+  // Bikes touching each other bump apart sideways.
+  for (let i = 0; i < bikes.length; i++) {
+    const a = bikes[i];
+    if (!a.alive || a.air) continue;
+    for (let j = i + 1; j < bikes.length; j++) {
+      const c = bikes[j];
+      if (!c.alive || c.air) continue;
+      const dx = (c.th - a.th) * R;
+      if (Math.abs(c.s - a.s) < BIKE_LEN && Math.abs(dx) < 1.4) {
+        const push = (Math.sign(dx) || 1) * BIKE.BUMP / R;
+        a.om -= push; c.om += push;
+        race.events.push({ type: 'bump', a: a.id, b: c.id });
+      }
+    }
+  }
+}
+
+function finish(race) {
+  race.phase = 'finished';
+  const ids = race.bikes.map((b) => b.id);
+  const survivors = race.bikes.filter((b) => b.alive).map((b) => b.id);
+  race.result = settle(ids, survivors);
+  race.events.push({ type: 'finish' });
+}

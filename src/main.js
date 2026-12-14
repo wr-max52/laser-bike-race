@@ -1,0 +1,387 @@
+// Game shell: garage (pick color) → Start bets the ante → race → results → payout.
+import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { ECONOMY, RACE, COLORS, BOT_NAMES } from './config.js';
+import { createRace, step, aliveCount } from './sim/race.js';
+import { createBrain, botInput } from './sim/bot.js';
+import { mulberry32 } from './sim/rng.js';
+import { World } from './render/world.js';
+import { Actors } from './render/actors.js';
+import { ChaseCam } from './render/camera.js';
+import { initInput, onTap, steer, pressed, tiltSupported, tiltWanted, tiltActive, enableTilt, disableTilt, recenterTilt } from './input.js';
+import * as sfx from './audio.js';
+
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => Math.round(n).toLocaleString('en-US');
+const PLAYER = 'you';
+
+// ---------- Wallet ----------
+const wallet = {
+  get balance() {
+    const v = Number(localStorage.getItem('lbr.balance'));
+    return Number.isFinite(v) && localStorage.getItem('lbr.balance') !== null ? v : ECONOMY.STARTING_BALANCE;
+  },
+  set balance(v) { localStorage.setItem('lbr.balance', String(Math.max(0, Math.round(v)))); },
+};
+let colorIndex = Math.min(COLORS.length - 1, Number(localStorage.getItem('lbr.color')) || 0);
+
+// ---------- Renderer with a low internal resolution for chunky pixels ----------
+const canvas = $('game');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+renderer.setPixelRatio(1);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#07010f');
+scene.fog = new THREE.Fog('#16052b', 50, 380);
+const camera = new THREE.PerspectiveCamera(70, 1, 0.3, 2000);
+const chase = new ChaseCam(camera);
+const world = new World(scene);
+const actors = new Actors(scene);
+
+// Neon glow: bloom runs at the low pixel resolution too, so halos stay chunky.
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.7, 0.3, 0.62);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+let baseFov = 70;
+let fovKick = 0;
+
+const PIXEL_HEIGHT = 330;
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  const scale = Math.max(1, h / PIXEL_HEIGHT);
+  renderer.setSize(Math.round(w / scale), Math.round(h / scale), false);
+  composer.setSize(Math.round(w / scale), Math.round(h / scale));
+  camera.aspect = w / h;
+  baseFov = w < h ? 85 : 70; // wider view when the phone is upright
+  camera.fov = baseFov + fovKick;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+
+if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
+
+// ---------- Tilt steering toggle (phones) ----------
+function renderTilt() {
+  const on = tiltActive();
+  document.body.classList.toggle('tilt', on);
+  $('tilt-label').textContent = on ? 'TILT STEER: ON' : 'TILT STEER: OFF';
+  $('tilt-center').classList.toggle('hidden', !on);
+}
+if (tiltSupported()) {
+  $('tilt-bar').classList.remove('hidden');
+  $('tilt-toggle').onclick = async () => {
+    if (tiltActive()) disableTilt();
+    else if (!(await enableTilt())) {
+      $('tilt-label').textContent = 'TILT NOT ALLOWED';
+      setTimeout(renderTilt, 1500);
+      return;
+    }
+    renderTilt();
+  };
+  $('tilt-center').onclick = () => { recenterTilt(); banner('TILT CENTERED', 0.8); };
+  renderTilt();
+}
+initInput($('touch-layer'));
+
+// ---------- Game state ----------
+let mode = 'menu';     // menu | race | results
+let race = null;
+let brains = {};
+let follow = PLAYER;   // which bike the camera is on
+let followSince = 0;
+let wreckAt = null;    // where the followed bike blew up, for the dramatic pause
+let resultsTimer = 0;
+let acc = 0;
+
+function pickBots(rand, playerColor) {
+  const colors = COLORS.map((c) => c.hex).filter((h) => h !== playerColor);
+  const names = [...BOT_NAMES];
+  const bots = [];
+  for (let i = 0; i < RACE.RACERS - 1; i++) {
+    const ci = Math.floor(rand() * colors.length);
+    const ni = Math.floor(rand() * names.length);
+    bots.push({ id: `bot${i}`, name: names.splice(ni, 1)[0], color: colors.splice(ci, 1)[0], isBot: true, skill: 0.35 + rand() * 0.55 });
+  }
+  return bots;
+}
+
+function setupRace(seed, racers) {
+  race = createRace({ seed, racers });
+  const rand = mulberry32(seed + 7);
+  brains = {};
+  for (const r of racers) if (r.isBot) brains[r.id] = createBrain(r.skill, rand);
+  world.build(race);
+  actors.build(race);
+  chase.ready = false;
+  wreckAt = null;
+  acc = 0;
+}
+
+// Attract mode: in the garage the bots (and a bot riding your color) race behind the menu.
+function startDemo() {
+  const seed = (Math.random() * 1e9) | 0;
+  const rand = mulberry32(seed);
+  const you = { id: PLAYER, name: 'YOU', color: COLORS[colorIndex].hex, isBot: true, skill: 0.95 };
+  setupRace(seed, [you, ...pickBots(rand, you.color)]);
+  race.t = 0; race.phase = 'racing';
+  follow = PLAYER;
+}
+
+function startRace() {
+  if (wallet.balance < ECONOMY.ANTE) return;
+  sfx.initAudio();
+  // Tilt was left on last time: turn it back on (this tap lets iPhone ask permission).
+  if (tiltSupported() && tiltWanted() && !tiltActive()) enableTilt().then(renderTilt);
+  wallet.balance = wallet.balance - ECONOMY.ANTE; // pressing Start places the bet
+  const seed = (Math.random() * 1e9) | 0;
+  const rand = mulberry32(seed);
+  const you = { id: PLAYER, name: 'YOU', color: COLORS[colorIndex].hex, isBot: false };
+  setupRace(seed, [you, ...pickBots(rand, you.color)]);
+  follow = PLAYER;
+  mode = 'race';
+  lastCount = null;
+  show('hud');
+  $('hud-bet').textContent = fmt(ECONOMY.ANTE);
+  $('banner').innerHTML = '';
+  sfx.engineStart();
+}
+
+// ---------- Screens ----------
+function show(which) {
+  for (const id of ['menu', 'hud', 'results']) $(id).classList.toggle('hidden', id !== which);
+}
+
+function renderMenu() {
+  const bal = wallet.balance;
+  $('menu-balance').textContent = fmt(bal);
+  const sw = $('swatches');
+  sw.innerHTML = '';
+  COLORS.forEach((c, i) => {
+    const d = document.createElement('div');
+    d.className = 'swatch' + (i === colorIndex ? ' sel' : '');
+    d.style.background = c.hex;
+    d.style.color = c.hex;
+    d.title = c.name;
+    d.onclick = () => {
+      colorIndex = i;
+      localStorage.setItem('lbr.color', String(i));
+      renderMenu();
+      startDemo();
+    };
+    sw.appendChild(d);
+  });
+  for (const el of document.querySelectorAll('.ante')) el.textContent = fmt(ECONOMY.ANTE);
+  $('start').disabled = bal < ECONOMY.ANTE;
+  $('refill').classList.toggle('hidden', bal >= ECONOMY.ANTE);
+  $('mute').textContent = sfx.isMuted() ? 'SOUND: OFF' : 'SOUND: ON';
+}
+
+function goMenu() {
+  mode = 'menu';
+  sfx.engineStop();
+  show('menu');
+  renderMenu();
+  startDemo();
+}
+
+$('start').onclick = startRace;
+$('again').onclick = () => { if (wallet.balance >= ECONOMY.ANTE) startRace(); else goMenu(); };
+$('garage').onclick = goMenu;
+$('refill').onclick = () => { wallet.balance = wallet.balance + ECONOMY.REFILL_AMOUNT; renderMenu(); };
+$('mute').onclick = () => { sfx.initAudio(); sfx.toggleMute(); renderMenu(); };
+
+function showResults() {
+  mode = 'results';
+  sfx.engineStop();
+  const r = race.result;
+  const payout = r.payouts[PLAYER] || 0;
+  wallet.balance = wallet.balance + payout;
+  const me = race.bikes.find((b) => b.id === PLAYER);
+  $('res-title').textContent = me.alive ? 'SURVIVED' : 'WRECKED';
+
+  const rows = [...race.bikes].sort((a, b) => (b.alive - a.alive) || (b.wreckT - a.wreckT));
+  $('res-racers').innerHTML = rows.map((b) => `
+    <div class="res-row ${b.id === PLAYER ? 'you' : ''}">
+      <div class="dot" style="background:${b.color}"></div>
+      <div class="nm">${b.name}</div>
+      <div class="st ${b.alive ? 'alive' : 'dead'}">${b.alive ? `+${fmt(r.payouts[b.id])}` : `WRECKED ${Math.max(0, b.wreckT).toFixed(1)}s`}</div>
+    </div>`).join('');
+
+  const cutPct = Math.round(ECONOMY.HOUSE_CUT * 100);
+  const split = r.survivors > 0
+    ? `${r.survivors} survivor${r.survivors > 1 ? 's' : ''} split it: <b>${fmt(r.share)}</b> each`
+    : `Nobody survived: every racer gets <b>${fmt(r.share)}</b> back`;
+  $('res-pot').innerHTML = `
+    Antes: ${race.bikes.length} × ${fmt(r.ante)} = <b>${fmt(r.antes)}</b><br>
+    House cut (${cutPct}%): <b>−${fmt(r.houseTake)}</b><br>
+    Pot: <b>${fmt(r.pot)}</b><br>${split}`;
+  const net = payout - r.ante;
+  $('res-net').textContent = (net >= 0 ? '+' : '−') + fmt(Math.abs(net));
+  $('res-net').className = net >= 0 ? 'up' : 'down';
+  $('res-balance').textContent = fmt(wallet.balance);
+  for (const el of document.querySelectorAll('.ante')) el.textContent = fmt(ECONOMY.ANTE);
+  $('again').disabled = false;
+  show('results');
+}
+
+// ---------- Spectating ----------
+function nextAlive(fromId) {
+  const alive = race.bikes.filter((b) => b.alive);
+  if (!alive.length) return null;
+  const i = alive.findIndex((b) => b.id === fromId);
+  return alive[(i + 1) % alive.length].id;
+}
+
+onTap(() => {
+  if (mode !== 'race' || !race) return;
+  const me = race.bikes.find((b) => b.id === PLAYER);
+  if (me.alive || wreckAt) return;
+  const n = nextAlive(follow);
+  if (n) { follow = n; followSince = race.t; }
+});
+
+// ---------- HUD ----------
+let lastCount = null;
+let bannerTimer = 0;
+function banner(html, secs = 1.4) {
+  $('banner').innerHTML = html;
+  bannerTimer = secs;
+}
+
+function updateHud(dt) {
+  const me = race.bikes.find((b) => b.id === PLAYER);
+  const left = Math.max(0, RACE.DURATION - Math.max(0, race.t));
+  $('hud-time').textContent = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
+  $('hud-alive').textContent = `${aliveCount(race)}/${race.bikes.length}`;
+
+  const held = pressed();
+  $('pad-left').classList.toggle('on', held.left);
+  $('pad-right').classList.toggle('on', held.right);
+
+  const cd = $('countdown');
+  if (race.phase === 'countdown') {
+    const n = Math.ceil(-race.t);
+    if (n !== lastCount) { lastCount = n; sfx.beep(440, 0.15); }
+    cd.textContent = n;
+  } else if (race.t < 0.8) {
+    if (lastCount !== 0) { lastCount = 0; sfx.beep(880, 0.35); }
+    cd.textContent = 'GO!';
+  } else cd.textContent = '';
+
+  const watched = race.bikes.find((b) => b.id === follow) || me;
+  $('hud-speed').innerHTML = `${Math.round(watched.v * 3.6)} <small>KM/H</small>`;
+  const pw = [];
+  if (watched.alive && watched.boost > 0) pw.push('<span class="pw boost">BOOST</span>');
+  if (watched.alive && watched.shield) pw.push('<span class="pw shield">SHIELD</span>');
+  $('hud-powers').innerHTML = pw.join('');
+
+  if (bannerTimer > 0) {
+    bannerTimer -= dt;
+    if (bannerTimer <= 0) $('banner').innerHTML = '';
+  }
+  if (!me.alive && !wreckAt && follow !== PLAYER && race.phase === 'racing') {
+    const f = race.bikes.find((b) => b.id === follow);
+    $('banner').innerHTML = `SPECTATING ${f ? f.name : ''}<small>tap or press ◀ ▶ to switch</small>`;
+    bannerTimer = 0;
+  }
+}
+
+function handleEvents() {
+  for (const e of race.events) {
+    const mine = e.id === PLAYER;
+    if (e.type === 'go') {
+      recenterTilt(); // however the phone is held at GO counts as straight
+    } else if (e.type === 'wreck') {
+      const b = race.bikes.find((x) => x.id === e.id);
+      const near = Math.abs(b.s - (race.bikes.find((x) => x.id === follow)?.s ?? b.s)) < 150;
+      if (near) sfx.boom(mine ? 0.7 : 0.35);
+      if (mine) {
+        sfx.engineStop();
+        const by = e.cause.laser ? race.bikes.find((x) => x.id === e.cause.laser)?.name : null;
+        banner(`WRECKED<small>${by ? `hit ${by}'s laser wall` : 'hit a roadblock'}</small>`, 2.2);
+      } else if (mode === 'race' && race.bikes.find((x) => x.id === PLAYER).alive) {
+        banner(`${b.name} WRECKED`, 1.2);
+      }
+      if (e.id === follow) wreckAt = { t: race.t, pos: actors.bikes.get(e.id).model.root.position.clone() };
+    } else if (mine && e.type === 'pickup') {
+      if (e.kind === 'boost') { sfx.sweep(300, 1200, 0.35); banner('BOOST!', 0.9); }
+      else { sfx.beep(660, 0.1, 'triangle'); sfx.beep(990, 0.2, 'triangle'); banner('SHIELD', 0.9); }
+    } else if (mine && e.type === 'shield') {
+      sfx.sweep(900, 200, 0.3); banner('SHIELD SAVED YOU', 1.2);
+    } else if (mine && e.type === 'jump') {
+      sfx.sweep(200, 500, 0.2, 0.1);
+    }
+  }
+}
+
+// ---------- Main loop ----------
+let last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (!race) return;
+
+  if (mode === 'race' || mode === 'menu') {
+    acc += dt;
+    while (acc >= RACE.TICK) {
+      acc -= RACE.TICK;
+      const inputs = {};
+      for (const b of race.bikes) {
+        inputs[b.id] = brains[b.id] ? botInput(race, b, brains[b.id]) : steer();
+      }
+      step(race, inputs);
+      if (mode === 'race') handleEvents();
+      if (race.phase === 'finished') break;
+    }
+  }
+
+  if (mode === 'menu') {
+    if (race.phase === 'finished') startDemo();
+    else if (!race.bikes.find((b) => b.id === follow)?.alive) { follow = nextAlive(follow); chase.ready = false; }
+  }
+
+  // Camera: follow, pause on a wreck, then move on to a bike that is still riding.
+  const fb = race.bikes.find((b) => b.id === follow);
+  if (wreckAt) {
+    chase.watch(wreckAt.pos, dt);
+    if (race.t - wreckAt.t > 1.8 || race.phase === 'finished') {
+      wreckAt = null;
+      const n = nextAlive(follow);
+      if (n) { follow = n; followSince = race.t; chase.ready = false; }
+    }
+  } else if (fb) {
+    chase.target(race.track, fb.s, fb.th, fb.h, dt);
+  }
+
+  actors.update(race, now / 1000, dt);
+  world.update(camera);
+
+  if (mode === 'race') {
+    updateHud(dt);
+    const me = race.bikes.find((b) => b.id === PLAYER);
+    if (me.alive) sfx.engineSet(me.v, me.boost > 0);
+    if (race.phase === 'finished') {
+      resultsTimer += dt;
+      if (resultsTimer > 1.5) { resultsTimer = 0; showResults(); }
+    }
+  }
+
+  // Widen the view while the watched bike is boosting.
+  const boosting = fb && fb.alive && fb.boost > 0;
+  fovKick += ((boosting ? 12 : 0) - fovKick) * Math.min(1, dt * 4);
+  if (Math.abs(camera.fov - (baseFov + fovKick)) > 0.05) { camera.fov = baseFov + fovKick; camera.updateProjectionMatrix(); }
+
+  composer.render(dt);
+}
+
+goMenu();
+requestAnimationFrame(frame);
+
+// Handy for debugging in the console.
+window.__game = { get race() { return race; }, get mode() { return mode; }, wallet };

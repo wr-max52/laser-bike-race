@@ -85,6 +85,16 @@ button.ghost.small { width: auto; display: inline-block; padding: 6px 12px; font
 .pw { padding: 2px 8px; border: 2px solid; }
 .pw.boost { color: #00ffa8; }
 .pw.shield { color: #ffd400; }
+/* Skip: only while you're spectating after a wreck. */
+#skip {
+  position: absolute; left: 50%; transform: translateX(-50%); width: auto; pointer-events: auto;
+  bottom: max(84px, calc(env(safe-area-inset-bottom) + 74px));
+  padding: 10px 22px; font-size: 18px; letter-spacing: 3px; color: #07010f; background: #ffe600;
+  box-shadow: 0 4px 0 #9a8a00, 0 0 16px rgba(255,230,0,0.5);
+}
+#skip small { display: block; font-size: 10px; letter-spacing: 1px; margin-top: 2px; }
+#skip:active { transform: translateX(-50%) translateY(3px); box-shadow: 0 1px 0 #9a8a00; }
+
 /* Touch pads: show where to press and light up while held. Hidden while tilt steers. */
 #touch-pads {
   position: absolute; left: 0; right: 0; bottom: max(70px, calc(env(safe-area-inset-bottom) + 56px));

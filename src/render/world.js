@@ -157,18 +157,25 @@ export class World {
     // Roadblocks
     const hazMat = new THREE.MeshBasicMaterial({ map: this.textures.hazard });
     const edgeMat = new THREE.LineBasicMaterial({ color: '#ff8a3c' });
-    const pos = new THREE.Vector3(), quat = new THREE.Quaternion();
+    const pos = new THREE.Vector3();
     for (const o of race.obstacles) {
+      // A box bent to sit flush on the curved pipe, covering exactly the area that
+      // counts as a hit: angles th0..th1, distance o.s..o.s+len, height o.height.
       const mid = (o.th0 + o.th1) / 2;
       const w = (o.th1 - o.th0) * track.radius;
-      const geo = new THREE.BoxGeometry(w, o.height, o.len);
+      const geo = new THREE.BoxGeometry(w, o.height, o.len, Math.max(2, Math.ceil(w / 0.7)), 1, 1);
       const uv = geo.attributes.uv;
       for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / 2, uv.getY(i) * o.height / 2);
+      const gp = geo.attributes.position;
+      for (let i = 0; i < gp.count; i++) {
+        const x = gp.getX(i), y = gp.getY(i), z = gp.getZ(i);
+        const nn = basisAt(track, o.s + o.len / 2 - z, mid + x / track.radius, 0, pos, null);
+        const lift = y + o.height / 2;
+        gp.setXYZ(i, pos.x + nn[0] * lift, pos.y + nn[1] * lift, pos.z + nn[2] * lift);
+      }
+      geo.computeBoundingSphere();
       const m = new THREE.Mesh(geo, hazMat);
-      const nn = basisAt(track, o.s + o.len / 2, mid, 0, pos, quat);
-      m.position.copy(pos).addScaledVector(new THREE.Vector3(nn[0], nn[1], nn[2]), o.height / 2);
-      m.quaternion.copy(quat);
-      m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), edgeMat));
+      m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 20), edgeMat));
       g.add(m);
     }
 

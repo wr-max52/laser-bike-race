@@ -25,6 +25,7 @@ These fill gaps in the plan above. All numbers live in `src/config.js` and are e
 
 # Build status
 Built. To play:
+- Online: https://wr-max52.github.io/laser-bike-race/ (rebuilt automatically on every push to main). It's HTTPS, so tilt steering works on phones there too.
 - Desktop: `npm install`, then `npm run dev`, then open http://localhost:5173.
 - Phone (needed for tilt): `npm run phone`, then open `https://<this computer's Wi-Fi IP>:5443` on a phone on the same Wi-Fi. The certificate is self-signed, so the phone warns once; tap through the warning.
 - Full loop: pick a color, Start bets 1,000, 3-2-1 countdown, 60s race, results with the pot math, payout added to your credits (saved in the browser).

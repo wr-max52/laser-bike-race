@@ -39,8 +39,8 @@ export function createRace({ seed, racers }) {
       let c = range(rand, -1.25, 1.25);
       if (lastC !== null && Math.abs(c - lastC) < 0.9) c = lastC > 0 ? lastC - 1.1 : lastC + 1.1;
       lastC = c;
-      const half = range(rand, 0.14, 0.32);
-      obstacles.push({ s: s + k * range(rand, 0, 18), len: range(rand, 3, 6), th0: c - half, th1: c + half, height: OBSTACLES.HEIGHT });
+      const half = range(rand, OBSTACLES.HALF_ANGLE_MIN, OBSTACLES.HALF_ANGLE_MAX);
+      obstacles.push({ s: s + k * range(rand, 0, 18), len: range(rand, OBSTACLES.LEN_MIN, OBSTACLES.LEN_MAX), th0: c - half, th1: c + half, height: OBSTACLES.HEIGHT });
     }
   }
   obstacles.sort((a, b) => a.s - b.s);
@@ -230,9 +230,11 @@ export function forEachWall(b, R, fn) {
 export function hitsSomething(race, self, s0, x0, s1, x1, h) {
   const R = race.R;
   const th = x1 / R;
+  // Roadblocks hit the bike's whole body (nose to tail, side to side), not just its center.
+  const front = s1 + BIKE.NOSE, back = Math.min(s0, s1) - BIKE.TAIL;
   for (const o of race.obstacles) {
-    if (o.s > s1 + 1) break;
-    if (s1 >= o.s && s0 <= o.s + o.len && th >= o.th0 && th <= o.th1 && h < o.height) return 'barrier';
+    if (o.s > front + 1) break;
+    if (front >= o.s && back <= o.s + o.len && x1 + BIKE.HALF_WIDTH >= o.th0 * R && x1 - BIKE.HALF_WIDTH <= o.th1 * R && h < o.height) return 'barrier';
   }
   if (h > TRAIL.HEIGHT) return null;
   let hit = null;

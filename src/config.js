@@ -36,6 +36,10 @@ export const BIKE = {
   LAUNCH_KEEP: 0.85,       // share of lateral speed kept when flying off the lip
   LAND_KEEP: 0.6,          // share of vertical speed kept when landing back on the wall
   BUMP: 4,                 // lateral push when two bikes touch
+  // The bike's body for roadblock hits, so you crash when the model visibly touches one.
+  NOSE: 1.35,              // meters ahead of the bike's center
+  TAIL: 1.25,              // meters behind it
+  HALF_WIDTH: 0.28,
 };
 
 export const TRAIL = {
@@ -65,6 +69,10 @@ export const OBSTACLES = {
   GAP_MIN: 70,
   GAP_MAX: 150,
   HEIGHT: 2.4,
+  HALF_ANGLE_MIN: 0.11,    // half-width of a roadblock, in radians around the pipe
+  HALF_ANGLE_MAX: 0.25,
+  LEN_MIN: 2.5,            // meters along the track
+  LEN_MAX: 4.5,
 };
 
 export const COLORS = [

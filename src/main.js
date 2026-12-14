@@ -245,6 +245,27 @@ onTap(() => {
   if (n) { follow = n; followSince = race.t; }
 });
 
+// Skip: once you've wrecked, finish the rest of the race instantly and go to results.
+function skipRace() {
+  if (mode !== 'race' || !race) return;
+  const me = race.bikes.find((b) => b.id === PLAYER);
+  if (me.alive) return;
+  for (let guard = 0; race.phase !== 'finished' && guard < 20000; guard++) {
+    const inputs = {};
+    for (const b of race.bikes) if (brains[b.id]) inputs[b.id] = botInput(race, b, brains[b.id]);
+    step(race, inputs);
+  }
+  wreckAt = null;
+  resultsTimer = 0;
+  showResults();
+}
+$('skip').onclick = skipRace;
+addEventListener('keydown', (e) => {
+  if (e.code === 'Space' || e.code === 'Enter') {
+    if (mode === 'race') { e.preventDefault(); skipRace(); }
+  }
+});
+
 // ---------- HUD ----------
 let lastCount = null;
 let bannerTimer = 0;
@@ -284,9 +305,11 @@ function updateHud(dt) {
     bannerTimer -= dt;
     if (bannerTimer <= 0) $('banner').innerHTML = '';
   }
+  $('skip').classList.toggle('hidden', me.alive || race.phase !== 'racing');
   if (!me.alive && !wreckAt && follow !== PLAYER && race.phase === 'racing') {
     const f = race.bikes.find((b) => b.id === follow);
-    $('banner').innerHTML = `SPECTATING ${f ? f.name : ''}<small>tap or press ◀ ▶ to switch</small>`;
+    const how = document.body.classList.contains('touch') ? 'tap to switch rider' : '◀ ▶ switch rider · SPACE skip';
+    $('banner').innerHTML = `SPECTATING ${f ? f.name : ''}<small>${how}</small>`;
     bannerTimer = 0;
   }
 }

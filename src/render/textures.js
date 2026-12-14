@@ -38,7 +38,7 @@ export function hazardTexture() {
 export function checkerTexture() {
   return canvasTex(8, 2, (g, w, h) => {
     for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) {
-      g.fillStyle = (x + y) % 2 ? '#ffffff' : '#111111';
+      g.fillStyle = (x + y) % 2 ? '#6e6890' : '#0d0526'; // muted so the glow pass leaves it alone
       g.fillRect(x, y, 1, 1);
     }
   }, { mip: false });

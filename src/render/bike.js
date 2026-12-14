@@ -139,12 +139,6 @@ export function makeBike(hex) {
 
   lean.add(rider(color));
 
-  // Underglow on the track
-  const glow = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 3.0), additive(color, 0.22));
-  glow.rotation.x = -Math.PI / 2;
-  glow.position.y = 0.05;
-  root.add(glow);
-
   // Boost exhaust: a hot core inside a colored plume
   const flame = new THREE.Group();
   const plume = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.6, 6), additive(color, 0.5));

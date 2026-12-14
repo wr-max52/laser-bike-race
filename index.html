@@ -3,26 +3,37 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#07010f" />
+  <meta name="theme-color" content="#05010d" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>Laser Bike Race</title>
   <link rel="stylesheet" href="/src/style.css" />
 </head>
 <body>
   <canvas id="game"></canvas>
+  <div id="fx"></div>
   <div id="touch-layer"></div>
 
-  <!-- Garage: pick a color, then Start bets 1,000 -->
+  <!-- Garage: pick a machine, then Start bets 1,000 -->
   <section id="menu" class="screen">
-    <div class="panel">
-      <h1>LASER <br />BIKE RACE</h1>
-      <div class="balance">CREDITS <span id="menu-balance">0</span></div>
-      <h2>Pick your color</h2>
-      <div id="swatches"></div>
-      <button id="start" class="big">START <small>BET <span class="ante"></span></small></button>
-      <button id="refill" class="ghost hidden">Out of credits: refill</button>
+    <div class="panel garage">
+      <div class="panel-bar"><span><i class="blink"></i>NOVA-9 ORBITAL // CIRCUIT 07</span><span class="balance">CR <b id="menu-balance">0</b></span></div>
+      <h1 class="glitch">LASER <br />BIKE RACE</h1>
+      <div class="garage-grid">
+        <div class="bay">
+          <canvas id="preview"></canvas>
+          <button id="prev-bike" class="nav" aria-label="Previous bike">◀</button>
+          <button id="next-bike" class="nav" aria-label="Next bike">▶</button>
+          <div class="bay-info"><div id="bike-model"></div><div id="bike-tag"></div></div>
+        </div>
+        <div class="side">
+          <h2>Select your machine</h2>
+          <div id="swatches"></div>
+          <button id="start" class="big">START <small>BET <span class="ante"></span></small></button>
+          <button id="refill" class="ghost hidden">Out of credits: refill</button>
+        </div>
+      </div>
       <p class="rules">Survive 60 seconds. Hit a laser wall or a roadblock and you explode.
-        Everyone still riding at the end splits the pot (5% house cut).</p>
+        Everyone still riding at the end splits the pot (5% house cut). Every machine rides the same.</p>
       <p class="controls desktop-only">Steer: <b>◀ ▶</b> keys or <b>A / D</b>.</p>
       <p class="controls touch-only">Steer: hold the <b>left</b> or <b>right</b> side of the screen, or turn on <b>tilt steer</b> at the top.</p>
       <button id="mute" class="ghost small"></button>
@@ -31,14 +42,15 @@
 
   <section id="hud" class="hidden">
     <div class="hud-top">
-      <div class="hud-box"><div class="lbl">TIME</div><div id="hud-time">1:00</div><div class="sub">BET <span id="hud-bet"></span></div></div>
-      <div class="hud-box right"><div class="lbl">ALIVE</div><div id="hud-alive">5/5</div></div>
+      <div class="hud-box"><div class="lbl">TIME</div><div class="val" id="hud-time">1:00</div><div class="sub">BET <span id="hud-bet"></span></div></div>
+      <div class="hud-box right"><div class="lbl">ALIVE</div><div class="val" id="hud-alive">5/5</div><div class="sub"><span id="hud-rider"></span></div></div>
     </div>
     <div id="countdown"></div>
     <div id="banner"></div>
     <div class="hud-bottom">
-      <div id="hud-speed">0 <small>KM/H</small></div>
       <div id="hud-powers"></div>
+      <div id="hud-speed">0 <small>KM/H</small></div>
+      <div class="speedbar"><i id="hud-speedbar"></i></div>
     </div>
     <button id="skip" class="hidden">SKIP ▶▶<small>see results</small></button>
     <div id="touch-pads"><div id="pad-left">◀</div><div id="pad-right">▶</div></div>
@@ -52,13 +64,13 @@
 
   <section id="results" class="screen hidden">
     <div class="panel">
-      <h1 id="res-title"></h1>
+      <div class="panel-bar"><span><i class="blink"></i>RACE REPORT</span><span class="balance">CR <b id="res-balance"></b></span></div>
+      <h1 id="res-title" class="glitch"></h1>
       <div id="res-racers"></div>
       <div id="res-pot"></div>
       <div id="res-net"></div>
-      <div class="balance">CREDITS <span id="res-balance"></span></div>
       <button id="again" class="big">RACE AGAIN <small>BET <span class="ante"></span></small></button>
-      <button id="garage" class="ghost">Change color</button>
+      <button id="garage" class="ghost">Back to the garage</button>
     </div>
   </section>
 

@@ -75,15 +75,17 @@ export const OBSTACLES = {
   LEN_MAX: 4.5,
 };
 
+// Each color is its own machine. They all ride the same; only the look differs.
+// `design` picks the model in src/render/bike.js.
 export const COLORS = [
-  { name: 'Cyan', hex: '#00f0ff' },
-  { name: 'Magenta', hex: '#ff2bd6' },
-  { name: 'Yellow', hex: '#ffe600' },
-  { name: 'Lime', hex: '#39ff14' },
-  { name: 'Orange', hex: '#ff7a00' },
-  { name: 'Red', hex: '#ff2a3a' },
-  { name: 'Violet', hex: '#a35cff' },
-  { name: 'White', hex: '#f2f2ff' },
+  { name: 'Cyan', hex: '#00f0ff', design: 'spectre', model: 'SPECTRE', tag: 'Hubless light-runner' },
+  { name: 'Magenta', hex: '#ff2bd6', design: 'viper', model: 'VIPER', tag: 'Turbine dragster' },
+  { name: 'Yellow', hex: '#ffe600', design: 'hornet', model: 'HORNET', tag: 'Winged street stinger' },
+  { name: 'Lime', hex: '#39ff14', design: 'mantis', model: 'MANTIS', tag: 'Open-frame reactor bike' },
+  { name: 'Orange', hex: '#ff7a00', design: 'juggernaut', model: 'JUGGERNAUT', tag: 'Armored plow hauler' },
+  { name: 'Red', hex: '#ff2a3a', design: 'ronin', model: 'RONIN', tag: 'Bannered blade racer' },
+  { name: 'Violet', hex: '#a35cff', design: 'phantom', model: 'PHANTOM', tag: 'Anti-grav hover bike' },
+  { name: 'White', hex: '#f2f2ff', design: 'seraph', model: 'SERAPH', tag: 'Winged pearl cruiser' },
 ];
 
 export const BOT_NAMES = ['VOLT', 'NYX', 'RAZOR', 'HEX', 'ZERO', 'KIRA', 'BYTE', 'GLITCH', 'ION', 'RUNE'];

@@ -4,7 +4,8 @@ import { TRAIL } from '../config.js';
 import { frameAt, newFrame, surfacePoint } from '../sim/track.js';
 import { basisAt } from './world.js';
 
-import { makeBike } from './bike.js';
+import { makeBike, spinWheels } from './bike.js';
+import { glowTexture } from './textures.js';
 
 const fr = newFrame();
 const P = [0, 0, 0], N = [0, 0, 0];
@@ -36,6 +37,11 @@ export class Actors {
     }
     this.pickups = new Map();
     this.pickupGeo = new THREE.OctahedronGeometry(0.9, 0);
+    this.haloGeo = new THREE.TorusGeometry(1.25, 0.07, 4, 20);
+    this.solidMats = {
+      boost: new THREE.MeshBasicMaterial({ color: '#00ffa8' }),
+      shield: new THREE.MeshBasicMaterial({ color: '#ffd400' }),
+    };
     this.pickupMats = {
       boost: new THREE.MeshBasicMaterial({ color: '#00ffa8', wireframe: true }),
       shield: new THREE.MeshBasicMaterial({ color: '#ffd400', wireframe: true }),
@@ -60,14 +66,15 @@ export class Actors {
         model.root.quaternion.copy(quat);
         model.lean.rotation.z = -b.om * 0.22;
         model.lean.rotation.x = b.air ? Math.min(0.5, b.airTime * 1.2) : 0;
-        for (const w of model.wheels) w.rotation.x -= (b.v / 0.42) * dtFrame;
+        if (model.hover) model.lean.position.y = 0.06 + Math.sin(time * 5 + model.root.id) * 0.05;
+        spinWheels(model, b.v * dtFrame);
         model.flame.visible = b.boost > 0;
-        model.flame.scale.set(1, 1, 0.7 + Math.random() * 0.6);
+        for (const fl of model.flame.children) fl.scale.z = 0.7 + Math.random() * 0.6;
         model.shield.visible = b.shield || b.invuln > 0;
         model.shield.rotation.y = time * 2;
         model.shield.material.opacity = b.invuln > 0 ? 0.2 + 0.3 * Math.abs(Math.sin(time * 30)) : 0.4;
       }
-      if (a.wasAlive && !b.alive) this.explode(model.root.position.clone(), model.color);
+      if (a.wasAlive && !b.alive) this.explode(model.root.position.clone(), model.color, model.root.quaternion);
       model.root.visible = b.alive;
       a.wasAlive = b.alive;
       this.updateWall(race, b, a, R);
@@ -82,6 +89,13 @@ export class Actors {
         m = new THREE.Mesh(this.pickupGeo, this.pickupMats[p.type]);
         m.add(new THREE.Mesh(this.pickupGeo, this.innerMats[p.type]));
         m.children[0].scale.setScalar(0.55);
+        // A gyro ring and a soft glow so pickups read from far down the track.
+        m.add(new THREE.Mesh(this.haloGeo, this.solidMats[p.type]));
+        const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: glowTexture(), color: this.solidMats[p.type].color, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false,
+        }));
+        glow.scale.set(5, 5, 1);
+        m.add(glow);
         const nn = basisAt(race.track, p.s, p.th, 0, pos, null);
         m.position.copy(pos).addScaledVector(new THREE.Vector3(nn[0], nn[1], nn[2]), 1.3);
         this.group.add(m);
@@ -89,6 +103,7 @@ export class Actors {
       }
       m.rotation.y = time * 3;
       m.rotation.x = time * 1.3;
+      m.children[1].rotation.x = time * 4;
     }
     for (const [id, m] of this.pickups) {
       if (!seen.has(id)) { this.group.remove(m); this.pickups.delete(id); }
@@ -137,7 +152,7 @@ export class Actors {
     a.wall.geometry.attributes.color.needsUpdate = true;
   }
 
-  explode(at, color) {
+  explode(at, color, quat) {
     const count = 160;
     const pos = new Float32Array(count * 3);
     const col = new Float32Array(count * 3);
@@ -160,8 +175,16 @@ export class Actors {
       new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
     );
     flash.position.copy(at);
-    this.group.add(pts, flash);
-    this.explosions.push({ pts, flash, vel, life: 0 });
+    // A shockwave ring in the bike's color.
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(1, 0.06, 4, 28),
+      new THREE.MeshBasicMaterial({ color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
+    );
+    ring.position.copy(at);
+    ring.quaternion.copy(quat);
+    ring.rotateX(Math.PI / 2);
+    this.group.add(pts, flash, ring);
+    this.explosions.push({ pts, flash, ring, vel, life: 0 });
   }
 
   updateExplosions(dt) {
@@ -178,8 +201,10 @@ export class Actors {
       e.pts.material.opacity = Math.max(0, 1 - e.life / 2);
       e.flash.scale.setScalar(1 + e.life * 14);
       e.flash.material.opacity = Math.max(0, 1 - e.life * 4);
+      e.ring.scale.setScalar(1 + e.life * 22);
+      e.ring.material.opacity = Math.max(0, 1 - e.life * 1.4);
       if (e.life > 2) {
-        this.group.remove(e.pts, e.flash);
+        this.group.remove(e.pts, e.flash, e.ring);
         e.pts.geometry.dispose();
         this.explosions.splice(i, 1);
       }
@@ -188,7 +213,10 @@ export class Actors {
 
   dispose() {
     if (!this.group) return;
-    this.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    this.group.traverse((o) => {
+      if (!o.isSprite) o.geometry?.dispose();
+      for (const m of [].concat(o.material || [])) m.dispose();
+    });
     this.scene.remove(this.group);
     this.group = null;
   }

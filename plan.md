@@ -30,7 +30,9 @@ Built. To play:
 - Phone (needed for tilt): `npm run phone`, then open `https://<this computer's Wi-Fi IP>:5443` on a phone on the same Wi-Fi. The certificate is self-signed, so the phone warns once; tap through the warning.
 - Full loop: pick a color, Start bets 1,000, 3-2-1 countdown, 60s race, results with the pot math, payout added to your credits (saved in the browser).
 - You against 4 bots. Bots look ahead and dodge walls and roadblocks, chase pickups, and vary in skill.
-- Chase camera that follows the pipe through loops, pixel-art rendering at about 270px tall, neon trails, explosions, spectating after you wreck (tap to switch bikes).
+- Chase camera that follows the pipe through loops, pixel-art rendering at about 400px tall, neon trails, explosions, spectating after you wreck (tap to switch bikes).
+- Each color is its own machine (Spectre, Viper, Hornet, Mantis, Juggernaut, Ronin, Phantom, Seraph) with a different frame, wheels and rider. They all ride the same. The garage shows the picked bike on a turntable; ◀ ▶ also switch bikes there.
+- The track is an orbital station circuit: plated decking, a ribbed hull with lip beacons, docking-ring gates, holo-signs overhead, and a sky with a nebula, a ringed planet and a habitat wheel.
 - Keyboard (arrows or A/D) and touch (hold the left or right half of the screen; on-screen ◀ ▶ pads light up while held). Synth sound effects.
 - Optional **tilt steer** on phones: a toggle pinned to the top of the screen. Tilt the phone like a steering wheel. Tilt gives gentle steering for small angles and full lock at about 20°. "Straight" is however you're holding the phone at GO, and a re-center button resets it. Touch still works while tilt is on. The setting is remembered.
 - Phone layouts for both upright and sideways screens.
@@ -38,11 +40,10 @@ Built. To play:
 
 Code layout:
 - `src/sim/`: race rules with no rendering (track, race, bots, payouts). It's written so a server can run the same code.
-- `src/render/`: Three.js scenery, bikes, trails, camera.
+- `src/render/`: Three.js scenery, bikes, trails, camera, the garage turntable. All textures are drawn in code (`textures.js`).
 - `src/main.js`: menu, betting, HUD, results.
 
 # Next steps
 1. **Real multiplayer:** a Node WebSocket server runs `src/sim` as the authority; players send only left/right; bots fill empty seats.
 2. **Accounts and a server-side wallet,** so credits can't be edited in the browser.
 3. **Balance pass** from play-testing: gravity, wall life, obstacle density, bot skill.
-4. **More scenery:** a neon city around the track and a bloom glow.

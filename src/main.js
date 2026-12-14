@@ -1,4 +1,7 @@
 // Game shell: garage (pick color) → Start bets the ante → race → results → payout.
+import '@fontsource/orbitron/latin-700.css';
+import '@fontsource/orbitron/latin-900.css';
+import '@fontsource/share-tech-mono/latin-400.css';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -11,6 +14,7 @@ import { mulberry32 } from './sim/rng.js';
 import { World } from './render/world.js';
 import { Actors } from './render/actors.js';
 import { ChaseCam } from './render/camera.js';
+import { BikePreview } from './render/preview.js';
 import { initInput, onTap, steer, pressed, tiltSupported, tiltWanted, tiltActive, enableTilt, disableTilt, recenterTilt } from './input.js';
 import * as sfx from './audio.js';
 
@@ -33,9 +37,17 @@ const canvas = $('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.setPixelRatio(1);
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#07010f');
-scene.fog = new THREE.Fog('#16052b', 50, 380);
+scene.background = new THREE.Color('#05010d');
+scene.fog = new THREE.Fog('#10042a', 60, 420);
 const camera = new THREE.PerspectiveCamera(70, 1, 0.3, 2000);
+// Bikes are lit from over the camera's shoulder, so they read the same on loops
+// and corkscrews. The track and all neon are unlit.
+scene.add(camera);
+scene.add(new THREE.AmbientLight('#9a90ff', 1.5));
+const keyLight = new THREE.DirectionalLight('#ffffff', 2.8);
+keyLight.position.set(3, 8, 5);
+keyLight.target.position.set(0, 0, -8);
+camera.add(keyLight, keyLight.target);
 const chase = new ChaseCam(camera);
 const world = new World(scene);
 const actors = new Actors(scene);
@@ -43,13 +55,13 @@ const actors = new Actors(scene);
 // Neon glow: bloom runs at the low pixel resolution too, so halos stay chunky.
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.7, 0.3, 0.62);
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.8, 0.35, 0.6);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 let baseFov = 70;
 let fovKick = 0;
 
-const PIXEL_HEIGHT = 330;
+const PIXEL_HEIGHT = 400;
 function resize() {
   const w = innerWidth, h = innerHeight;
   const scale = Math.max(1, h / PIXEL_HEIGHT);
@@ -147,6 +159,8 @@ function startRace() {
   lastCount = null;
   show('hud');
   $('hud-bet').textContent = fmt(ECONOMY.ANTE);
+  $('hud-rider').textContent = COLORS[colorIndex].model;
+  $('hud').style.setProperty('--pick', COLORS[colorIndex].hex);
   $('banner').innerHTML = '';
   sfx.engineStart();
 }
@@ -156,23 +170,35 @@ function show(which) {
   for (const id of ['menu', 'hud', 'results']) $(id).classList.toggle('hidden', id !== which);
 }
 
+const preview = new BikePreview($('preview'));
+let previewColor = null;
+const modelOf = (hex) => COLORS.find((c) => c.hex === hex)?.model || '';
+
+function pickColor(i) {
+  colorIndex = (i + COLORS.length) % COLORS.length;
+  localStorage.setItem('lbr.color', String(colorIndex));
+  renderMenu();
+  startDemo();
+}
+
 function renderMenu() {
   const bal = wallet.balance;
   $('menu-balance').textContent = fmt(bal);
+  const mine = COLORS[colorIndex];
+  if (previewColor !== mine.hex) { previewColor = mine.hex; preview.set(mine.hex); }
+  $('bike-model').textContent = mine.model;
+  $('bike-tag').textContent = `${mine.name} // ${mine.tag}`;
+  $('menu').style.setProperty('--pick', mine.hex);
   const sw = $('swatches');
   sw.innerHTML = '';
   COLORS.forEach((c, i) => {
-    const d = document.createElement('div');
+    const d = document.createElement('button');
     d.className = 'swatch' + (i === colorIndex ? ' sel' : '');
-    d.style.background = c.hex;
-    d.style.color = c.hex;
-    d.title = c.name;
-    d.onclick = () => {
-      colorIndex = i;
-      localStorage.setItem('lbr.color', String(i));
-      renderMenu();
-      startDemo();
-    };
+    d.style.setProperty('--c', c.hex);
+    d.title = `${c.model} (${c.name})`;
+    d.setAttribute('aria-pressed', i === colorIndex);
+    d.innerHTML = `<i></i><span>${c.model}</span>`;
+    d.onclick = () => pickColor(i);
     sw.appendChild(d);
   });
   for (const el of document.querySelectorAll('.ante')) el.textContent = fmt(ECONOMY.ANTE);
@@ -190,6 +216,13 @@ function goMenu() {
 }
 
 $('start').onclick = startRace;
+$('prev-bike').onclick = () => pickColor(colorIndex - 1);
+$('next-bike').onclick = () => pickColor(colorIndex + 1);
+addEventListener('keydown', (e) => {
+  if (mode !== 'menu' || e.repeat) return;
+  if (e.code === 'ArrowLeft' || e.code === 'KeyA') pickColor(colorIndex - 1);
+  else if (e.code === 'ArrowRight' || e.code === 'KeyD') pickColor(colorIndex + 1);
+});
 $('again').onclick = () => { if (wallet.balance >= ECONOMY.ANTE) startRace(); else goMenu(); };
 $('garage').onclick = goMenu;
 $('refill').onclick = () => { wallet.balance = wallet.balance + ECONOMY.REFILL_AMOUNT; renderMenu(); };
@@ -207,8 +240,8 @@ function showResults() {
   const rows = [...race.bikes].sort((a, b) => (b.alive - a.alive) || (b.wreckT - a.wreckT));
   $('res-racers').innerHTML = rows.map((b) => `
     <div class="res-row ${b.id === PLAYER ? 'you' : ''}">
-      <div class="dot" style="background:${b.color}"></div>
-      <div class="nm">${b.name}</div>
+      <div class="dot" style="--c:${b.color}"></div>
+      <div class="nm">${b.name}<small>${modelOf(b.color)}</small></div>
       <div class="st ${b.alive ? 'alive' : 'dead'}">${b.alive ? `+${fmt(r.payouts[b.id])}` : `WRECKED ${Math.max(0, b.wreckT).toFixed(1)}s`}</div>
     </div>`).join('');
 
@@ -296,6 +329,8 @@ function updateHud(dt) {
 
   const watched = race.bikes.find((b) => b.id === follow) || me;
   $('hud-speed').innerHTML = `${Math.round(watched.v * 3.6)} <small>KM/H</small>`;
+  $('hud-speedbar').style.width = `${Math.round(Math.min(1, Math.max(0, (watched.v - 30) / 68)) * 100)}%`;
+  $('hud-speedbar').classList.toggle('boost', watched.alive && watched.boost > 0);
   const pw = [];
   if (watched.alive && watched.boost > 0) pw.push('<span class="pw boost">BOOST</span>');
   if (watched.alive && watched.shield) pw.push('<span class="pw shield">SHIELD</span>');
@@ -383,7 +418,8 @@ function frame(now) {
   }
 
   actors.update(race, now / 1000, dt);
-  world.update(camera);
+  world.update(camera, now / 1000);
+  if (mode === 'menu') preview.render(now / 1000, dt);
 
   if (mode === 'race') {
     updateHud(dt);

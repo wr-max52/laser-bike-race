@@ -6,7 +6,7 @@ import { RACE } from '../config.js';
 import { frameAt, newFrame, surfacePoint } from '../sim/track.js';
 import { deckTexture, hullTexture, hazardTexture, checkerTexture, sunTexture, planetTexture, moonTexture, nebulaTexture, signTexture } from './textures.js';
 
-const ACROSS = 28;
+const ACROSS = 40;
 const tmpF = newFrame();
 const tmpP = [0, 0, 0], tmpN = [0, 0, 0];
 
@@ -118,8 +118,7 @@ export class World {
   constructor(scene) {
     this.scene = scene;
     this.group = null;
-    this.signs = SIGNS.map(([t, sub, col]) => signTexture(t, sub, col));
-    this.startSign = signTexture('START GRID', 'LASER WALLS ARM AT 1.5s', '#ffffff');
+    this.drawSigns();
 
     // Everything in the sky travels with the camera, so it never gets closer.
     const sky = (this.sky = new THREE.Group());
@@ -142,7 +141,7 @@ export class World {
       }
       geo.setAttribute('position', new THREE.BufferAttribute(sp, 3));
       geo.setAttribute('color', new THREE.BufferAttribute(sc, 3));
-      sky.add(new THREE.Points(geo, new THREE.PointsMaterial({ size, vertexColors: true, sizeAttenuation: false, fog: false })));
+      sky.add(new THREE.Points(geo, new THREE.PointsMaterial({ size: size * Math.min(window.devicePixelRatio || 1, 2), vertexColors: true, sizeAttenuation: false, fog: false })));
     }
 
     const place = (obj, x, y, z, dist) => { obj.position.set(x, y, z).normalize().multiplyScalar(dist); sky.add(obj); return obj; };
@@ -157,9 +156,9 @@ export class World {
     const hullMat = new THREE.MeshBasicMaterial({ map: tiled(hullTexture(), 28, 2), color: '#b9b0ff', fog: false });
     const neonA = new THREE.MeshBasicMaterial({ color: '#29e6ff', fog: false });
     const neonB = new THREE.MeshBasicMaterial({ color: '#ff2bd6', fog: false });
-    wheel.add(new THREE.Mesh(new THREE.TorusGeometry(90, 8, 6, 40), hullMat));
-    wheel.add(new THREE.Mesh(new THREE.TorusGeometry(99.5, 0.8, 4, 40), neonA));
-    wheel.add(new THREE.Mesh(new THREE.TorusGeometry(80.5, 0.8, 4, 40), neonB));
+    wheel.add(new THREE.Mesh(new THREE.TorusGeometry(90, 8, 6, 72), hullMat));
+    wheel.add(new THREE.Mesh(new THREE.TorusGeometry(99.5, 0.8, 4, 72), neonA));
+    wheel.add(new THREE.Mesh(new THREE.TorusGeometry(80.5, 0.8, 4, 72), neonB));
     for (let i = 0; i < 3; i++) {
       const spoke = new THREE.Mesh(new THREE.BoxGeometry(170, 5, 5), hullMat);
       spoke.rotation.z = (i * Math.PI) / 3;
@@ -177,6 +176,13 @@ export class World {
     place(tilt, 0.9, 0.42, 0.25, 640);
 
     scene.add(sky);
+  }
+
+  // Called again once the display fonts have loaded, so the signs use them.
+  drawSigns() {
+    for (const t of [...(this.signs || []), this.startSign]) t?.dispose();
+    this.signs = SIGNS.map(([t, sub, col]) => signTexture(t, sub, col));
+    this.startSign = signTexture('START GRID', 'LASER WALLS ARM AT 1.5s', '#ffffff');
   }
 
   build(race) {
@@ -209,7 +215,7 @@ export class World {
     const ribs = [];
     for (let s = RIB_GAP / 2; s < track.length; s += RIB_GAP) ribs.push(s);
     const arc = 2 * track.thMax + 0.2;
-    const ribGeo = new THREE.TorusGeometry(R + 0.5, 0.42, 4, 18, arc);
+    const ribGeo = new THREE.TorusGeometry(R + 0.5, 0.42, 4, 40, arc);
     ribGeo.rotateZ(-Math.PI / 2 - arc / 2);
     const ribMesh = new THREE.InstancedMesh(ribGeo, new THREE.MeshBasicMaterial({ map: this.tex.rib, color: '#ffffff' }), ribs.length);
     const beaconGeo = new THREE.BoxGeometry(0.5, 0.5, 1.4);
@@ -232,9 +238,9 @@ export class World {
 
     // Docking-ring gates every 300 m, with a holo-sign hanging between each pair.
     const gateHull = new THREE.MeshBasicMaterial({ map: this.tex.gate, color: '#d6d0ff' });
-    const gateGeo = new THREE.TorusGeometry(R + 1.7, 0.8, 6, 32);
-    const innerGeo = new THREE.TorusGeometry(R + 0.8, 0.14, 4, 32);
-    const outerGeo = new THREE.TorusGeometry(R + 2.6, 0.07, 4, 32);
+    const gateGeo = new THREE.TorusGeometry(R + 1.7, 0.8, 6, 72);
+    const innerGeo = new THREE.TorusGeometry(R + 0.8, 0.14, 4, 72);
+    const outerGeo = new THREE.TorusGeometry(R + 2.6, 0.07, 4, 72);
     const clampGeo = new THREE.BoxGeometry(1.1, 2.4, 1.5);
     const ringCols = ['#29e6ff', '#ff2bd6', '#ffe600'];
     const signGeo = new THREE.PlaneGeometry(17, 5.3);

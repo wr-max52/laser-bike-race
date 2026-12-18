@@ -19,7 +19,7 @@ These fill gaps in the plan above. All numbers live in `src/config.js` and are e
 - **House cut:** 5% of every ante. With 5 racers: 5,000 in antes, 250 to the house, 4,750 split between survivors.
 - **Nobody survives:** every racer gets their ante back minus the house cut.
 - **Pickups:** 2 kinds. A boost is a speed burst for 2.5s. A shield absorbs one crash. With 5 racers there are 3 pickups on the track at a time. A used one disappears and a new one appears ahead of the leader.
-- **Laser walls:** they last 5 seconds behind each bike, then fade. They switch on 1.5s after GO so the starting grid can spread out. A bike in the air above a wall clears it.
+- **Laser walls:** they last 5 seconds behind each bike, then fade. They switch on 3s after GO so the starting grid can spread out, and the first pickups sit at least a second of riding past that point. A bike in the air above a wall clears it.
 - **Jumps:** ride off the lip with sideways speed and you fly straight up, then land back on the same wall.
 - **Track:** generated from a seed. Each race gets a new track with loops, corkscrews and hairpins. Gravity always pulls toward the bottom of the pipe, so the track can go upside down.
 

@@ -47,13 +47,14 @@ export const TRAIL = {
   SAMPLE: 1 / 20,          // seconds between trail points
   HEIGHT: 1.6,             // wall height; an airborne bike above this clears it
   HALF_WIDTH: 0.45,        // touching closer than this to a wall wrecks you
-  ARM_AFTER: 1.5,          // walls switch on this many seconds after GO, so the grid can spread out
+  ARM_AFTER: 3,            // walls switch on this many seconds after GO, so the grid can spread out
 };
 
 export const PICKUPS = {
   // With 5 racers there are 3 pickups on the track at once; a used one disappears
   // and a new one appears further ahead of the leader.
   countFor: (racers) => Math.max(1, racers - 2),
+  FIRST_AFTER_WALLS: 1,    // the first pickup is at least this many seconds of riding past where walls switch on
   SPAWN_AHEAD_MIN: 140,
   SPAWN_AHEAD_MAX: 420,
   RADIUS_S: 3,

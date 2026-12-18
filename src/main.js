@@ -356,6 +356,9 @@ function handleEvents() {
     const mine = e.id === PLAYER;
     if (e.type === 'go') {
       recenterTilt(); // however the phone is held at GO counts as straight
+    } else if (e.type === 'walls') {
+      banner('LASER WALLS ON', 1.2);
+      sfx.beep(660, 0.2, 'sawtooth');
     } else if (e.type === 'wreck') {
       const b = race.bikes.find((x) => x.id === e.id);
       const near = Math.abs(b.s - (race.bikes.find((x) => x.id === follow)?.s ?? b.s)) < 150;

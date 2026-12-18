@@ -3,7 +3,7 @@
 // Everything is drawn from a fixed seed so the art is the same on every load.
 import * as THREE from 'three';
 
-function canvasTex(w, h, draw, { repeat = true, scale = 8 } = {}) {
+export function canvasTex(w, h, draw, { repeat = true, scale = 8 } = {}) {
   const c = document.createElement('canvas');
   c.width = w * scale; c.height = h * scale;
   const g = c.getContext('2d');
@@ -19,7 +19,7 @@ function canvasTex(w, h, draw, { repeat = true, scale = 8 } = {}) {
   return t;
 }
 
-function rng(seed) {
+export function rng(seed) {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -30,7 +30,7 @@ function rng(seed) {
 }
 
 // Brushed metal: fine light and dark streaks running across a rectangle.
-function grain(g, rand, x, y, w, h, amount = 0.08) {
+export function grain(g, rand, x, y, w, h, amount = 0.08) {
   const row = 0.25;
   for (let py = y; py < y + h; py += row) {
     let px = x;
@@ -45,7 +45,7 @@ function grain(g, rand, x, y, w, h, amount = 0.08) {
 }
 
 const cache = {};
-const once = (key, make) => (cache[key] ??= make());
+export const once = (key, make) => (cache[key] ??= make());
 
 // Riding surface: station deck plating with glowing seams. One tile is about
 // 4 m across and 7 m along the track; "up" on the canvas is the way you ride.

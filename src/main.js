@@ -1,4 +1,5 @@
-// Game shell: garage (pick color) → Start bets the ante → race → results → payout.
+// Game shell: garage (pick color) → pick a track or take a random one, which bets the
+// ante → race → results → payout.
 import '@fontsource/orbitron/latin-700.css';
 import '@fontsource/orbitron/latin-900.css';
 import '@fontsource/share-tech-mono/latin-400.css';
@@ -12,6 +13,7 @@ import { createRace, step, aliveCount } from './sim/race.js';
 import { createBrain, botInput } from './sim/bot.js';
 import { mulberry32 } from './sim/rng.js';
 import { World } from './render/world.js';
+import { THEMES, themeById } from './render/themes.js';
 import { Actors } from './render/actors.js';
 import { ChaseCam } from './render/camera.js';
 import { BikePreview } from './render/preview.js';
@@ -45,7 +47,8 @@ const camera = new THREE.PerspectiveCamera(70, 1, 0.3, 2000);
 // Bikes are lit from over the camera's shoulder, so they read the same on loops
 // and corkscrews. The track and all neon are unlit.
 scene.add(camera);
-scene.add(new THREE.AmbientLight('#9a90ff', 1.5));
+const ambient = new THREE.AmbientLight('#9a90ff', 1.5);
+scene.add(ambient);
 const keyLight = new THREE.DirectionalLight('#ffffff', 2.8);
 keyLight.position.set(3, 8, 5);
 keyLight.target.position.set(0, 0, -8);
@@ -62,6 +65,22 @@ composer.addPass(bloom);
 composer.addPass(new OutputPass());
 let baseFov = 70;
 let fovKick = 0;
+
+// Which circuit is on screen. Changes the look only; the next setupRace() builds it.
+let theme = null;
+function applyTheme(next) {
+  theme = next;
+  world.setTheme(next);
+  scene.background.set(next.bg);
+  scene.fog.color.set(next.fog[0]);
+  scene.fog.near = next.fog[1];
+  scene.fog.far = next.fog[2];
+  ambient.color.set(next.ambient);
+}
+const randomTheme = (not) => {
+  const pool = THEMES.filter((t) => t !== not);
+  return pool[Math.floor(Math.random() * pool.length)];
+};
 
 function resize() {
   const w = innerWidth, h = innerHeight;
@@ -137,7 +156,10 @@ function setupRace(seed, racers) {
 }
 
 // Attract mode: in the garage the bots (and a bot riding your color) race behind the menu.
-function startDemo() {
+// Each new demo race moves to a different circuit; changing bikes stays on the same one.
+function startDemo(nextTrack = false) {
+  if (nextTrack || !theme) applyTheme(randomTheme(theme));
+  $('menu-circuit').textContent = `NOW SHOWING // ${theme.name}`;
   const seed = (Math.random() * 1e9) | 0;
   const rand = mulberry32(seed);
   const you = { id: PLAYER, name: 'YOU', color: COLORS[colorIndex].hex, isBot: true, skill: 0.95 };
@@ -146,8 +168,12 @@ function startDemo() {
   follow = PLAYER;
 }
 
-function startRace() {
+// `choice` is a track id, or 'random'. "Race again" repeats the same choice.
+let lastChoice = 'random';
+function startRace(choice = lastChoice) {
   if (wallet.balance < ECONOMY.ANTE) return;
+  lastChoice = choice;
+  applyTheme(choice === 'random' ? randomTheme(mode === 'results' ? theme : null) : themeById(choice));
   sfx.initAudio();
   // Tilt was left on last time: turn it back on (this tap lets iPhone ask permission).
   if (tiltSupported() && tiltWanted() && !tiltActive()) enableTilt().then(renderTilt);
@@ -163,13 +189,13 @@ function startRace() {
   $('hud-bet').textContent = fmt(ECONOMY.ANTE);
   $('hud-rider').textContent = COLORS[colorIndex].model;
   $('hud').style.setProperty('--pick', COLORS[colorIndex].hex);
-  $('banner').innerHTML = '';
+  banner(`${theme.name}<small>${theme.tag}</small>`, 2.6);
   sfx.engineStart();
 }
 
 // ---------- Screens ----------
 function show(which) {
-  for (const id of ['menu', 'hud', 'results']) $(id).classList.toggle('hidden', id !== which);
+  for (const id of ['menu', 'tracks', 'hud', 'results']) $(id).classList.toggle('hidden', id !== which);
 }
 
 const preview = new BikePreview($('preview'));
@@ -181,6 +207,55 @@ function pickColor(i) {
   localStorage.setItem('lbr.color', String(colorIndex));
   renderMenu();
   startDemo();
+}
+
+// ---------- Track picker ----------
+// A small picture of each circuit, rendered once from the real scene: the same stretch
+// of the same track, a few bikes on it, a roadblock ahead.
+const thumbs = {};
+function shootThumbs() {
+  const W = 320, H = 180;
+  const shot = document.createElement('canvas');
+  shot.width = W; shot.height = H;
+  const ctx = shot.getContext('2d');
+  const racers = COLORS.slice(0, RACE.RACERS).map((c, i) => ({ id: `t${i}`, name: '', color: c.hex, isBot: true }));
+  const demo = createRace({ seed: 20260, racers });
+  const block = demo.obstacles[1];
+  const at = block.s - 62;
+  demo.bikes.forEach((b, i) => { b.s = at + 9 + i * 6; b.th = [-0.5, 0.35, -0.05, 0.9, -1.0][i]; });
+  renderer.setPixelRatio(1); renderer.setSize(W, H, false);
+  composer.setPixelRatio(1); composer.setSize(W, H);
+  camera.aspect = W / H; camera.fov = 72; camera.updateProjectionMatrix();
+  for (const t of THEMES) {
+    applyTheme(t);
+    world.build(demo);
+    actors.build(demo);
+    actors.update(demo, 0, 0);
+    chase.ready = false;
+    chase.target(demo.track, at, 0.12, 0, 0, { back: 7, height: 3.4, ahead: 30 });
+    world.update(camera, 0);
+    composer.render(0);
+    ctx.drawImage(renderer.domElement, 0, 0, W, H);
+    thumbs[t.id] = shot.toDataURL('image/jpeg', 0.86);
+  }
+  theme = null;
+  resize();
+}
+
+function renderTracks() {
+  $('tracks-balance').textContent = fmt(wallet.balance);
+  const list = $('track-list');
+  list.innerHTML = '';
+  for (const t of THEMES) {
+    const b = document.createElement('button');
+    b.className = 'track-card';
+    b.style.setProperty('--c', t.accent);
+    b.disabled = wallet.balance < ECONOMY.ANTE;
+    b.innerHTML = `<img alt="" src="${thumbs[t.id] || ''}" /><b>${t.name}</b><span>${t.tag}</span>`;
+    b.onclick = () => startRace(t.id);
+    list.appendChild(b);
+  }
+  for (const el of document.querySelectorAll('.ante')) el.textContent = fmt(ECONOMY.ANTE);
 }
 
 function renderMenu() {
@@ -217,11 +292,14 @@ function goMenu() {
   startDemo();
 }
 
-$('start').onclick = startRace;
+$('start').onclick = () => startRace('random');
+$('pick-track').onclick = () => { renderTracks(); show('tracks'); };
+$('tracks-back').onclick = () => show('menu');
 $('prev-bike').onclick = () => pickColor(colorIndex - 1);
 $('next-bike').onclick = () => pickColor(colorIndex + 1);
 addEventListener('keydown', (e) => {
   if (mode !== 'menu' || e.repeat) return;
+  if (!$('tracks').classList.contains('hidden')) { if (e.code === 'Escape') show('menu'); return; }
   if (e.code === 'ArrowLeft' || e.code === 'KeyA') pickColor(colorIndex - 1);
   else if (e.code === 'ArrowRight' || e.code === 'KeyD') pickColor(colorIndex + 1);
 });
@@ -410,7 +488,7 @@ function frame(now) {
   }
 
   if (mode === 'menu') {
-    if (race.phase === 'finished') startDemo();
+    if (race.phase === 'finished') startDemo(true);
     else if (!race.bikes.find((b) => b.id === follow)?.alive) { follow = nextAlive(follow); chase.ready = false; }
   }
 
@@ -452,10 +530,10 @@ function frame(now) {
 // Wait briefly for the display fonts so the track signs are drawn with them.
 const fontsReady = Promise.all([document.fonts.load('900 17px Orbitron'), document.fonts.load('8.5px "Share Tech Mono"')]).catch(() => {});
 Promise.race([fontsReady, new Promise((r) => setTimeout(r, 1500))]).then(() => {
-  world.drawSigns();
+  shootThumbs();
   goMenu();
   requestAnimationFrame(frame);
 });
 
 // Handy for debugging in the console.
-window.__game = { get race() { return race; }, get mode() { return mode; }, wallet };
+window.__game = { get race() { return race; }, get mode() { return mode; }, get theme() { return theme; }, wallet, startRace };

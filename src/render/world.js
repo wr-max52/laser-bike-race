@@ -1,10 +1,13 @@
-// Scenery: an orbital race circuit. The halfpipe is station decking with a ribbed
-// hull underneath, docking-ring gates, holo-signs overhead and roadblocks; around it
-// a nebula sky, a ringed planet, the old striped sun and a habitat wheel turning far off.
+// The track itself: a decked halfpipe with a ribbed hull underneath, ring gates,
+// holo-signs overhead and roadblocks. Its paint, sky, roadside scenery and roadblock
+// shapes come from the current theme (see themes.js and scenery.js).
 import * as THREE from 'three';
 import { RACE } from '../config.js';
 import { frameAt, newFrame, surfacePoint } from '../sim/track.js';
-import { deckTexture, hullTexture, hazardTexture, checkerTexture, sunTexture, planetTexture, moonTexture, nebulaTexture, signTexture } from './textures.js';
+import { checkerTexture, signTexture } from './textures.js';
+import { COMMON_SIGNS } from './themes.js';
+import { buildSky, buildProps, roadblockParts, mergeParts } from './scenery.js';
+import { mulberry32 } from '../sim/rng.js';
 
 const ACROSS = 40;
 const tmpF = newFrame();
@@ -25,7 +28,7 @@ export function basisAt(track, s, th, h, outPos, outQuat) {
   return tmpN;
 }
 
-function pipeGeometry(track) {
+function pipeGeometry(track, tints) {
   const { n, thMax } = track;
   const stride = ACROSS + 1;
   const pos = new Float32Array(n * stride * 3);
@@ -33,7 +36,7 @@ function pipeGeometry(track) {
   const col = new Float32Array(n * stride * 3);
   const f = newFrame();
   const p = [0, 0, 0];
-  const lo = new THREE.Color('#a9b6ff'), hi = new THREE.Color('#ff7ad9'), c = new THREE.Color();
+  const lo = new THREE.Color(tints[0]), hi = new THREE.Color(tints[1]), c = new THREE.Color();
   for (let i = 0; i < n; i++) {
     const s = i * (track.length / (n - 1));
     frameAt(track, s, f);
@@ -90,17 +93,6 @@ function railGeometry(track, th, height, lift) {
   return g;
 }
 
-const SIGNS = [
-  ['NOVA-9 ORBITAL', 'CIRCUIT 07 // LASER LEAGUE', '#29e6ff'],
-  ['KUROI DYNAMICS', 'REACTORS YOU CAN TRUST', '#ff2bd6'],
-  ['ZERO-G NOODLES', 'DECK 4 · OPEN ALL CYCLE', '#ffe600'],
-  ['HYPERLANE 7', 'KEEP CLEAR OF THE WALLS', '#39ff14'],
-  ['SYNTH//CORP', 'UPGRADE YOUR EVERYTHING', '#a35cff'],
-  ['ANTE UP', 'SURVIVORS SPLIT THE POT', '#ff7a00'],
-  ['DOCK 04', 'AIRLOCK CYCLING', '#29e6ff'],
-  ['LAST ONE RIDING', 'TAKES IT ALL', '#ff2a3a'],
-];
-
 const RIB_GAP = 40;
 const tiled = (tex, x, y) => {
   const t = tex.clone();
@@ -108,86 +100,46 @@ const tiled = (tex, x, y) => {
   t.needsUpdate = true;
   return t;
 };
-const sprite = (map, w, h) => {
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, fog: false, depthWrite: false }));
-  s.scale.set(w, h, 1);
-  return s;
-};
 
 export class World {
   constructor(scene) {
     this.scene = scene;
     this.group = null;
+    this.theme = null;
+    this.sky = null;
+  }
+
+  // Switches circuit: new sky, new paint. The track is rebuilt by the next build().
+  setTheme(theme) {
+    if (this.theme === theme) return;
+    this.theme = theme;
+    if (this.sky) {
+      this.sky.group.traverse((o) => {
+        if (!o.isSprite) o.geometry?.dispose();
+        o.material?.dispose();
+      });
+      this.scene.remove(this.sky.group);
+    }
+    this.sky = buildSky(theme);
+    this.scene.add(this.sky.group);
+    for (const t of Object.values(this.tex || {})) t.dispose();
+    const hull = theme.hull();
+    this.tex = { pipe: tiled(hull, 0.75, 0.5), rib: tiled(hull, 6, 1), gate: tiled(hull, 20, 1) };
     this.drawSigns();
-
-    // Everything in the sky travels with the camera, so it never gets closer.
-    const sky = (this.sky = new THREE.Group());
-    sky.add(new THREE.Mesh(
-      new THREE.SphereGeometry(950, 24, 12),
-      new THREE.MeshBasicMaterial({ map: nebulaTexture(), side: THREE.BackSide, fog: false, depthWrite: false }),
-    ));
-
-    // Stars: small dim ones and a few fat bright ones, in mixed colors.
-    const tints = ['#ffffff', '#c9b8ff', '#9fe8ff', '#ffd9a0', '#ff9ad8'].map((c) => new THREE.Color(c));
-    for (const [count, size, bright] of [[1500, 1.2, 0.75], [160, 2.4, 1]]) {
-      const geo = new THREE.BufferGeometry();
-      const sp = new Float32Array(count * 3), sc = new Float32Array(count * 3);
-      for (let i = 0; i < count; i++) {
-        const v = new THREE.Vector3().randomDirection().multiplyScalar(900);
-        sp.set([v.x, v.y, v.z], i * 3);
-        const c = tints[Math.floor(Math.random() * tints.length)];
-        const b = bright * (0.5 + Math.random() * 0.5);
-        sc.set([c.r * b, c.g * b, c.b * b], i * 3);
-      }
-      geo.setAttribute('position', new THREE.BufferAttribute(sp, 3));
-      geo.setAttribute('color', new THREE.BufferAttribute(sc, 3));
-      sky.add(new THREE.Points(geo, new THREE.PointsMaterial({ size: size * Math.min(window.devicePixelRatio || 1, 2), vertexColors: true, sizeAttenuation: false, fog: false })));
-    }
-
-    const place = (obj, x, y, z, dist) => { obj.position.set(x, y, z).normalize().multiplyScalar(dist); sky.add(obj); return obj; };
-    place(sprite(planetTexture(), 760, 456), -0.55, 0.3, -1, 820);
-    place(sprite(sunTexture(), 150, 150), 0.75, 0.12, -0.8, 850);
-    place(sprite(moonTexture(), 60, 60), -0.2, 0.75, 0.5, 840);
-    place(sprite(moonTexture(), 26, 26), 0.5, 0.5, 0.9, 840);
-
-    // A habitat wheel turning slowly in the distance.
-    const wheel = (this.station = new THREE.Group());
-    this.tex = { pipe: tiled(hullTexture(), 0.75, 0.5), rib: tiled(hullTexture(), 6, 1), gate: tiled(hullTexture(), 20, 1) };
-    const hullMat = new THREE.MeshBasicMaterial({ map: tiled(hullTexture(), 28, 2), color: '#b9b0ff', fog: false });
-    const neonA = new THREE.MeshBasicMaterial({ color: '#29e6ff', fog: false });
-    const neonB = new THREE.MeshBasicMaterial({ color: '#ff2bd6', fog: false });
-    wheel.add(new THREE.Mesh(new THREE.TorusGeometry(90, 8, 6, 72), hullMat));
-    wheel.add(new THREE.Mesh(new THREE.TorusGeometry(99.5, 0.8, 4, 72), neonA));
-    wheel.add(new THREE.Mesh(new THREE.TorusGeometry(80.5, 0.8, 4, 72), neonB));
-    for (let i = 0; i < 3; i++) {
-      const spoke = new THREE.Mesh(new THREE.BoxGeometry(170, 5, 5), hullMat);
-      spoke.rotation.z = (i * Math.PI) / 3;
-      wheel.add(spoke);
-    }
-    const hub = new THREE.Mesh(new THREE.CylinderGeometry(16, 16, 40, 8), hullMat);
-    hub.rotation.x = Math.PI / 2;
-    wheel.add(hub);
-    const cap = new THREE.Mesh(new THREE.TorusGeometry(16, 0.9, 4, 16), neonA);
-    cap.position.z = 20;
-    wheel.add(cap);
-    const tilt = new THREE.Group();
-    tilt.add(wheel);
-    tilt.rotation.set(0.5, -0.7, 0.2);
-    place(tilt, 0.9, 0.42, 0.25, 640);
-
-    scene.add(sky);
   }
 
   // Called again once the display fonts have loaded, so the signs use them.
   drawSigns() {
+    if (!this.theme) return;
     for (const t of [...(this.signs || []), this.startSign]) t?.dispose();
-    this.signs = SIGNS.map(([t, sub, col]) => signTexture(t, sub, col));
-    this.startSign = signTexture('START GRID', 'LASER WALLS ARM AT 1.5s', '#ffffff');
+    this.signs = [...this.theme.signs, ...COMMON_SIGNS].map(([t, sub, col]) => signTexture(t, sub, col));
+    this.startSign = signTexture('START GRID', 'LASER WALLS ARM AT 3s', '#ffffff');
   }
 
   build(race) {
     this.dispose();
     const { track } = race;
+    const theme = this.theme;
     const R = track.radius;
     const g = (this.group = new THREE.Group());
     const f = newFrame();
@@ -198,18 +150,18 @@ export class World {
     };
 
     // The pipe: decking on the inside, hull plating on the outside.
-    const pipeGeo = pipeGeometry(track);
-    g.add(new THREE.Mesh(pipeGeo, new THREE.MeshBasicMaterial({ map: deckTexture(), vertexColors: true, side: THREE.BackSide })));
-    g.add(new THREE.Mesh(pipeGeo, new THREE.MeshBasicMaterial({ map: this.tex.pipe, color: '#c4bcff', side: THREE.FrontSide })));
+    const pipeGeo = pipeGeometry(track, theme.pipe);
+    g.add(new THREE.Mesh(pipeGeo, new THREE.MeshBasicMaterial({ map: theme.deck(), vertexColors: true, side: THREE.BackSide })));
+    g.add(new THREE.Mesh(pipeGeo, new THREE.MeshBasicMaterial({ map: this.tex.pipe, color: theme.hullTint, side: THREE.FrontSide })));
 
-    // Lip rails: a magenta wall with a white-hot cap, and a guide line down the middle.
-    const railMat = new THREE.MeshBasicMaterial({ color: '#ff2bd6', side: THREE.DoubleSide });
-    const capMat = new THREE.MeshBasicMaterial({ color: '#ffd6f6', side: THREE.DoubleSide });
+    // Lip rails: a glowing wall with a white-hot cap, and a guide line down the middle.
+    const railMat = new THREE.MeshBasicMaterial({ color: theme.rail, side: THREE.DoubleSide });
+    const capMat = new THREE.MeshBasicMaterial({ color: theme.cap, side: THREE.DoubleSide });
     for (const th of [track.thMax, -track.thMax]) {
       g.add(new THREE.Mesh(railGeometry(track, th, 0.5, 0), railMat));
       g.add(new THREE.Mesh(railGeometry(track, th, 0.08, 0.5), capMat));
     }
-    g.add(new THREE.Mesh(railGeometry(track, 0, 0.04, 0), new THREE.MeshBasicMaterial({ color: '#29e6ff', side: THREE.DoubleSide })));
+    g.add(new THREE.Mesh(railGeometry(track, 0, 0.04, 0), new THREE.MeshBasicMaterial({ color: theme.guide, side: THREE.DoubleSide })));
 
     // Structural ribs hug the outside of the hull, each tipped with a beacon at both lips.
     const ribs = [];
@@ -217,11 +169,11 @@ export class World {
     const arc = 2 * track.thMax + 0.2;
     const ribGeo = new THREE.TorusGeometry(R + 0.5, 0.42, 4, 40, arc);
     ribGeo.rotateZ(-Math.PI / 2 - arc / 2);
-    const ribMesh = new THREE.InstancedMesh(ribGeo, new THREE.MeshBasicMaterial({ map: this.tex.rib, color: '#ffffff' }), ribs.length);
+    const ribMesh = new THREE.InstancedMesh(ribGeo, new THREE.MeshBasicMaterial({ map: this.tex.rib, color: theme.gateTint }), ribs.length);
     const beaconGeo = new THREE.BoxGeometry(0.5, 0.5, 1.4);
     const beacons = new THREE.InstancedMesh(beaconGeo, new THREE.MeshBasicMaterial({ color: '#ffffff' }), ribs.length * 2);
     const m = new THREE.Matrix4(), local = new THREE.Matrix4();
-    const beaconCols = ['#29e6ff', '#ff2bd6', '#29e6ff', '#ffe600'].map((c) => new THREE.Color(c));
+    const beaconCols = theme.beacons.map((c) => new THREE.Color(c));
     const bth = track.thMax + 0.07;
     ribs.forEach((s, i) => {
       frameMatrix(s, m);
@@ -236,15 +188,15 @@ export class World {
     ribMesh.frustumCulled = beacons.frustumCulled = false;
     g.add(ribMesh, beacons);
 
-    // Docking-ring gates every 300 m, with a holo-sign hanging between each pair.
-    const gateHull = new THREE.MeshBasicMaterial({ map: this.tex.gate, color: '#d6d0ff' });
+    // Ring gates every 300 m, with a holo-sign hanging between each pair.
+    const gateHull = new THREE.MeshBasicMaterial({ map: this.tex.gate, color: theme.gateTint });
     const gateGeo = new THREE.TorusGeometry(R + 1.7, 0.8, 6, 72);
     const innerGeo = new THREE.TorusGeometry(R + 0.8, 0.14, 4, 72);
     const outerGeo = new THREE.TorusGeometry(R + 2.6, 0.07, 4, 72);
     const clampGeo = new THREE.BoxGeometry(1.1, 2.4, 1.5);
-    const ringCols = ['#29e6ff', '#ff2bd6', '#ffe600'];
+    const ringCols = theme.rings;
     const signGeo = new THREE.PlaneGeometry(17, 5.3);
-    const beamMat = new THREE.LineBasicMaterial({ color: '#6a5cff', transparent: true, opacity: 0.6 });
+    const beamMat = new THREE.LineBasicMaterial({ color: theme.beam, transparent: true, opacity: 0.6 });
     const addSign = (s, tex) => {
       const sign = new THREE.Group();
       sign.applyMatrix4(frameMatrix(s, m));
@@ -296,38 +248,46 @@ export class World {
     bent.computeBoundingSphere();
     g.add(new THREE.Mesh(bent, new THREE.MeshBasicMaterial({ map: checker, side: THREE.DoubleSide })));
 
-    // Roadblocks
-    const hazMat = new THREE.MeshBasicMaterial({ map: hazardTexture() });
-    const edgeMat = new THREE.LineBasicMaterial({ color: '#ff8a3c' });
+    // Roadblocks. Each is built flat, then bent to sit flush on the curved pipe so it
+    // covers exactly the area that counts as a hit: angles th0..th1, distance
+    // o.s..o.s+len, height o.height. Only its look depends on the theme.
+    const block = theme.block;
+    const mats = {
+      main: new THREE.MeshBasicMaterial({ map: block.tex() }),
+      glow: new THREE.MeshBasicMaterial({ color: block.glow || block.edge }),
+      base: new THREE.MeshBasicMaterial({ color: block.base || '#000000' }),
+    };
+    const edgeMat = new THREE.LineBasicMaterial({ color: block.edge });
     const pos = new THREE.Vector3();
+    const rand = mulberry32((race.seed ^ 0xb10c5) >>> 0);
     for (const o of race.obstacles) {
-      // A box bent to sit flush on the curved pipe, covering exactly the area that
-      // counts as a hit: angles th0..th1, distance o.s..o.s+len, height o.height.
       const mid = (o.th0 + o.th1) / 2;
       const w = (o.th1 - o.th0) * track.radius;
-      const geo = new THREE.BoxGeometry(w, o.height, o.len, Math.max(2, Math.ceil(w / 0.7)), 1, 1);
-      // One texture tile is the barrier's full height, repeating every 2.4 m sideways.
-      const uv = geo.attributes.uv;
-      for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * Math.max(1, Math.round(w / 2.4)));
-      const gp = geo.attributes.position;
-      for (let i = 0; i < gp.count; i++) {
-        const x = gp.getX(i), y = gp.getY(i), z = gp.getZ(i);
-        const nn = basisAt(track, o.s + o.len / 2 - z, mid + x / track.radius, 0, pos, null);
-        const lift = y + o.height / 2;
-        gp.setXYZ(i, pos.x + nn[0] * lift, pos.y + nn[1] * lift, pos.z + nn[2] * lift);
+      const geos = mergeParts(roadblockParts(block.style, w, o.height, o.len, rand));
+      for (const [key, geo] of Object.entries(geos)) {
+        const gp = geo.attributes.position;
+        for (let i = 0; i < gp.count; i++) {
+          const nn = basisAt(track, o.s + o.len / 2 - gp.getZ(i), mid + gp.getX(i) / track.radius, 0, pos, null);
+          const lift = gp.getY(i);
+          gp.setXYZ(i, pos.x + nn[0] * lift, pos.y + nn[1] * lift, pos.z + nn[2] * lift);
+        }
+        geo.computeBoundingSphere();
+        const mesh = new THREE.Mesh(geo, mats[key]);
+        if (key === 'main') mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 20), edgeMat));
+        g.add(mesh);
       }
-      geo.computeBoundingSphere();
-      const mesh = new THREE.Mesh(geo, hazMat);
-      mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 20), edgeMat));
-      g.add(mesh);
     }
+
+    // Scenery beside the track, placed where the track never goes.
+    const props = buildProps(theme, track, race.seed);
+    if (props) g.add(props);
 
     this.scene.add(g);
   }
 
   update(camera, time = 0) {
-    this.sky.position.copy(camera.position);
-    this.station.rotation.z = time * 0.05;
+    this.sky.group.position.copy(camera.position);
+    this.sky.update(time);
   }
 
   dispose() {

@@ -142,6 +142,27 @@ button.ghost {
 }
 button.ghost:hover { border-color: var(--cyan); color: var(--cyan); }
 button.ghost.small { width: auto; display: inline-block; padding: 6px 14px; font-size: 11px; }
+#start:disabled + #pick-track { display: none; }
+
+/* ---------- Track picker ---------- */
+.panel.tracks { width: min(620px, 100%); }
+#track-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+button.track-card {
+  position: relative; padding: 0; overflow: hidden; clip-path: var(--cut-sm); text-align: left;
+  background: rgba(5, 1, 13, 0.8); border: 1px solid color-mix(in srgb, var(--c) 55%, transparent);
+  transition: filter 80ms, transform 80ms;
+}
+.track-card img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #05010d; }
+.track-card b {
+  display: block; padding: 6px 8px 0; font-family: var(--display); font-weight: 700; font-style: italic;
+  font-size: 12px; letter-spacing: 1px; color: var(--c); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.track-card span { display: block; padding: 1px 8px 7px; font-size: 10px; letter-spacing: 1px; color: var(--mute); text-transform: uppercase; }
+.track-card:hover, .track-card:focus-visible { filter: brightness(1.2); border-color: var(--c); box-shadow: 0 0 16px var(--c); }
+.track-card:active { transform: translateY(2px); }
+.track-card:disabled { filter: grayscale(1) brightness(0.6); cursor: default; }
+@media (min-width: 600px) { #track-list { grid-template-columns: repeat(3, 1fr); } }
+
 .rules, .controls { font-size: 12px; color: #9a92cc; line-height: 1.5; margin: 12px 0 0; }
 .controls b { color: var(--cyan); font-weight: normal; }
 
@@ -271,6 +292,13 @@ body.touch .screen { padding-top: calc(max(16px, env(safe-area-inset-top)) + 46p
   button.big { padding: 8px; font-size: 18px; }
   .rules { display: none; }
   .controls { margin-top: 6px; }
+  #pick-track { margin-top: 6px; padding: 6px; }
+  .panel.tracks { width: min(760px, 100%); }
+  #track-list { grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .track-card b { font-size: 10px; letter-spacing: 0; padding: 4px 6px 0; }
+  .track-card span { display: none; }
+  .track-card b { padding-bottom: 5px; }
+  .panel.tracks .rules { display: block; margin-top: 8px; }
   #countdown { top: 22%; font-size: 64px; }
   #res-racers { display: grid; grid-template-columns: 1fr 1fr; column-gap: 12px; margin: 4px 0 8px; }
   #res-net { font-size: 24px; margin: 2px 0 4px; }

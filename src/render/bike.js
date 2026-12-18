@@ -87,7 +87,7 @@ const mirror = (fn) => { fn(-1); fn(1); };
 
 // ---------- Wheels ----------
 function tyre(k, r, width) {
-  const g = new THREE.CylinderGeometry(r, r, width, 16);
+  const g = new THREE.CylinderGeometry(r, r, width, 32);
   const uv = g.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 10);
   const m = new THREE.Mesh(g, k.tyre);
@@ -110,7 +110,7 @@ function discWheel(k, lean, r, z, width, style) {
   w.add(tyre(k, r, width));
   const face = new THREE.MeshBasicMaterial({ map: wheelFaceTexture(style), color: k.color, transparent: true, side: THREE.DoubleSide });
   mirror((sx) => {
-    const f = new THREE.Mesh(new THREE.CircleGeometry(r * 0.88, 16), face);
+    const f = new THREE.Mesh(new THREE.CircleGeometry(r * 0.88, 40), face);
     f.rotation.y = (sx * Math.PI) / 2;
     f.position.x = sx * (width / 2 + 0.006);
     w.add(f);
@@ -121,11 +121,11 @@ function discWheel(k, lean, r, z, width, style) {
 // Hubless hoop: you can see straight through it.
 function ringWheel(k, lean, r, z) {
   const w = wheelGroup(lean, r, z);
-  const hoop = new THREE.Mesh(new THREE.TorusGeometry(r - 0.09, 0.09, 6, 20), k.dark);
+  const hoop = new THREE.Mesh(new THREE.TorusGeometry(r - 0.09, 0.09, 6, 40), k.dark);
   hoop.rotation.y = Math.PI / 2;
   w.add(hoop);
   mirror((sx) => {
-    const n = new THREE.Mesh(new THREE.TorusGeometry(r - 0.17, 0.028, 4, 20), k.neon);
+    const n = new THREE.Mesh(new THREE.TorusGeometry(r - 0.17, 0.028, 4, 40), k.neon);
     n.rotation.y = Math.PI / 2;
     n.position.x = sx * 0.085;
     w.add(n);
@@ -141,10 +141,10 @@ function ringWheel(k, lean, r, z) {
 // Thin wheel with open spokes.
 function spokeWheel(k, lean, r, z, width = 0.14) {
   const w = wheelGroup(lean, r, z);
-  const t = new THREE.Mesh(new THREE.TorusGeometry(r - width / 2, width / 2, 6, 18), k.dark);
+  const t = new THREE.Mesh(new THREE.TorusGeometry(r - width / 2, width / 2, 6, 40), k.dark);
   t.rotation.y = Math.PI / 2;
   w.add(t);
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(r - width - 0.01, 0.025, 4, 18), k.neon);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(r - width - 0.01, 0.025, 4, 40), k.neon);
   rim.rotation.y = Math.PI / 2;
   w.add(rim);
   for (let i = 0; i < 3; i++) box(w, k.dim, 0.035, (r - width) * 2, 0.035, 0, 0, 0, (i * Math.PI) / 3);
@@ -163,12 +163,12 @@ function hoverPod(k, lean, z) {
   housing.position.y = 0.4;
   outline(housing, k, 40);
   pod.add(housing);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.035, 4, 16), k.neon);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.035, 4, 32), k.neon);
   ring.rotation.x = Math.PI / 2;
   ring.position.y = 0.3;
   pod.add(ring);
   const rotor = new THREE.Mesh(
-    new THREE.CircleGeometry(0.3, 12),
+    new THREE.CircleGeometry(0.3, 32),
     new THREE.MeshBasicMaterial({ map: wheelFaceTexture('turbine'), color: k.color, transparent: true, side: THREE.DoubleSide }),
   );
   rotor.rotation.x = -Math.PI / 2;

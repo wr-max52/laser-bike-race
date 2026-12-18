@@ -1,16 +1,20 @@
-// Canvas-drawn textures, sampled with nearest filtering for the pixel look.
+// Canvas-drawn textures. Each one is laid out on a small grid of units (w × h) but
+// drawn `scale` times larger and sampled smoothly, so edges stay sharp up close.
 // Everything is drawn from a fixed seed so the art is the same on every load.
 import * as THREE from 'three';
 
-function canvasTex(w, h, draw, { repeat = true, mip = true } = {}) {
+function canvasTex(w, h, draw, { repeat = true, scale = 8 } = {}) {
   const c = document.createElement('canvas');
-  c.width = w; c.height = h;
-  draw(c.getContext('2d'), w, h);
+  c.width = w * scale; c.height = h * scale;
+  const g = c.getContext('2d');
+  g.scale(scale, scale);
+  draw(g, w, h);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.magFilter = THREE.NearestFilter;
-  t.minFilter = mip ? THREE.NearestMipmapLinearFilter : THREE.NearestFilter;
-  t.generateMipmaps = mip;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 8; // keeps the deck sharp where it stretches away from the camera
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }
@@ -25,12 +29,18 @@ function rng(seed) {
   };
 }
 
-// Speckle a rectangle with slightly lighter and darker pixels (brushed metal).
+// Brushed metal: fine light and dark streaks running across a rectangle.
 function grain(g, rand, x, y, w, h, amount = 0.08) {
-  for (let py = y; py < y + h; py++) for (let px = x; px < x + w; px++) {
-    const r = rand();
-    if (r < 0.22) { g.fillStyle = `rgba(255,255,255,${amount * rand()})`; g.fillRect(px, py, 1, 1); }
-    else if (r > 0.8) { g.fillStyle = `rgba(0,0,0,${amount * 2 * rand()})`; g.fillRect(px, py, 1, 1); }
+  const row = 0.25;
+  for (let py = y; py < y + h; py += row) {
+    let px = x;
+    while (px < x + w) {
+      const len = Math.min(x + w - px, 0.5 + rand() * 5);
+      const r = rand();
+      if (r < 0.3) { g.fillStyle = `rgba(255,255,255,${amount * 0.7 * rand()})`; g.fillRect(px, py, len, row); }
+      else if (r > 0.7) { g.fillStyle = `rgba(0,0,0,${amount * 1.4 * rand()})`; g.fillRect(px, py, len, row); }
+      px += len;
+    }
   }
 }
 
@@ -60,9 +70,9 @@ export const deckTexture = () => once('deck', () => canvasTex(64, 64, (g, w, h) 
     for (const [rx, ry] of [[4, 4], [27, 4], [4, 27], [27, 27]]) g.fillRect(x + rx, y + ry, 1, 1);
   }
   // Dim chevrons pointing down-track on two plates.
-  g.fillStyle = '#8a3ac8';
+  g.strokeStyle = '#8a3ac8'; g.lineWidth = 2; g.lineCap = 'butt'; g.lineJoin = 'miter';
   for (const [cx, cy] of [[16, 14], [48, 46]]) {
-    for (let i = 0; i < 5; i++) { g.fillRect(cx - i - 1, cy + i, 2, 2); g.fillRect(cx + i - 1, cy + i, 2, 2); }
+    g.beginPath(); g.moveTo(cx - 5, cy + 5.5); g.lineTo(cx, cy + 0.5); g.lineTo(cx + 5, cy + 5.5); g.stroke();
   }
   // Vent slats on the other two.
   g.fillStyle = '#05030f';
@@ -111,7 +121,9 @@ export const hazardTexture = () => once('hazard', () => canvasTex(32, 32, (g, w,
   g.fillRect(0, 0, w, h);
   grain(g, rand, 0, 0, w, h, 0.1);
   g.fillStyle = '#ff3355';
-  for (let i = -h; i < w + h; i += 12) for (let y = 0; y < 12; y++) g.fillRect(i + y, 10 + y, 5, 1);
+  for (let i = -h; i < w + h; i += 12) {
+    g.beginPath(); g.moveTo(i, 10); g.lineTo(i + 5, 10); g.lineTo(i + 17, 22); g.lineTo(i + 12, 22); g.fill();
+  }
   g.fillStyle = '#16040a';
   g.fillRect(0, 22, w, 10);
   g.fillStyle = '#3a0a14';
@@ -131,7 +143,7 @@ export const checkerTexture = () => once('checker', () => canvasTex(8, 2, (g, w,
     g.fillStyle = (x + y) % 2 ? '#6e6890' : '#0d0526'; // muted so the glow pass leaves it alone
     g.fillRect(x, y, 1, 1);
   }
-}, { mip: false }));
+}, { scale: 16 }));
 
 // The retro striped sun, kept from the first build but now a distant star.
 export const sunTexture = () => once('sun', () => canvasTex(64, 64, (g, w, h) => {
@@ -145,7 +157,7 @@ export const sunTexture = () => once('sun', () => canvasTex(64, 64, (g, w, h) =>
   g.fill();
   g.globalCompositeOperation = 'destination-out';
   for (let y = h / 2, gap = 1; y < h; y += 4 + gap, gap++) g.fillRect(0, y, w, gap);
-}, { repeat: false, mip: false }));
+}, { repeat: false }));
 
 // A banded gas giant with a ring, lit from the upper left.
 export const planetTexture = () => once('planet', () => canvasTex(160, 96, (g, w, h) => {
@@ -186,7 +198,7 @@ export const planetTexture = () => once('planet', () => canvasTex(160, 96, (g, w
   g.fillRect(cx - r, cy - r, r * 2, r * 2);
   g.restore();
   ring(true);
-}, { repeat: false, mip: false }));
+}, { repeat: false }));
 
 export const moonTexture = () => once('moon', () => canvasTex(32, 32, (g, w, h) => {
   const rand = rng(3);
@@ -194,13 +206,13 @@ export const moonTexture = () => once('moon', () => canvasTex(32, 32, (g, w, h) 
   g.fillStyle = '#8fa6d8';
   g.fillRect(0, 0, w, h);
   g.fillStyle = '#5f74ad';
-  for (let i = 0; i < 9; i++) { const s = 2 + Math.floor(rand() * 4); g.fillRect(Math.floor(rand() * 28), Math.floor(rand() * 28), s, s - 1); }
+  for (let i = 0; i < 9; i++) { const s = 1 + rand() * 2.2; g.beginPath(); g.arc(2 + rand() * 28, 2 + rand() * 28, s, 0, Math.PI * 2); g.fill(); }
   const shade = g.createLinearGradient(4, 4, 28, 28);
   shade.addColorStop(0.35, 'rgba(0,0,0,0)');
   shade.addColorStop(1, 'rgba(4,0,14,0.95)');
   g.fillStyle = shade;
   g.fillRect(0, 0, w, h);
-}, { repeat: false, mip: false }));
+}, { repeat: false }));
 
 // Wrapped around the whole sky: dim clouds of gas, kept dark enough that the
 // glow pass leaves them alone.
@@ -223,9 +235,9 @@ export const nebulaTexture = () => once('nebula', () => canvasTex(256, 128, (g, 
   // Dust lanes.
   for (let i = 0; i < 500; i++) {
     g.fillStyle = `rgba(0,0,0,${rand() * 0.35})`;
-    g.fillRect(Math.floor(rand() * w), Math.floor(rand() * h), 2, 1);
+    g.fillRect(rand() * w, rand() * h, 1 + rand() * 3, 0.5);
   }
-}, { mip: false }));
+}, { scale: 4 }));
 
 // Soft round glow for headlights, thrusters and beacons.
 export const glowTexture = () => once('glow', () => canvasTex(32, 32, (g) => {
@@ -235,7 +247,7 @@ export const glowTexture = () => once('glow', () => canvasTex(32, 32, (g) => {
   grad.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = grad;
   g.fillRect(0, 0, 32, 32);
-}, { repeat: false, mip: false }));
+}, { repeat: false, scale: 4 }));
 
 // Bodywork: brushed panels with seams, a vent and bolt heads. Drawn in greys so
 // each bike's paint tints it.
@@ -297,7 +309,7 @@ export const wheelFaceTexture = (style) => once('wheel-' + style, () => canvasTe
     g.fillStyle = '#fff';
     for (let i = 0; i < 8; i++) { g.rotate(Math.PI / 4); g.fillRect(8, -1, 4, 2); }
   }
-}, { repeat: false, mip: false }));
+}, { repeat: false }));
 
 // Holographic signs that hang over the track.
 export function signTexture(text, sub, color) {
@@ -309,16 +321,16 @@ export function signTexture(text, sub, color) {
     g.fillRect(0, 0, 2, 8); g.fillRect(w - 2, 0, 2, 8); g.fillRect(0, h - 8, 2, 8); g.fillRect(w - 2, h - 8, 2, 8);
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.font = 'bold 19px "Arial Narrow", "Helvetica Neue", Arial, sans-serif';
+    g.font = '900 17px Orbitron, "Arial Narrow", "Helvetica Neue", Arial, sans-serif';
     g.fillText(text, w / 2, sub ? 15 : 21, w - 10);
     if (sub) {
       g.fillStyle = '#ffffff';
-      g.font = 'bold 9px Menlo, Consolas, monospace';
+      g.font = '8.5px "Share Tech Mono", Menlo, Consolas, monospace';
       g.fillText(sub, w / 2, 31, w - 10);
     }
-    // Scanlines.
+    // Faint holo scanlines.
     g.globalCompositeOperation = 'destination-out';
-    g.fillStyle = 'rgba(0,0,0,0.4)';
-    for (let y = 0; y < h; y += 2) g.fillRect(0, y, w, 1);
-  }, { repeat: false, mip: false });
+    g.fillStyle = 'rgba(0,0,0,0.22)';
+    for (let y = 0; y < h; y += 2) g.fillRect(0, y, w, 0.6);
+  }, { repeat: false });
 }

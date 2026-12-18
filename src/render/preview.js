@@ -4,13 +4,11 @@ import * as THREE from 'three';
 import { makeBike, disposeBike, spinWheels } from './bike.js';
 import { deckTexture } from './textures.js';
 
-const PIXEL = 1.5; // screen pixels per rendered pixel, to match the game's chunky look
-
 export class BikePreview {
   constructor(canvas) {
     this.canvas = canvas;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true });
-    this.renderer.setPixelRatio(1);
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(30, 2, 0.1, 60);
     this.camera.position.set(0, 1.7, 5.0);
@@ -29,14 +27,14 @@ export class BikePreview {
     top.repeat.set(2, 2);
     top.needsUpdate = true;
     const pad = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.6, 1.72, 0.12, 24),
+      new THREE.CylinderGeometry(1.6, 1.72, 0.12, 64),
       [new THREE.MeshBasicMaterial({ color: '#150d3a' }), new THREE.MeshBasicMaterial({ map: top, color: '#b9c2ff' }), new THREE.MeshBasicMaterial({ color: '#05030f' })],
     );
     pad.position.y = -0.06;
     this.turn.add(pad);
     this.ringMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
     for (const [r, t] of [[1.64, 0.03], [1.3, 0.012]]) {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(r, t, 4, 40), this.ringMat);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(r, t, 4, 96), this.ringMat);
       ring.rotation.x = Math.PI / 2;
       ring.position.y = 0.01;
       this.turn.add(ring);
@@ -57,7 +55,7 @@ export class BikePreview {
   }
 
   render(time, dt) {
-    const w = Math.round(this.canvas.clientWidth / PIXEL), h = Math.round(this.canvas.clientHeight / PIXEL);
+    const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
     if (!w || !h || !this.model) return;
     if (w !== this.w || h !== this.h) {
       this.w = w; this.h = h;

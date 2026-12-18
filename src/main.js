@@ -32,10 +32,12 @@ const wallet = {
 };
 let colorIndex = Math.min(COLORS.length - 1, Number(localStorage.getItem('lbr.color')) || 0);
 
-// ---------- Renderer with a low internal resolution for chunky pixels ----------
+// ---------- Renderer: native screen resolution, anti-aliased ----------
 const canvas = $('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-renderer.setPixelRatio(1);
+const MAX_RATIO = Math.min(window.devicePixelRatio || 1, 2);
+let pixelRatio = MAX_RATIO; // drops a step at a time if the device can't hold its frame rate
+renderer.setPixelRatio(pixelRatio);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#05010d');
 scene.fog = new THREE.Fog('#10042a', 60, 420);
@@ -52,8 +54,8 @@ const chase = new ChaseCam(camera);
 const world = new World(scene);
 const actors = new Actors(scene);
 
-// Neon glow: bloom runs at the low pixel resolution too, so halos stay chunky.
-const composer = new EffectComposer(renderer);
+// Neon glow. The scene is drawn into a multisampled buffer so edges come out smooth.
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.8, 0.35, 0.6);
 composer.addPass(bloom);
@@ -61,12 +63,12 @@ composer.addPass(new OutputPass());
 let baseFov = 70;
 let fovKick = 0;
 
-const PIXEL_HEIGHT = 400;
 function resize() {
   const w = innerWidth, h = innerHeight;
-  const scale = Math.max(1, h / PIXEL_HEIGHT);
-  renderer.setSize(Math.round(w / scale), Math.round(h / scale), false);
-  composer.setSize(Math.round(w / scale), Math.round(h / scale));
+  renderer.setPixelRatio(pixelRatio);
+  renderer.setSize(w, h, false);
+  composer.setPixelRatio(pixelRatio);
+  composer.setSize(w, h);
   camera.aspect = w / h;
   baseFov = w < h ? 85 : 70; // wider view when the phone is upright
   camera.fov = baseFov + fovKick;
@@ -379,10 +381,15 @@ function handleEvents() {
 
 // ---------- Main loop ----------
 let last = performance.now();
+let slow = 0; // seconds spent below ~27 fps (a phone capped at 30 fps doesn't count)
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const raw = (now - last) / 1000;
+  const dt = Math.min(0.05, raw);
   last = now;
+  // Slow device: trade a little sharpness for a smooth frame rate.
+  if (raw < 0.25 && now > 5000) slow =raw > 1 / 27 ? slow + raw : Math.max(0, slow - raw * 2);
+  if (slow > 2 && pixelRatio > 1) { pixelRatio = Math.max(1, pixelRatio - 0.25); slow = 0; resize(); }
   if (!race) return;
 
   if (mode === 'race' || mode === 'menu') {
@@ -439,8 +446,13 @@ function frame(now) {
   composer.render(dt);
 }
 
-goMenu();
-requestAnimationFrame(frame);
+// Wait briefly for the display fonts so the track signs are drawn with them.
+const fontsReady = Promise.all([document.fonts.load('900 17px Orbitron'), document.fonts.load('8.5px "Share Tech Mono"')]).catch(() => {});
+Promise.race([fontsReady, new Promise((r) => setTimeout(r, 1500))]).then(() => {
+  world.drawSigns();
+  goMenu();
+  requestAnimationFrame(frame);
+});
 
 // Handy for debugging in the console.
 window.__game = { get race() { return race; }, get mode() { return mode; }, wallet };

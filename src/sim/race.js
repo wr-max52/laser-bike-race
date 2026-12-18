@@ -24,7 +24,7 @@ export function createRace({ seed, racers }) {
       v: BIKE.SPEED_START,
       h: 0, hv: 0, air: false, airTime: 0,
       alive: true, wreckT: 0, cause: null,
-      boost: 0, shield: false, invuln: 0,
+      boost: 0, shield: false, invuln: 0, takenPairs: new Set(),
       input: 0,
       trail: [], trailClock: 0,
     };
@@ -56,21 +56,36 @@ export function createRace({ seed, racers }) {
   };
   // The opening pickups sit past the point where the laser walls switch on.
   const firstPickup = RACE.START_S + BIKE.SPEED_START * (TRAIL.ARM_AFTER + PICKUPS.FIRST_AFTER_WALLS);
-  for (let i = 0; i < PICKUPS.countFor(n); i++) spawnPickup(race, firstPickup + i * 90);
+  for (let i = 0; i < PICKUPS.countFor(n); i++) spawnPickup(race, firstPickup + i * 70);
   return race;
 }
 
 function spawnPickup(race, minS) {
   const { rand } = race;
+  const shield = rand() < PICKUPS.SHIELD_CHANCE;
   for (let tries = 0; tries < 20; tries++) {
     const s = minS + range(rand, 0, PICKUPS.SPAWN_AHEAD_MAX - PICKUPS.SPAWN_AHEAD_MIN);
-    const th = range(rand, -1.2, 1.2);
-    const blocked = race.obstacles.some((o) => Math.abs(o.s - s) < 18 && th > o.th0 - 0.25 && th < o.th1 + 0.25);
-    const crowded = race.pickups.some((p) => Math.abs(p.s - s) < 25);
+    // Boosts come as a pair side by side across the pipe, too far apart to take both.
+    const spread = PICKUPS.PAIR_SPREAD / 2;
+    const ths = shield ? [range(rand, -1.2, 1.2)] : [range(rand, -1.2 + spread, 1.2 - spread)].map((c) => [c - spread, c + spread])[0];
+    const blocked = ths.some((th) => race.obstacles.some((o) => Math.abs(o.s - s) < 18 && th > o.th0 - 0.25 && th < o.th1 + 0.25));
+    const crowded = race.pickups.some((p) => Math.abs(p.s - s) < 15);
     if (blocked || crowded) continue;
-    race.pickups.push({ id: race.pickupId++, s, th, type: rand() < PICKUPS.SHIELD_CHANCE ? 'shield' : 'boost' });
+    const pair = shield ? null : race.pickupId;
+    for (const th of ths) race.pickups.push({ id: race.pickupId++, s, th, pair, type: shield ? 'shield' : 'boost' });
     return;
   }
+}
+
+// A boost pair takes one slot, like a single shield.
+function pickupSlots(race) {
+  const pairs = new Set();
+  let n = 0;
+  for (const p of race.pickups) {
+    if (p.pair === null) n++;
+    else if (!pairs.has(p.pair)) { pairs.add(p.pair); n++; }
+  }
+  return n;
 }
 
 export function leader(race) {
@@ -164,8 +179,10 @@ export function step(race, inputs) {
     if (!b.alive || b.air) continue;
     for (let i = race.pickups.length - 1; i >= 0; i--) {
       const p = race.pickups[i];
+      if (p.pair !== null && b.takenPairs.has(p.pair)) continue;
       if (Math.abs(p.s - b.s) < PICKUPS.RADIUS_S && Math.abs((p.th - b.th) * R) < PICKUPS.RADIUS_X) {
         race.pickups.splice(i, 1);
+        if (p.pair !== null) b.takenPairs.add(p.pair);
         if (p.type === 'boost') b.boost = PICKUPS.BOOST_TIME;
         else b.shield = true;
         race.events.push({ type: 'pickup', id: b.id, kind: p.type });
@@ -179,10 +196,12 @@ export function step(race, inputs) {
     let last = Infinity;
     for (const b of race.bikes) if (b.alive) last = Math.min(last, b.s);
     race.pickups = race.pickups.filter((p) => p.s > last - 10);
-    while (race.pickups.length < want) spawnPickup(race, lead.s + PICKUPS.SPAWN_AHEAD_MIN);
+    for (let i = 0; i < want && pickupSlots(race) < want; i++) spawnPickup(race, lead.s + PICKUPS.SPAWN_AHEAD_MIN);
   }
 
-  if (race.t >= RACE.DURATION || aliveCount(race) === 0) finish(race);
+  // Last rider standing wins on the spot and takes the whole pot.
+  const alive = aliveCount(race);
+  if (race.t >= RACE.DURATION || alive === 0 || (alive === 1 && race.bikes.length > 1)) finish(race);
 }
 
 function wreck(race, b, cause) {

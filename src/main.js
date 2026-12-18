@@ -237,7 +237,7 @@ function showResults() {
   const payout = r.payouts[PLAYER] || 0;
   wallet.balance = wallet.balance + payout;
   const me = race.bikes.find((b) => b.id === PLAYER);
-  $('res-title').textContent = me.alive ? 'SURVIVED' : 'WRECKED';
+  $('res-title').textContent = !me.alive ? 'WRECKED' : r.survivors === 1 && race.bikes.length > 1 ? 'WINNER' : 'SURVIVED';
 
   const rows = [...race.bikes].sort((a, b) => (b.alive - a.alive) || (b.wreckT - a.wreckT));
   $('res-racers').innerHTML = rows.map((b) => `
@@ -248,7 +248,9 @@ function showResults() {
     </div>`).join('');
 
   const cutPct = Math.round(ECONOMY.HOUSE_CUT * 100);
-  const split = r.survivors > 0
+  const split = r.survivors === 1 && race.bikes.length > 1
+    ? `Last rider standing takes it all: <b>${fmt(r.share)}</b>`
+    : r.survivors > 0
     ? `${r.survivors} survivor${r.survivors > 1 ? 's' : ''} split it: <b>${fmt(r.share)}</b> each`
     : `Nobody survived: every racer gets <b>${fmt(r.share)}</b> back`;
   $('res-pot').innerHTML = `

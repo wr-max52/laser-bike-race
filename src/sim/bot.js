@@ -40,6 +40,7 @@ function simulatePlan(race, b, plan, horizon, dt, others) {
     if (hitsSomething(race, b, s0, x0, s, th * R, 0)) return -1000 + t * 100;
     for (const o of others) if (nearPredictedWall(o, t, s, th * R)) return -600 + t * 100;
     for (const p of race.pickups) {
+      if (p.pair !== null && b.takenPairs.has(p.pair)) continue;
       if (Math.abs(p.s - s) < PICKUPS.RADIUS_S && Math.abs((p.th - th) * R) < PICKUPS.RADIUS_X) score += 25;
     }
   }

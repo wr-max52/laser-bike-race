@@ -51,18 +51,22 @@ export const TRAIL = {
 };
 
 export const PICKUPS = {
-  // With 5 racers there are 3 pickups on the track at once; a used one disappears
-  // and a new one appears further ahead of the leader.
-  countFor: (racers) => Math.max(1, racers - 2),
+  // With 5 racers there are 4 pickup slots on the track at once; a used one
+  // disappears and a new one appears further ahead of the leader. A shield fills
+  // a slot alone; boosts fill a slot as a side-by-side pair across the pipe, and
+  // a bike can only take one of the pair. Boosts come ~1.7x as often as the old
+  // 3-slot / 2.5s setup at 1.5s each, for about the same total boost per race.
+  countFor: (racers) => Math.max(2, Math.round((racers - 2) * 1.2)),
   FIRST_AFTER_WALLS: 1,    // the first pickup is at least this many seconds of riding past where walls switch on
   SPAWN_AHEAD_MIN: 140,
   SPAWN_AHEAD_MAX: 420,
   RADIUS_S: 3,
   RADIUS_X: 2,
-  BOOST_TIME: 2.5,
+  PAIR_SPREAD: 1.4,        // radians between the two boosts of a pair (~15m across the pipe)
+  BOOST_TIME: 1.5,
   BOOST_SPEED: 32,
   SHIELD_INVULN: 1.0,      // seconds of grace after a shield absorbs a crash
-  SHIELD_CHANCE: 0.3,      // the rest are boosts
+  SHIELD_CHANCE: 0.25,     // the rest are boosts
 };
 
 export const OBSTACLES = {

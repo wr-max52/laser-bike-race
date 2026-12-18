@@ -54,7 +54,9 @@ export function createRace({ seed, racers }) {
     events: [],
     result: null,
   };
-  for (let i = 0; i < PICKUPS.countFor(n); i++) spawnPickup(race, RACE.START_S + 60 + i * 90);
+  // The opening pickups sit past the point where the laser walls switch on.
+  const firstPickup = RACE.START_S + BIKE.SPEED_START * (TRAIL.ARM_AFTER + PICKUPS.FIRST_AFTER_WALLS);
+  for (let i = 0; i < PICKUPS.countFor(n); i++) spawnPickup(race, firstPickup + i * 90);
   return race;
 }
 
@@ -85,6 +87,7 @@ export function aliveCount(race) {
 export function step(race, inputs) {
   const dt = RACE.TICK;
   race.events.length = 0;
+  const wallsWereOff = race.t < TRAIL.ARM_AFTER;
   race.t += dt;
 
   if (race.phase === 'countdown') {
@@ -92,6 +95,8 @@ export function step(race, inputs) {
     return;
   }
   if (race.phase === 'finished') return;
+
+  if (wallsWereOff && race.t >= TRAIL.ARM_AFTER) race.events.push({ type: 'walls' });
 
   const progress = Math.min(1, race.t / RACE.DURATION);
   const baseSpeed = BIKE.SPEED_START + (BIKE.SPEED_END - BIKE.SPEED_START) * progress;

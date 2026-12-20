@@ -3,6 +3,7 @@
 // The camera rides at the bike's exact distance along the track (no lag at speed);
 // only its sideways angle, height and up vector are smoothed.
 import * as THREE from 'three';
+import { FX } from '../config.js';
 import { frameAt, newFrame, surfacePoint } from '../sim/track.js';
 
 const f = newFrame();
@@ -18,6 +19,8 @@ export class ChaseCam {
     this.up = new THREE.Vector3(0, 1, 0);
     this.th = 0;
     this.h = 0;
+    this.boosting = false; // set by the game; the camera drops back a little while true
+    this.pull = 0;
     this.ready = false;
   }
 
@@ -25,6 +28,9 @@ export class ChaseCam {
     const k = this.ready ? 1 - Math.exp(-dt * 7) : 1;
     this.th += (th * 0.92 - this.th) * k;
     this.h += (h - this.h) * k;
+    this.pull += ((this.boosting ? 1 : 0) - this.pull) * (this.ready ? 1 - Math.exp(-dt * FX.BOOST.CAM_RATE) : 1);
+    back += FX.BOOST.CAM_BACK * this.pull;
+    height += FX.BOOST.CAM_UP * this.pull;
 
     frameAt(track, s - back, f);
     surfacePoint(track, f, this.th, this.h, P, N);

@@ -5,7 +5,7 @@ import { frameAt, newFrame, surfacePoint } from '../sim/track.js';
 import { basisAt } from './world.js';
 
 import { makeBike, spinWheels } from './bike.js';
-import { glowTexture } from './textures.js';
+import { PowerupFx } from './powerups.js';
 
 const head = { s: 0, x: 0, t: 0 };
 
@@ -58,21 +58,8 @@ export class Actors {
       this.group.add(wall);
       this.bikes.set(b.id, { model, wall, cap, wasAlive: true, lean: null, pitch: 0 });
     }
-    this.pickups = new Map();
-    this.pickupGeo = new THREE.OctahedronGeometry(0.9, 0);
-    this.haloGeo = new THREE.TorusGeometry(1.25, 0.07, 4, 20);
-    this.solidMats = {
-      boost: new THREE.MeshBasicMaterial({ color: '#00ffa8' }),
-      shield: new THREE.MeshBasicMaterial({ color: '#ffd400' }),
-    };
-    this.pickupMats = {
-      boost: new THREE.MeshBasicMaterial({ color: '#00ffa8', wireframe: true }),
-      shield: new THREE.MeshBasicMaterial({ color: '#ffd400', wireframe: true }),
-    };
-    this.innerMats = {
-      boost: new THREE.MeshBasicMaterial({ color: '#00a870' }),
-      shield: new THREE.MeshBasicMaterial({ color: '#a88a00' }),
-    };
+    // Pickups, and what a bike wears while a power-up is working.
+    this.powerups = new PowerupFx(this.group, race, this.bikes, this.scene);
     this.explosions = [];
     this.scene.add(this.group);
   }
@@ -106,9 +93,6 @@ export class Actors {
         spinWheels(model, b.v * dtFrame);
         model.flame.visible = b.boost > 0;
         if (model.flame.visible) for (const fl of model.flame.children) fl.scale.z = 0.7 + Math.random() * 0.6;
-        model.shield.visible = b.shield || b.invuln > 0;
-        model.shield.rotation.y = time * 2;
-        model.shield.material.opacity = b.invuln > 0 ? 0.2 + 0.3 * Math.abs(Math.sin(time * 30)) : 0.4;
       }
       if (a.wasAlive && !b.alive) this.explode(model.root.position.clone(), model.color, model.root.quaternion);
       model.root.visible = b.alive;
@@ -116,34 +100,7 @@ export class Actors {
       this.updateWall(race, b, a, R, at);
     }
 
-    // Pickups: add new, drop collected, spin all.
-    const seen = new Set();
-    for (const p of race.pickups) {
-      seen.add(p.id);
-      let m = this.pickups.get(p.id);
-      if (!m) {
-        m = new THREE.Mesh(this.pickupGeo, this.pickupMats[p.type]);
-        m.add(new THREE.Mesh(this.pickupGeo, this.innerMats[p.type]));
-        m.children[0].scale.setScalar(0.55);
-        // A gyro ring and a soft glow so pickups read from far down the track.
-        m.add(new THREE.Mesh(this.haloGeo, this.solidMats[p.type]));
-        const glow = new THREE.Sprite(new THREE.SpriteMaterial({
-          map: glowTexture(), color: this.solidMats[p.type].color, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false,
-        }));
-        glow.scale.set(5, 5, 1);
-        m.add(glow);
-        const nn = basisAt(race.track, p.s, p.th, p.h || 0, pos, null);
-        m.position.copy(pos).addScaledVector(new THREE.Vector3(nn[0], nn[1], nn[2]), 1.3);
-        this.group.add(m);
-        this.pickups.set(p.id, m);
-      }
-      m.rotation.y = time * 3;
-      m.rotation.x = time * 1.3;
-      m.children[1].rotation.x = time * 4;
-    }
-    for (const [id, m] of this.pickups) {
-      if (!seen.has(id)) { this.group.remove(m); this.pickups.delete(id); }
-    }
+    this.powerups.update(race, time, dtFrame);
 
     this.updateExplosions(dtFrame);
   }

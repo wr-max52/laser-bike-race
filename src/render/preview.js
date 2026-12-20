@@ -47,7 +47,6 @@ export class BikePreview {
     if (this.model) { this.turn.remove(this.model.root); disposeBike(this.model); }
     this.model = makeBike(hex);
     this.model.flame.visible = false;
-    this.model.shield.visible = false;
     this.turn.add(this.model.root);
     this.ringMat.color.set(hex);
     this.rim.color.set(hex);

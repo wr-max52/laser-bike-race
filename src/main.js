@@ -804,6 +804,7 @@ function frame(now) {
 
   // Widen the view while the watched bike is boosting.
   const boosting = fb && fb.alive && fb.boost > 0;
+  chase.boosting = boosting;
   const slipping = fb && fb.alive ? fb.slip : 0;
   fovKick += ((boosting ? 12 : 0) + slipping * 7 - fovKick) * Math.min(1, dt * 4);
   if (Math.abs(camera.fov - (baseFov + fovKick)) > 0.05) { camera.fov = baseFov + fovKick; camera.updateProjectionMatrix(); }

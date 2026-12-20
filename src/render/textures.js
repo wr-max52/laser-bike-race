@@ -336,3 +336,65 @@ export function signTexture(text, sub, color) {
     for (let y = 0; y < h; y += 2) g.fillRect(0, y, w, 0.6);
   }, { repeat: false });
 }
+
+// Power-up effects. Both are drawn white on black and added onto the picture, so
+// black is clear.
+
+// Honeycomb for the shield bubble.
+export const hexTexture = () => once('fx-hex', () => canvasTex(64, 64, (g, w, h) => {
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, w, h);
+  const r = w / 2 / Math.sqrt(3);          // two columns across the tile
+  g.scale(1, h / (3 * r));                 // squeezed a little so it repeats exactly
+  g.lineWidth = 1.5;
+  g.strokeStyle = '#fff';
+  for (let j = -1; j <= 3; j++) {
+    for (let i = -1; i <= 2; i++) {
+      const cx = i * (w / 2) + (j & 1 ? w / 4 : 0), cy = j * 1.5 * r;
+      g.beginPath();
+      for (let k = 0; k < 6; k++) {
+        const a = Math.PI / 6 + (k * Math.PI) / 3;
+        g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+      }
+      g.closePath();
+      g.stroke();
+    }
+  }
+}, { scale: 4 }));
+
+// Boost exhaust and speed streaks, which scroll along their length. The left half is
+// a flame: bright down the middle and torn into streaks. The right half is eight
+// lanes, each with a couple of dashes, one lane per speed streak.
+export const streakTexture = () => once('fx-streak', () => canvasTex(64, 64, (g, w, h) => {
+  const rand = rng(1818);
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, w, h);
+  g.globalCompositeOperation = 'lighter';
+  const half = w / 2;
+  const across = g.createLinearGradient(1, 0, half - 1, 0);
+  across.addColorStop(0, 'rgba(255,255,255,0)');
+  across.addColorStop(0.5, 'rgba(255,255,255,0.5)');
+  across.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = across;
+  g.fillRect(1, 0, half - 2, h);
+  for (let i = 0; i < 60; i++) {
+    const x = half / 2 + (rand() + rand() + rand() - 1.5) * 8;
+    const len = 8 + rand() * 30, y = rand() * h, wd = 0.5 + rand() * 1.6;
+    g.fillStyle = `rgba(255,255,255,${0.12 + rand() * 0.3})`;
+    for (const yy of [y, y - h]) g.fillRect(x, yy, wd, len); // drawn twice so it wraps
+  }
+  for (let lane = 0; lane < 8; lane++) {
+    const x = half + lane * 4 + 2;
+    for (let d = 0; d < 2; d++) {
+      const len = 10 + rand() * 16, y = rand() * h;
+      for (const yy of [y, y - h]) {
+        const fade = g.createLinearGradient(0, yy, 0, yy + len);
+        fade.addColorStop(0, 'rgba(255,255,255,0)');
+        fade.addColorStop(0.75, 'rgba(255,255,255,0.9)');
+        fade.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = fade;
+        g.fillRect(x - 0.9, yy, 1.8, len);
+      }
+    }
+  }
+}, { scale: 4 }));

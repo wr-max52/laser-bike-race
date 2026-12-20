@@ -77,14 +77,25 @@ export function createRace({ seed, racers }) {
   // The opening pickups sit past the point where the laser walls switch on.
   const firstPickup = RACE.START_S + BIKE.SPEED_START * (TRAIL.ARM_AFTER + PICKUPS.FIRST_AFTER_WALLS);
   for (let i = 0; i < PICKUPS.countFor(n); i++) spawnPickup(race, firstPickup + i * 70);
+  for (let i = 0; i < PICKUPS.FLOAT_COUNT; i++) spawnPickup(race, firstPickup + 100 + i * 160, true);
   return race;
 }
 
-function spawnPickup(race, minS) {
+function spawnPickup(race, minS, float = false) {
   const { rand } = race;
   const shield = rand() < PICKUPS.SHIELD_CHANCE;
+  const thMax = race.track.thMax;
   for (let tries = 0; tries < 20; tries++) {
     const s = minS + range(rand, 0, PICKUPS.SPAWN_AHEAD_MAX - PICKUPS.SPAWN_AHEAD_MIN);
+    if (float) {
+      // One pickup above a lip. The run up to it and the landing after stay clear of roadblocks.
+      const sg = rand() < 0.5 ? -1 : 1;
+      const edge = (o) => { const m = o.move ? o.move.amp : 0; return sg > 0 ? o.th1 + m > thMax - 0.45 : o.th0 - m < -thMax + 0.45; };
+      if (race.obstacles.some((o) => o.s > s - 90 && o.s < s + 70 && edge(o))) continue;
+      if (race.pickups.some((p) => Math.abs(p.s - s) < 15)) continue;
+      race.pickups.push({ id: race.pickupId++, s, th: sg * thMax, h: PICKUPS.FLOAT_H, pair: null, type: shield ? 'shield' : 'boost' });
+      return;
+    }
     // Boosts come as a pair side by side across the pipe, too far apart to take both.
     const spread = PICKUPS.PAIR_SPREAD / 2;
     const ths = shield ? [range(rand, -1.2, 1.2)] : [range(rand, -1.2 + spread, 1.2 - spread)].map((c) => [c - spread, c + spread])[0];
@@ -98,11 +109,14 @@ function spawnPickup(race, minS) {
   }
 }
 
-// A boost pair takes one slot, like a single shield.
+const floating = (race) => race.pickups.reduce((n, p) => n + (p.h ? 1 : 0), 0);
+
+// A boost pair takes one slot, like a single shield. Floating pickups have slots of their own.
 function pickupSlots(race) {
   const pairs = new Set();
   let n = 0;
   for (const p of race.pickups) {
+    if (p.h) continue;
     if (p.pair === null) n++;
     else if (!pairs.has(p.pair)) { pairs.add(p.pair); n++; }
   }
@@ -233,16 +247,20 @@ export function step(race, inputs) {
 
   // Pickups
   for (const b of race.bikes) {
-    if (!b.alive || b.air) continue;
+    if (!b.alive || (b.air && !b.lip)) continue;
     for (let i = race.pickups.length - 1; i >= 0; i--) {
       const p = race.pickups[i];
       if (p.pair !== null && b.takenPairs.has(p.pair)) continue;
-      if (Math.abs(p.s - b.s) < PICKUPS.RADIUS_S && Math.abs((p.th - b.th) * R) < PICKUPS.RADIUS_X) {
+      // A floating pickup is only for a bike in the air off its lip; the rest only for bikes on the deck.
+      const got = p.h
+        ? b.air && b.th * p.th > 0 && Math.abs(p.s - b.s) < PICKUPS.FLOAT_RADIUS_S && Math.abs(p.h - b.h) < PICKUPS.FLOAT_RADIUS_H
+        : !b.air && Math.abs(p.s - b.s) < PICKUPS.RADIUS_S && Math.abs((p.th - b.th) * R) < PICKUPS.RADIUS_X;
+      if (got) {
         race.pickups.splice(i, 1);
         if (p.pair !== null) b.takenPairs.add(p.pair);
         if (p.type === 'boost') b.boost = PICKUPS.BOOST_TIME;
         else b.shield = true;
-        race.events.push({ type: 'pickup', id: b.id, kind: p.type });
+        race.events.push({ type: 'pickup', id: b.id, kind: p.type, float: !!p.h });
       }
     }
   }
@@ -254,6 +272,7 @@ export function step(race, inputs) {
     for (const b of race.bikes) if (b.alive) last = Math.min(last, b.s);
     race.pickups = race.pickups.filter((p) => p.s > last - 10);
     for (let i = 0; i < want && pickupSlots(race) < want; i++) spawnPickup(race, lead.s + PICKUPS.SPAWN_AHEAD_MIN);
+    for (let i = 0; i < PICKUPS.FLOAT_COUNT && floating(race) < PICKUPS.FLOAT_COUNT; i++) spawnPickup(race, lead.s + PICKUPS.SPAWN_AHEAD_MIN, true);
   }
 
   // First across the finish line ends the race and earns the bonus. If two cross in

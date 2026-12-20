@@ -28,14 +28,22 @@ function simulatePlan(race, b, plan, horizon, dt, others, slipWant = 0) {
   const thMax = race.track.thMax;
   let s = b.s, th = b.th, om = b.om;
   const half = horizon / 2;
-  let score = 0;
+  let score = 0, flown = false;
   for (let t = dt; t <= horizon; t += dt) {
     const input = t < half ? plan[0] : plan[1];
     const acc = (-BIKE.GRAVITY * Math.sin(th) + input * BIKE.STEER) / R - BIKE.LATERAL_DAMP * om;
     om += acc * dt;
     const s0 = s, x0 = th * R;
     th += om * dt;
-    if (Math.abs(th) > thMax) { th = Math.sign(th) * thMax; om = 0; }
+    if (Math.abs(th) > thMax) {
+      const sg = Math.sign(th);
+      // This plan rides off the lip: worth it when a floating pickup hangs just ahead on that side.
+      if (om * sg > 0.05 && !flown) {
+        flown = true;
+        for (const p of race.pickups) if (p.h && p.th * sg > 0 && p.s - s > 2 && p.s - s < PICKUPS.FLOAT_BOT_AHEAD) score += PICKUPS.FLOAT_BOT_WANT;
+      }
+      th = sg * thMax; om = 0;
+    }
     s += b.v * dt;
     if (hitsSomething(race, b, s0, x0, s, th * R, 0, race.t + t)) return -1000 + t * 100;
     for (const o of others) if (nearPredictedWall(o, t, s, th * R)) return -600 + t * 100;
@@ -45,7 +53,7 @@ function simulatePlan(race, b, plan, horizon, dt, others, slipWant = 0) {
       if (w && w.d >= SLIP.BOT_MARGIN) score += slipGain(w.d) * slipWant * dt;
     }
     for (const p of race.pickups) {
-      if (p.pair !== null && b.takenPairs.has(p.pair)) continue;
+      if (p.h || (p.pair !== null && b.takenPairs.has(p.pair))) continue;
       if (Math.abs(p.s - s) < PICKUPS.RADIUS_S && Math.abs((p.th - th) * R) < PICKUPS.RADIUS_X) score += 25;
     }
   }

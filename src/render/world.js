@@ -97,6 +97,29 @@ function railGeometry(track, th, height, lift, i0, i1) {
   return g;
 }
 
+// Two stacked chevrons painted on the deck just inside a lip, pointing at it.
+function chevronGeometry(track, s, side) {
+  const p = [0, 0, 0], nn = [0, 0, 0], f = newFrame();
+  const verts = [], idx = [];
+  const put = (ds, dth) => {
+    frameAt(track, s + ds, f);
+    surfacePoint(track, f, side * (track.thMax - dth), 0, p, nn);
+    verts.push(p[0] + nn[0] * 0.07, p[1] + nn[1] * 0.07, p[2] + nn[2] * 0.07);
+  };
+  // dth is how far below the lip, in radians (the pipe's radius makes 0.1 about 1 m).
+  for (const base of [0.06, 0.2]) {
+    for (const leg of [-1, 1]) {
+      const a = verts.length / 3;
+      put(0, base); put(0, base + 0.045); put(leg * 1.7, base + 0.13); put(leg * 1.7, base + 0.175);
+      idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(verts), 3));
+  g.setIndex(idx);
+  return g;
+}
+
 // Unlit glowing parts are merged into one mesh per stretch of track and told apart by
 // vertex color, so a whole stretch of rails, beacons and gate neon is a single draw.
 function painted(geo, color) {
@@ -214,6 +237,13 @@ export class World {
         c.glow.push(painted(railGeometry(track, th, 0.08, 0.5, c.i0, c.i1), capCol));
       }
       c.glow.push(painted(railGeometry(track, 0, 0.04, 0, c.i0, c.i1), guideCol));
+    }
+
+    // Launch chevrons along both lips, pointing up and out, so the lip reads as a ramp.
+    const rampCol = railCol.clone().lerp(new THREE.Color('#ffffff'), 0.35);
+    for (let s = RACE.START_S + 40; s < track.length - 20; s += TRACK.RAMP_GAP) {
+      const c = chunkAt(s);
+      if (c) for (const side of [-1, 1]) c.glow.push(painted(chevronGeometry(track, s, side), rampCol));
     }
 
     // Structural ribs hug the outside of the hull, each tipped with a beacon at both lips.

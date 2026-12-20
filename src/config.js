@@ -19,6 +19,7 @@ export const RACE = {
 };
 
 export const TRACK = {
+  RAMP_GAP: 16,            // meters between the launch chevrons painted along both lips
   LENGTH: 7500,            // meters; long enough for 60s at full boost
   STEP: 2,                 // meters between track samples
   RADIUS: 11,              // halfpipe radius
@@ -67,6 +68,16 @@ export const PICKUPS = {
   BOOST_SPEED: 32,
   SHIELD_INVULN: 1.0,      // seconds of grace after a shield absorbs a crash
   SHIELD_CHANCE: 0.25,     // the rest are boosts
+  // Floating pickups hang above a lip and can only be taken by a bike in the air
+  // off that lip. A plain ride from the bottom of the pipe off the lip tops out near 2.8 m.
+  FLOAT_COUNT: 2,          // this many float ahead of the pack at once, on top of the deck pickups
+  FLOAT_BOT_WANT: 25,      // how much a bot values one (a deck pickup is worth 25)
+  FLOAT_H: 1.8,            // meters above the lip
+  FLOAT_RADIUS_H: 1.5,     // taken from this far below or above
+  FLOAT_RADIUS_S: 4,       // and this far before or after along the track
+  FLOAT_BOT_AHEAD: 40,     // a bot leaving the lip this far or less before one counts on taking it
+  JUMP_HINT: 'RIDE OFF THE SIDE: IT IS A JUMP, NOT A CRASH',
+  JUMP_HINT_RACES: 6,      // shown in this many races at most, and never again after a first lip jump
 };
 
 export const OBSTACLES = {
@@ -135,7 +146,7 @@ export const HOP = {
 // At base speed a bike covers about 3,360 m (the average of BIKE.SPEED_START and
 // SPEED_END, 56 m/s, for 60 s). Boosts add a lot: bot leaders usually reach about 4,200 m with boosts and slipstream.
 export const FINISH = {
-  DISTANCE: 4500,          // meters from the start grid to the line. In 300 bot races the leader's best at 60 s was 4,492 m.
+  DISTANCE: 4550,          // meters from the start grid to the line. In 300 bot races the leader's best at 60 s was 4,500 m.
   BONUS: 2500,             // credits for the first rider across, on top of the normal payout
 };
 

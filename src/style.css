@@ -216,6 +216,10 @@ button.track-card {
 .pw { padding: 3px 10px; border: 1px solid; background: rgba(5, 1, 13, 0.6); clip-path: var(--cut-sm); transform: skewX(-10deg); }
 .pw.boost { color: #00ffa8; }
 .pw.shield { color: #ffd400; }
+.pw.slip { color: #7ad7ff; }
+.pw.slip.s2 { color: #b8f0ff; box-shadow: 0 0 10px rgba(122, 215, 255, 0.5); }
+.pw.slip.s3 { color: #05010d; background: #b8f0ff; border-color: #b8f0ff; box-shadow: 0 0 16px #7ad7ff; }
+.speedbar i.slip { background: #7ad7ff; box-shadow: 0 0 14px #7ad7ff; }
 /* Jump bar. Phones: the full width of the bottom edge, thin, above the home-swipe area.
    Its top edge is where steering touches stop and jump touches start. Desktop: a small meter. */
 #jump-bar {

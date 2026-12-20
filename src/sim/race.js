@@ -3,7 +3,7 @@
 //   s  distance along the track      th  angle around the pipe (0 = bottom)
 //   om angular speed around the pipe h   height above the lip while airborne
 //   hop height off the deck during a hop (straight out from the surface)
-import { RACE, TRACK, BIKE, TRAIL, PICKUPS, OBSTACLES, HOP, FINISH } from '../config.js';
+import { RACE, TRACK, BIKE, TRAIL, PICKUPS, OBSTACLES, HOP, FINISH, SLIP } from '../config.js';
 import { buildTrack } from './track.js';
 import { mulberry32, range } from './rng.js';
 import { settle } from './economy.js';
@@ -25,6 +25,7 @@ export function createRace({ seed, racers }) {
       v: BIKE.SPEED_START,
       h: 0, hv: 0, air: false, airTime: 0,
       hop: 0, hopV: 0, lip: false, hopCd: 0,
+      slip: 0, wallDist: Infinity, wallX: 0, wallOf: null,
       alive: true, wreckT: 0, cause: null,
       boost: 0, shield: false, invuln: 0, takenPairs: new Set(),
       input: 0,
@@ -142,7 +143,16 @@ export function step(race, inputs) {
       }
     }
 
-    const target = baseSpeed + (b.boost > 0 ? PICKUPS.BOOST_SPEED : 0);
+    // Slipstream: how close the nearest rival wall is decides how much speed it gives.
+    const near = b.air ? null : nearestWall(race, b, b.s, b.th * R, SLIP.RANGE);
+    b.wallDist = near ? near.d : Infinity;
+    b.wallX = near ? near.x : 0;
+    b.wallOf = near ? near.id : null;
+    const want = slipGain(b.wallDist);
+    b.slip += (want - b.slip) * Math.min(1, (want > b.slip ? SLIP.BUILD : SLIP.FADE) * dt);
+    if (want === 0 && b.slip < 0.002) b.slip = 0;
+
+    const target = baseSpeed + (b.boost > 0 ? PICKUPS.BOOST_SPEED : 0) + SLIP.SPEED * b.slip;
     b.v += (target - b.v) * Math.min(1, BIKE.SPEED_RESPONSE * dt);
     b.boost = Math.max(0, b.boost - dt);
     b.invuln = Math.max(0, b.invuln - dt);
@@ -255,7 +265,7 @@ function wreck(race, b, cause) {
   b.alive = false;
   b.wreckT = race.t;
   b.cause = cause;
-  b.boost = 0;
+  b.boost = 0; b.slip = 0;
   race.events.push({ type: 'wreck', id: b.id, cause });
 }
 
@@ -289,6 +299,35 @@ export function forEachWall(b, R, fn) {
     const p = tr[tr.length - 1];
     fn(p.s, p.x, b.s, b.th * R);
   }
+}
+
+// How much slipstream a wall `d` meters to the side gives, 0..1.
+export function slipGain(d) {
+  if (!(d < SLIP.RANGE)) return 0;
+  const k = (SLIP.RANGE - d) / (SLIP.RANGE - TRAIL.HALF_WIDTH);
+  return Math.min(1, Math.max(0, k)) ** SLIP.CURVE;
+}
+
+// The nearest rival laser wall beside the point (s, x), within `range` meters.
+// Returns { d, x, id }: the distance, where on the wall, and whose wall it is.
+const nearOut = { d: 0, x: 0, id: null };
+export function nearestWall(race, self, s, x, range) {
+  let best = range, bx = 0, id = null;
+  for (const other of race.bikes) {
+    if (other === self) continue;
+    forEachWall(other, race.R, (as, ax, bs, bxx) => {
+      // Only wall that is level with the bike counts, not wall ahead of or behind it.
+      const lo = Math.min(as, bs), hi = Math.max(as, bs);
+      if (s < lo || s > hi) return;
+      const u = hi - lo > 1e-6 ? (s - as) / (bs - as) : 0;
+      const wx = ax + (bxx - ax) * u;
+      const d = Math.abs(wx - x);
+      if (d < best) { best = d; bx = wx; id = other.id; }
+    });
+  }
+  if (id === null) return null;
+  nearOut.d = best; nearOut.x = bx; nearOut.id = id;
+  return nearOut;
 }
 
 // Shared hit test used by both the race and the bots' look-ahead.

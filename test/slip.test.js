@@ -1,0 +1,55 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRace, step, slipGain } from '../src/sim/race.js';
+import { SLIP, TRAIL, BIKE } from '../src/config.js';
+
+// Four riders beside one long wall owned by a fifth, each held at a fixed distance from it.
+function ride(dists, seconds = 2) {
+  const ids = ['w', ...dists.map((_, i) => 'r' + i)];
+  const race = createRace({ seed: 5, racers: ids.map((id) => ({ id })) });
+  race.t = TRAIL.ARM_AFTER + 1; race.phase = 'racing';
+  race.obstacles.length = 0; race.pickups.length = 0;
+  const [w, ...riders] = race.bikes;
+  const wallX = -3;
+  for (let i = 0; i < seconds * 60; i++) {
+    // Keep the owner far ahead and its wall straight; keep each rider on its line.
+    w.s = 5000; w.th = 0.5; w.trail = [{ s: 0, x: wallX, t: race.t, gap: false }, { s: 4000, x: wallX, t: race.t, gap: false }];
+    riders.forEach((r, k) => { r.th = (wallX + dists[k]) / race.R; r.om = 0; r.s = 300 + k * 40; r.trail.length = 0; });
+    step(race, {});
+  }
+  return { race, riders };
+}
+
+test('near a wall gives some speed, close gives more, and out of range gives none', () => {
+  const outer = SLIP.RANGE - 0.4, mid = (SLIP.RANGE + TRAIL.HALF_WIDTH) / 2, close = TRAIL.HALF_WIDTH + 0.4;
+  const { riders } = ride([SLIP.RANGE + 1.5, outer, mid, close]);
+  const [far, a, b, c] = riders;
+  assert.ok(riders.every((r) => r.alive), 'nobody touched the wall');
+  assert.equal(far.slip, 0);
+  assert.ok(a.slip > 0 && a.slip < b.slip && b.slip < c.slip, `gains ${a.slip} ${b.slip} ${c.slip}`);
+  assert.ok(far.v < a.v && a.v < b.v && b.v < c.v, `speeds ${far.v} ${a.v} ${b.v} ${c.v}`);
+  assert.ok(c.v - far.v > SLIP.SPEED * 0.6, 'close to the wall is worth most of the full gain');
+});
+
+test('touching the wall still wrecks', () => {
+  const { riders } = ride([TRAIL.HALF_WIDTH - 0.1], 0.2);
+  assert.equal(riders[0].alive, false);
+});
+
+test("a rider's own wall gives nothing", () => {
+  const race = createRace({ seed: 5, racers: [{ id: 'a' }, { id: 'b' }] });
+  race.t = TRAIL.ARM_AFTER + 1; race.phase = 'racing';
+  race.obstacles.length = 0; race.pickups.length = 0;
+  const [a, b] = race.bikes;
+  b.s = 5000;
+  for (let i = 0; i < 90; i++) { a.th = 0; a.om = 0; b.trail.length = 0; step(race, {}); }
+  assert.ok(a.trail.length > 5, 'the rider has laid a wall');
+  assert.equal(a.slip, 0);
+});
+
+test('the gain curve is zero at the edge of range and full at the wreck distance', () => {
+  assert.equal(slipGain(SLIP.RANGE), 0);
+  assert.equal(slipGain(SLIP.RANGE + 5), 0);
+  assert.equal(slipGain(TRAIL.HALF_WIDTH), 1);
+  assert.ok(slipGain(2) > slipGain(3));
+});

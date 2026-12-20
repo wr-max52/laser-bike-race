@@ -183,6 +183,11 @@ button.track-card {
 .hud-box .sub { font-size: 11px; letter-spacing: 2px; color: var(--mute); margin-top: 1px; }
 .hud-box .sub span { color: var(--yellow); }
 #hud-rider { color: var(--pick) !important; }
+.hud-box .sub.line span { color: #c9c0f2; }
+.hud-box .sub.line span.near { color: var(--yellow); text-shadow: 0 0 8px var(--yellow); }
+#res-pot b.bonus { color: var(--yellow); }
+#fx.flash { animation: fx-flash 0.6s ease-out; }
+@keyframes fx-flash { from { background: rgba(255, 246, 200, 0.75); } to { background: rgba(255, 246, 200, 0); } }
 #countdown {
   position: absolute; top: 30%; width: 100%; text-align: center; font-family: var(--display); font-weight: 900; font-style: italic;
   font-size: 96px; color: #fff; text-shadow: 5px 0 0 var(--pink), -5px 0 0 var(--cyan), 0 0 34px rgba(255, 230, 0, 0.7);

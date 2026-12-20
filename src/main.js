@@ -8,7 +8,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { ECONOMY, RACE, COLORS, BOT_NAMES, INPUT, HOP } from './config.js';
+import { ECONOMY, RACE, COLORS, BOT_NAMES, INPUT, HOP, FINISH } from './config.js';
 import { createRace, step, aliveCount } from './sim/race.js';
 import { createBrain, botInput } from './sim/bot.js';
 import { mulberry32 } from './sim/rng.js';
@@ -418,9 +418,10 @@ function showResults() {
   const payout = r.payouts[PLAYER] || 0;
   wallet.balance = wallet.balance + payout;
   const me = race.bikes.find((b) => b.id === PLAYER);
-  const title = !me.alive ? 'WRECKED' : r.survivors === 1 && race.bikes.length > 1 ? 'WINNER' : 'SURVIVED';
+  const lineWin = r.bonuses.some((x) => x.id === PLAYER);
+  const title = !me.alive ? 'WRECKED' : lineWin ? 'FINISH LINE' : r.survivors === 1 && race.bikes.length > 1 ? 'WINNER' : 'SURVIVED';
   $('res-title').textContent = title;
-  sfx.jingle(title === 'WINNER' ? 'win' : title === 'SURVIVED' ? 'survive' : 'lose');
+  sfx.jingle(title === 'WINNER' || lineWin ? 'win' : title === 'SURVIVED' ? 'survive' : 'lose');
   if (payout > r.ante) sfx.coins(title === 'WINNER' ? 12 : 6);
 
   const rows = [...race.bikes].sort((a, b) => (b.alive - a.alive) || (b.wreckT - a.wreckT));
@@ -440,7 +441,7 @@ function showResults() {
   $('res-pot').innerHTML = `
     Antes: ${race.bikes.length} × ${fmt(r.ante)} = <b>${fmt(r.antes)}</b><br>
     House cut (${cutPct}%): <b>−${fmt(r.houseTake)}</b><br>
-    Pot: <b>${fmt(r.pot)}</b><br>${split}`;
+    Pot: <b>${fmt(r.pot)}</b><br>${split}${r.bonuses.map((x) => `<br>${x.name} bonus, first across: <b class="bonus">+${fmt(x.amount)}</b> to ${race.bikes.find((b) => b.id === x.id).name}`).join('')}`;
   const net = payout - r.ante;
   $('res-net').textContent = (net >= 0 ? '+' : '−') + fmt(Math.abs(net));
   $('res-net').className = net >= 0 ? 'up' : 'down';
@@ -465,6 +466,9 @@ onTap(() => {
   const n = nextAlive(follow);
   if (n) { follow = n; followSince = race.t; }
 });
+
+// Dev server only: lets a test script reach the running race. Left out of the build.
+if (import.meta.env.DEV) window.__race = () => race;
 
 // One bot's steering and whether it hops this tick.
 function botTurn(b) {
@@ -499,6 +503,14 @@ let lastCount = null;
 let lastTick = null;
 let bannerTimer = 0;
 let spectating = '';
+// A quick white wash over the whole screen.
+function flashScreen() {
+  const fx = $('fx');
+  fx.classList.remove('flash');
+  void fx.offsetWidth; // restart the animation
+  fx.classList.add('flash');
+}
+
 function banner(html, secs = 1.4) {
   $('banner').innerHTML = html;
   bannerTimer = secs;
@@ -523,6 +535,11 @@ function updateHud(dt) {
   const left = Math.max(0, RACE.DURATION - Math.max(0, race.t));
   put('hud-time', 'text', `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`);
   put('hud-alive', 'text', `${aliveCount(race)}/${race.bikes.length}`);
+  // Distance to the finish line for the bike on screen, in steps of 10 m so it isn't a blur.
+  const lineOf = race.bikes.find((b) => b.id === follow) || me;
+  const toLine = Math.max(0, race.finishS - lineOf.s);
+  put('hud-line', 'text', toLine > 0 ? `${fmt(Math.ceil(toLine / 10) * 10)} M` : 'CROSSED');
+  put('hud-line', 'near', toLine < 600);
 
   if (race.phase === 'countdown') {
     const n = Math.ceil(-race.t);
@@ -600,6 +617,14 @@ function handleEvents() {
     } else if (heardBike && e.type === 'shield') {
       sfx.shieldBreak();
       if (mine) banner('SHIELD SAVED YOU', 1.2);
+    } else if (e.type === 'finish' && e.line) {
+      // Someone made the finish line: light it up.
+      const who = race.bikes.find((b) => b.id === e.id);
+      banner(mine ? `FINISH LINE!<small>BONUS +${fmt(FINISH.BONUS)}</small>` : `${who.name} TOOK THE LINE<small>BONUS +${fmt(FINISH.BONUS)}</small>`, 2);
+      hopFx.land(race, who);
+      flashScreen();
+      sfx.jingle('win');
+      sfx.coins(10);
     } else if (e.type === 'hop') {
       hopFx.launch(race, race.bikes.find((b) => b.id === e.id));
       if (heardBike) sfx.hop();

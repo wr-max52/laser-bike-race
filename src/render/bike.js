@@ -316,8 +316,9 @@ function hoverPod(k, machine, z) {
 const POSES = {
   // Flat along the spine, feet trailing by the rear hoop.
   spectre: { hip: [1.0, 0.36], chest: [1.0, -0.22], head: [1.15, -0.5], look: -0.2, knee: [0.62, 0.22], foot: [0.5, 0.56], toe: [-0.1, 0.14], hand: [0.9, -0.62], reach: 0.25, bars: 'clip' },
-  // Stretched out low ahead of the big rear wheel, both hands on one centre stick.
-  viper: { hip: [0.84, 0.06], chest: [0.86, -0.52], head: [1.0, -0.8], look: -0.15, knee: [0.46, -0.1], foot: [0.34, 0.3], toe: [-0.04, 0.17], hand: [0.9, -0.97], reach: 0.06, bars: 'stick' },
+  // Stretched out low ahead of the big rear wheel, arms out to low drag bars either
+  // side of the nose, chin up behind the cobra hood.
+  viper: { hip: [0.84, 0.06], chest: [0.86, -0.52], head: [1.05, -0.7], look: -0.15, knee: [0.46, -0.1], foot: [0.34, 0.3], toe: [-0.04, 0.17], hand: [0.7, -0.9], reach: 0.26, bars: 'clip' },
   // Sport tuck: knees up against the tank, chin on it.
   hornet: { hip: [1.06, 0.4], chest: [1.14, -0.18], head: [1.3, -0.44], look: -0.25, knee: [0.78, -0.04], foot: [0.6, 0.42], toe: [-0.1, 0.14], hand: [1.02, -0.68], reach: 0.25, bars: 'clip' },
   // Perched high on the open frame like the insect itself.
@@ -352,10 +353,6 @@ function controls(k, m, design) {
       tube(m, k.paint, [sx * p.reach, hy + 0.04, hz - 0.3], [sx * p.reach, hy, hz + 0.05], 0.02, 4);
       box(m, k.hot, 0.04, 0.04, 0.04, sx * p.reach, hy, hz + 0.07);
     });
-  } else if (p.bars === 'stick') {
-    tube(m, k.metal, [0, hy - 0.2, hz + 0.05], [0, hy + 0.1, hz - 0.02], 0.028);
-    box(m, k.hot, 0.07, 0.07, 0.07, 0, hy + 0.13, hz - 0.03);
-    box(m, k.neon, 0.16, 0.03, 0.14, 0, hy - 0.2, hz + 0.05);
   } else {
     mirror((sx) => {
       tube(m, k.metal, [sx * p.reach, hy - 0.22, hz + 0.06], [sx * p.reach, hy + 0.08, hz - 0.02], 0.022, 4);
@@ -382,13 +379,14 @@ const GEAR = {
     box(t, k.neon, 0.035, len * 0.7, 0.02, 0, len * 0.56, 0.305, -0.1);
     mirror((sx) => box(t, k.paint, 0.1, 0.07, 0.3, sx * 0.25, len - 0.04, 0.06, -0.3));
   },
-  // Flared cobra hood, slit eyes, scale plates down the spine.
+  // Snub helmet with small swept-back cheek fins (the bike wears the big cobra hood),
+  // slit eyes, scale plates down the spine.
   viper(k, { t, head, len }) {
-    outline(box(head, k.suit, 0.26, 0.26, 0.36, 0, 0, 0), k.seam);
-    box(head, k.neon, 0.28, 0.035, 0.1, 0, 0.03, -0.15);
+    outline(box(head, k.suit, 0.24, 0.24, 0.3, 0, 0, 0), k.seam);
+    box(head, k.neon, 0.26, 0.035, 0.1, 0, 0.03, -0.12);
     mirror((sx) => {
-      plate(head, k.paint, [[0, -0.2], [0.2, -0.02], [0.17, 0.2], [0, 0.17]], 0.03, sx * 0.1, 0.02, 0.12, 0.25, sx > 0 ? 0 : Math.PI, 0);
-      box(head, k.hot, 0.03, 0.09, 0.03, sx * 0.07, -0.16, -0.17, 0.3);
+      plate(head, k.paint, [[0, -0.12], [0.1, -0.02], [0.08, 0.15], [0, 0.13]], 0.03, sx * 0.1, 0.01, 0.12, 0.25, sx > 0 ? 0 : Math.PI, 0);
+      box(head, k.hot, 0.03, 0.08, 0.03, sx * 0.07, -0.15, -0.14, 0.3);
     });
     for (let i = 0; i < 4; i++) box(t, k.paint, 0.24 - i * 0.03, 0.1, 0.07, 0, len * (0.2 + i * 0.22), 0.18, 0.5);
     for (let i = 0; i < 4; i++) box(t, k.neon, 0.06, 0.02, 0.02, 0, len * (0.26 + i * 0.22), 0.225);
@@ -630,7 +628,8 @@ const DESIGNS = {
     for (const z of [-0.62, -0.5, -0.38]) box(m, k.dark, 0.29, 0.2, 0.035, 0, 0.5, z, -0.45);    // gills
     // Hood and fangs.
     mirror((sx) => {
-      outline(plate(m, k.paint, [[0, 0], [0.3, 0.2], [0.34, 0.46], [0.18, 0.62], [0, 0.56]], 0.04, sx * 0.02, 0.66, -1.02, 0.5, sx > 0 ? 0 : Math.PI, 0), k.edge);
+      // Stands ahead of the rider with a notch in the middle to see through.
+      outline(plate(m, k.paint, [[0, 0], [0.3, 0.2], [0.34, 0.44], [0.2, 0.56], [0, 0.4]], 0.04, sx * 0.02, 0.66, -1.1, 0.3, sx > 0 ? 0 : Math.PI, 0), k.edge);
       const fang = part(m, new THREE.ConeGeometry(0.035, 0.26, 4), k.hot);
       fang.rotation.x = Math.PI - 0.35;
       fang.position.set(sx * 0.09, 0.62, -1.24);

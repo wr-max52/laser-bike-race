@@ -132,7 +132,7 @@ export class Actors {
         }));
         glow.scale.set(5, 5, 1);
         m.add(glow);
-        const nn = basisAt(race.track, p.s, p.th, 0, pos, null);
+        const nn = basisAt(race.track, p.s, p.th, p.h || 0, pos, null);
         m.position.copy(pos).addScaledVector(new THREE.Vector3(nn[0], nn[1], nn[2]), 1.3);
         this.group.add(m);
         this.pickups.set(p.id, m);

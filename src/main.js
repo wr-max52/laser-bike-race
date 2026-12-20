@@ -8,7 +8,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { ECONOMY, RACE, COLORS, BOT_NAMES, INPUT, HOP, FINISH } from './config.js';
+import { ECONOMY, RACE, COLORS, BOT_NAMES, INPUT, HOP, FINISH, PICKUPS } from './config.js';
 import { createRace, step, aliveCount } from './sim/race.js';
 import { createBrain, botInput } from './sim/bot.js';
 import { mulberry32 } from './sim/rng.js';
@@ -20,6 +20,7 @@ import { BikePreview } from './render/preview.js';
 import { initInput, onTap, steer, tiltSupported, tiltWanted, tiltActive, enableTilt, disableTilt, recenterTilt, tiltSensitivity, setTiltSensitivity, bindTouch, setJumpZone, jumpPressed, usedJump } from './input.js';
 import { HopFx } from './render/hopfx.js';
 import { SlipFx } from './render/slipfx.js';
+import { FloatFx } from './render/floatfx.js';
 import * as sfx from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -65,6 +66,7 @@ const world = new World(scene);
 const actors = new Actors(scene);
 const hopFx = new HopFx(scene);
 const slipFx = new SlipFx(scene, camera);
+const floatFx = new FloatFx(scene);
 
 // Neon glow. The scene is drawn into a multisampled buffer so edges come out smooth.
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: PHONE ? 2 : 4 }));
@@ -76,6 +78,7 @@ const bloomSize = bloom.setSize.bind(bloom);
 bloom.setSize = (w, h) => bloomSize(Math.max(64, Math.round(w * BLOOM_SCALE)), Math.max(64, Math.round(h * BLOOM_SCALE)));
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
+let jumpHint = false;
 let baseFov = 70;
 let fovKick = 0;
 
@@ -269,6 +272,9 @@ function startRace(choice = lastChoice) {
   const hint = PHONE && raced < INPUT.HINT_RACES;
   if (hint) $('hint').innerHTML = `${INPUT.HINT_TOUCH}${tiltSupported() && !tiltActive() ? `<small>${INPUT.HINT_TILT}</small>` : ''}`;
   $('hint').classList.toggle('hidden', !hint);
+  // Until their first lip jump, a player is told the lip is safe.
+  jumpHint = !localStorage.getItem('lbr.jumped') && raced < PICKUPS.JUMP_HINT_RACES;
+  $('hint-jump').textContent = PICKUPS.JUMP_HINT;
   sfx.engineStart();
 }
 
@@ -552,6 +558,7 @@ function updateHud(dt) {
     put('countdown', 'text', 'GO!');
   } else put('countdown', 'text', '');
   put('hint', 'gone', race.t > 1.5);
+  put('hint-jump', 'gone', !jumpHint || race.t < 2.5 || race.t > 11 || !me.alive);
   // Jump bar: empties on a hop and refills across its width.
   const ready = me.hopCd <= 0;
   put('jump-bar', 'hidden', !me.alive);
@@ -634,8 +641,9 @@ function handleEvents() {
     } else if (e.type === 'hop') {
       hopFx.launch(race, race.bikes.find((b) => b.id === e.id));
       if (heardBike) sfx.hop();
-    } else if (heardBike && e.type === 'jump') {
-      sfx.jump();
+    } else if (e.type === 'jump') {
+      if (e.id === PLAYER && jumpHint) { jumpHint = false; localStorage.setItem('lbr.jumped', '1'); }
+      if (heardBike) sfx.jump();
     } else if (e.type === 'land') {
       if (e.hop) hopFx.land(race, race.bikes.find((b) => b.id === e.id));
       if (heardBike) sfx.land();
@@ -771,6 +779,7 @@ function frame(now) {
   actors.update(race, now / 1000, dt, view);
   hopFx.update(race, dt, view);
   slipFx.update(race, dt, view, wreckAt ? null : follow);
+  floatFx.update(race, now / 1000);
   world.moveBlocks(Math.max(0, race.t));
   world.update(camera, now / 1000);
   if (mode === 'menu') preview.render(now / 1000, dt);

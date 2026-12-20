@@ -260,6 +260,13 @@ body.touch #skip { bottom: calc(var(--jump-h) + env(safe-area-inset-bottom) + 84
 }
 #hint small { display: block; margin-top: 4px; font-size: 11px; color: #c9c0f2; }
 #hint.gone { opacity: 0; }
+/* Shown early in the race until a player's first jump off the lip. */
+#hint-jump {
+  position: absolute; left: 50%; top: 24%; transform: translateX(-50%);
+  width: max-content; max-width: 92vw; padding: 8px 14px; text-align: center; font-size: 13px; letter-spacing: 2px; color: #ffe600;
+  background: rgba(5, 1, 13, 0.72); border: 1px solid rgba(255, 230, 0, 0.5); clip-path: var(--cut-sm); transition: opacity 0.4s; pointer-events: none;
+}
+#hint-jump.gone { opacity: 0; }
 
 /* Re-center button for tilt steer: top of the screen, only during a race with tilt on. */
 #tilt-bar {

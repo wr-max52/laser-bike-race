@@ -110,3 +110,15 @@ export const INPUT = {
   HINT_TOUCH: 'HOLD THE LEFT OR RIGHT SIDE TO STEER',
   HINT_TILT: 'TILT STEER IS IN SETTINGS',
 };
+
+// The hop: a short jump off the deck on a cooldown. Its top (SPEED^2 / (2 * BIKE.GRAVITY),
+// about 2.2 m) is above a laser wall (TRAIL.HEIGHT) and below a roadblock (OBSTACLES.HEIGHT),
+// so walls can be hopped and roadblocks cannot.
+export const HOP = {
+  SPEED: 10.3,             // m/s straight off the deck
+  COOLDOWN: 4,             // seconds before the next hop
+  COYOTE: 0.15,            // seconds after riding off the lip that a hop still fires, adding to the jump
+  BUFFER: 0.12,            // a press this early still fires once the hop is ready (player input only)
+  BAR_PX: 54,              // height of the jump bar along the bottom of a phone screen
+  BOT_USE: 0.45,           // how often the least skilled bot spots a hop; the best always does
+};

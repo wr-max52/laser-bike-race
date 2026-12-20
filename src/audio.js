@@ -224,6 +224,14 @@ export function shieldBreak() {
   }
 }
 
+// A hop off the deck: a short thruster kick, higher and tighter than the lip jump.
+export function hop() {
+  if (!ctx) return;
+  noise({ type: 'bandpass', f: 900, f2: 4200, q: 2, a: 0.02, d: 0.18, vol: 0.26 });
+  tone({ type: 'square', f: 330, f2: 990, d: 0.14, vol: 0.06, lp: 2400 });
+  tone({ type: 'sine', f: 160, f2: 70, d: 0.16, vol: 0.22 });
+}
+
 export function jump() {
   if (!ctx) return;
   noise({ type: 'bandpass', f: 500, f2: 2600, q: 1.4, a: 0.1, d: 0.28, vol: 0.2 });

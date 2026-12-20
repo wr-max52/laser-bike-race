@@ -2,7 +2,8 @@
 // for real multiplayer. Each bike is described in track space:
 //   s  distance along the track      th  angle around the pipe (0 = bottom)
 //   om angular speed around the pipe h   height above the lip while airborne
-import { RACE, TRACK, BIKE, TRAIL, PICKUPS, OBSTACLES } from '../config.js';
+//   hop height off the deck during a hop (straight out from the surface)
+import { RACE, TRACK, BIKE, TRAIL, PICKUPS, OBSTACLES, HOP } from '../config.js';
 import { buildTrack } from './track.js';
 import { mulberry32, range } from './rng.js';
 import { settle } from './economy.js';
@@ -23,6 +24,7 @@ export function createRace({ seed, racers }) {
       th, prevTh: th, om: 0,
       v: BIKE.SPEED_START,
       h: 0, hv: 0, air: false, airTime: 0,
+      hop: 0, hopV: 0, lip: false, hopCd: 0,
       alive: true, wreckT: 0, cause: null,
       boost: 0, shield: false, invuln: 0, takenPairs: new Set(),
       input: 0,
@@ -98,7 +100,8 @@ export function aliveCount(race) {
   return race.bikes.reduce((n, b) => n + (b.alive ? 1 : 0), 0);
 }
 
-// One fixed step. inputs: { [bikeId]: -1 | 0 | 1 }
+// One fixed step. inputs: { [bikeId]: steer } or { [bikeId]: { steer, jump } },
+// where steer is -1..1 and jump asks for a hop this tick.
 export function step(race, inputs) {
   const dt = RACE.TICK;
   race.events.length = 0;
@@ -120,8 +123,22 @@ export function step(race, inputs) {
 
   for (const b of race.bikes) {
     if (!b.alive) continue;
-    b.input = inputs[b.id] || 0;
+    const inp = inputs[b.id];
+    b.input = (typeof inp === 'object' && inp ? inp.steer : inp) || 0;
     b.prevS = b.s; b.prevTh = b.th;
+
+    // Hop: off the deck, or within a moment of riding off the lip (coyote time),
+    // where it adds to the jump. Either way it starts the cooldown.
+    b.hopCd = Math.max(0, b.hopCd - dt);
+    if (typeof inp === 'object' && inp && inp.jump && b.hopCd <= 0) {
+      const late = b.air && b.lip && b.airTime <= HOP.COYOTE;
+      if (!b.air || late) {
+        if (late) b.hv += HOP.SPEED;
+        else { b.air = true; b.lip = false; b.airTime = 0; b.hop = 0; b.hopV = HOP.SPEED; }
+        b.hopCd = HOP.COOLDOWN;
+        race.events.push({ type: 'hop', id: b.id, late });
+      }
+    }
 
     const target = baseSpeed + (b.boost > 0 ? PICKUPS.BOOST_SPEED : 0);
     b.v += (target - b.v) * Math.min(1, BIKE.SPEED_RESPONSE * dt);
@@ -137,11 +154,23 @@ export function step(race, inputs) {
         b.th = sg * thMax;
         if (b.om * sg > 0.05) {
           // Off the lip: fly straight up out of the pipe and fall back onto the same wall.
-          b.air = true; b.airTime = 0;
+          b.air = true; b.lip = true; b.airTime = 0;
           b.h = 0; b.hv = Math.abs(b.om) * R * BIKE.LAUNCH_KEEP;
           b.om = 0;
           race.events.push({ type: 'jump', id: b.id });
         } else b.om = 0;
+      }
+    } else if (!b.lip) {
+      // Hopping: no steering in the air; the bike keeps drifting the way it was going.
+      b.airTime += dt;
+      b.om += (-BIKE.GRAVITY * Math.sin(b.th) / R) * dt;
+      b.th += b.om * dt;
+      if (Math.abs(b.th) >= thMax) { b.th = Math.sign(b.th) * thMax; b.om = 0; }
+      b.hopV -= BIKE.GRAVITY * dt;
+      b.hop += b.hopV * dt;
+      if (b.hop <= 0) {
+        b.air = false; b.hop = 0; b.hopV = 0;
+        race.events.push({ type: 'land', id: b.id, hop: true });
       }
     } else {
       b.airTime += dt;
@@ -149,7 +178,7 @@ export function step(race, inputs) {
       b.h += b.hv * dt;
       if (b.h <= 0) {
         const sg = Math.sign(b.th);
-        b.air = false; b.h = 0;
+        b.air = false; b.lip = false; b.h = 0;
         b.om = -sg * (Math.abs(b.hv) * BIKE.LAND_KEEP) / R;
         b.th = sg * (thMax - 0.001);
         race.events.push({ type: 'land', id: b.id });
@@ -282,7 +311,7 @@ function collide(race) {
   const bikes = race.bikes;
   for (const b of bikes) {
     if (!b.alive || b.invuln > 0) continue;
-    const hit = hitsSomething(race, b, b.prevS, b.prevTh * R, b.s, b.th * R, b.h);
+    const hit = hitsSomething(race, b, b.prevS, b.prevTh * R, b.s, b.th * R, b.h + b.hop);
     if (hit) wreck(race, b, hit === 'barrier' ? { barrier: true } : hit);
   }
   // Bikes touching each other bump apart sideways.

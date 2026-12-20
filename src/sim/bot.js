@@ -1,7 +1,7 @@
 // Bot riders. Every so often each bot tries a few steering plans in a quick
 // look-ahead and keeps the one that survives longest, with a pull toward pickups.
 // Skill (0..1) sets how far ahead it looks, how fast it reacts and how often it slips.
-import { BIKE, PICKUPS } from '../config.js';
+import { BIKE, PICKUPS, HOP } from '../config.js';
 import { hitsSomething } from './race.js';
 
 const PLANS = [
@@ -11,7 +11,7 @@ const PLANS = [
 ];
 
 export function createBrain(skill, rand) {
-  return { skill, rand, next: 0, plan: PLANS[1], planT: 0, half: 0.4 };
+  return { skill, rand, next: 0, plan: PLANS[1], planT: 0, half: 0.4, jump: false };
 }
 
 // Distance from a point to the wall another bike will have laid by time t,
@@ -48,7 +48,28 @@ function simulatePlan(race, b, plan, horizon, dt, others) {
   return score - Math.abs(th) * 3;
 }
 
+// Would hopping right now carry the bike over whatever is ahead and land it safely?
+// Mirrors the hop in race.js: no steering in the air, then a moment back on the deck.
+function hopSurvives(race, b, dt) {
+  const R = race.R;
+  const thMax = race.track.thMax;
+  let s = b.s, th = b.th, om = b.om, h = 0, hv = HOP.SPEED, air = true;
+  for (let t = dt; t <= 2 * HOP.SPEED / BIKE.GRAVITY + 0.35; t += dt) {
+    const steer = air ? 0 : -BIKE.LATERAL_DAMP * om;
+    om += ((-BIKE.GRAVITY * Math.sin(th)) / R + steer) * dt;
+    const s0 = s, x0 = th * R;
+    th += om * dt;
+    if (Math.abs(th) > thMax) { th = Math.sign(th) * thMax; om = 0; }
+    s += b.v * dt;
+    if (air) { hv -= BIKE.GRAVITY * dt; h += hv * dt; if (h <= 0) { h = 0; air = false; } }
+    if (hitsSomething(race, b, s0, x0, s, th * R, h)) return false;
+  }
+  return true;
+}
+
+// Returns the steering (-1, 0 or 1). `brain.jump` is set when the bot also wants to hop.
 export function botInput(race, b, brain) {
+  brain.jump = false;
   if (!b.alive || b.air) return b.air ? 0 : brain.plan[0];
   brain.planT += 1 / 60;
   if (race.t < brain.next) {
@@ -74,6 +95,8 @@ export function botInput(race, b, brain) {
   }
   // Lower-skill bots sometimes make a bad call.
   if (rand() < (1 - skill) * 0.08) best = PLANS[Math.floor(rand() * PLANS.length)];
+  // Every plan ends in a wreck: hop it if the hop is ready and gets the bike clear.
+  if (bestScore < -500 && b.hopCd <= 0 && rand() < HOP.BOT_USE + skill * (1 - HOP.BOT_USE) && hopSurvives(race, b, 1 / 30)) brain.jump = true;
   brain.plan = best;
   brain.half = horizon / 2;
   brain.planT = 0;

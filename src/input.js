@@ -1,4 +1,5 @@
-// Two controls only: left and right.
+// Three controls: left, right and jump.
+//  - Jump: Space, or the jump bar along the bottom of a touch screen.
 //  - Keyboard: A/D or arrow keys.
 //  - Touch: hold the left or right half of the screen.
 //  - Tilt (optional, phones): tip the phone like a steering wheel. Touch still works
@@ -8,6 +9,8 @@ import { INPUT } from './config.js';
 const keys = { left: false, right: false };
 const pointers = new Map();
 let tapHandler = null;
+let jumpAt = -1;          // when jump was last pressed (ms), or -1 once it has been used
+let jumpZone = null;      // () => top edge (px) of the jump bar, or null when it isn't showing
 
 // ---------- Tilt ----------
 const store = typeof localStorage === 'undefined' ? null : localStorage;
@@ -105,6 +108,7 @@ export function initInput(el) {
   addEventListener('keydown', (e) => {
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') { keys.left = true; tapHandler?.(); }
     if (e.code === 'ArrowRight' || e.code === 'KeyD') { keys.right = true; tapHandler?.(); }
+    if (e.code === 'Space') { if (!e.repeat) { jumpAt = performance.now(); tapHandler?.(); } e.preventDefault(); }
   });
   addEventListener('keyup', (e) => {
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
@@ -122,6 +126,9 @@ export function initInput(el) {
 export function bindTouch(el) {
   const side = (e) => (e.clientX < innerWidth / 2 ? -1 : 1);
   el.addEventListener('pointerdown', (e) => {
+    // The jump bar owns its strip: a touch there hops and does not steer.
+    const top = jumpZone ? jumpZone() : null;
+    if (top !== null && e.clientY >= top) { jumpAt = performance.now(); return; }
     pointers.set(e.pointerId, side(e));
     el.setPointerCapture?.(e.pointerId);
     tapHandler?.();
@@ -131,6 +138,13 @@ export function bindTouch(el) {
   el.addEventListener('pointerup', up);
   el.addEventListener('pointercancel', up);
 }
+
+// Where the jump bar starts, so touches on it can be told from steering.
+export function setJumpZone(fn) { jumpZone = fn; }
+// True while a jump press is waiting to be used. A press slightly early still
+// counts for `buffer` seconds; usedJump() clears it once the hop has fired.
+export function jumpPressed(buffer) { return jumpAt >= 0 && performance.now() - jumpAt <= buffer * 1000; }
+export function usedJump() { jumpAt = -1; }
 
 // Called on any press; used to switch who you spectate after a wreck.
 export function onTap(fn) { tapHandler = fn; }

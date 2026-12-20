@@ -211,6 +211,28 @@ button.track-card {
 .pw { padding: 3px 10px; border: 1px solid; background: rgba(5, 1, 13, 0.6); clip-path: var(--cut-sm); transform: skewX(-10deg); }
 .pw.boost { color: #00ffa8; }
 .pw.shield { color: #ffd400; }
+/* Jump bar. Phones: the full width of the bottom edge, thin, above the home-swipe area.
+   Its top edge is where steering touches stop and jump touches start. Desktop: a small meter. */
+#jump-bar {
+  position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); width: min(260px, 60vw); height: 22px; margin-bottom: 8px;
+  display: flex; align-items: center; justify-content: center; overflow: hidden;
+  background: rgba(10, 4, 30, 0.72); border: 1px solid rgba(143, 134, 198, 0.5); clip-path: var(--cut-sm);
+}
+#jump-bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(143, 134, 198, 0.35); transition: width 100ms linear; }
+#jump-bar span { position: relative; font-family: var(--display); font-weight: 700; font-size: 11px; letter-spacing: 4px; color: #8f86c9; }
+#jump-bar.ready { border-color: var(--pick); box-shadow: 0 0 14px var(--pick), inset 0 0 12px rgba(255, 255, 255, 0.12); }
+#jump-bar.ready i { background: var(--pick); opacity: 0.85; }
+#jump-bar.ready span { color: var(--bg); }
+body:not(.touch) .hud-bottom { bottom: 40px; }
+body.touch #jump-bar {
+  left: 0; right: 0; transform: none; width: auto; margin: 0; clip-path: none; border-width: 2px 0 0;
+  height: calc(var(--jump-h) + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); box-sizing: border-box;
+}
+body.touch #jump-bar span { font-size: 15px; letter-spacing: 8px; }
+body.touch .hud-bottom { bottom: calc(var(--jump-h) + env(safe-area-inset-bottom) + 8px); }
+body.touch #hint { bottom: calc(var(--jump-h) + env(safe-area-inset-bottom) + 96px); }
+body.touch #skip { bottom: calc(var(--jump-h) + env(safe-area-inset-bottom) + 84px); }
+
 /* Skip: only while you're spectating after a wreck. */
 #skip {
   position: absolute; left: 50%; transform: translateX(-50%); width: auto; pointer-events: auto;

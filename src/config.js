@@ -199,8 +199,7 @@ export const FX = {
     POSE_SWAY: 0.22,       // and sways this far each way, radians
     POSE_SHIFT: 0.25,      // and stands this far right of centre, so the wall behind it fits
     BLAST_SCALE: 0.11,     // a wreck effect's size on the pad against the real thing
-    BLAST_EVERY: 2.8,      // seconds between replays
-    BLAST_GONE: 1.6,       // seconds the bike stays gone after each one
+    BLAST_GONE: 1.8,       // seconds the bike stays gone after a wreck effect plays
   },
   PICKUP: {
     SIZE: 1.15,            // scale of the model; the unit models are about 2 m tall

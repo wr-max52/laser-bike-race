@@ -489,7 +489,7 @@ function renderShop(note = '') {
         shopConfirm = null;
         if (kind === 'wreck') preview.setWreck(it.look);
         renderMenu();
-        renderShop(on ? `${it.name}: what you are wearing now.` : owned ? `Trying ${it.name}. You own it: tap EQUIP to wear it.` : `Trying ${it.name}. Not bought: it goes back when you leave the shop.`);
+        renderShop(on ? `${it.name}: what you are wearing now.` : owned ? `Trying ${it.name}. You own it: tap EQUIP to wear it.` : `Trying ${it.name}. Not bought: it goes back when you leave the shop.` + (kind === 'wreck' ? ' Tap it again to replay.' : ''));
       };
       const buy = document.createElement('button');
       buy.className = 'shop-state';

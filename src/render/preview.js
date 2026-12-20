@@ -72,7 +72,7 @@ export class BikePreview {
     this.blastGroup.position.y = 0.8;
     this.turn.add(this.blastGroup);
     this.blasts = new Blasts(this.blastGroup);
-    this.wreck = null;   // the wreck effect on show, replayed until cleared
+    this.wreck = null;   // a wreck effect playing, once
     this.wreckT = 0;
   }
 
@@ -86,12 +86,12 @@ export class BikePreview {
     this.trail = look || 'standard';
   }
 
-  // Play a wreck effect now, and again every few seconds. Null stops it.
+  // Play a wreck effect once. Call it again to play it again; null stops one that is playing.
   setWreck(look) {
     this.wreck = look || null;
     this.wreckT = 0;
     this.blasts.clear();
-    if (this.model) this.model.root.visible = true;
+    if (this.model) this.model.root.visible = this.wall.visible = true;
   }
 
   paintWall(time) {
@@ -104,10 +104,11 @@ export class BikePreview {
       let c = this.base;
       if (style) { style(this.tint, this.base, s, time, top); c = this.tint; }
       // Bright along the top edge and see-through below it, like the real thing.
-      const lift = top ? 0.18 : 0;
-      col[v++] = Math.min(1, c.r + lift);
-      col[v++] = Math.min(1, c.g + lift);
-      col[v++] = Math.min(1, c.b + lift);
+      // A color pushed past full strength is brought back whole, so it keeps its hue.
+      const lift = top && !(style && style.pure) ? 0.18 : 0, over = Math.max(1, c.r, c.g, c.b);
+      col[v++] = Math.min(1, c.r / over + lift);
+      col[v++] = Math.min(1, c.g / over + lift);
+      col[v++] = Math.min(1, c.b / over + lift);
       col[v++] = Math.pow(1 - i / n, 0.6) * Math.min(1, i / 2) * (top ? 1 : 0.78);
     };
     for (let i = 0; i < n; i++) { put(i, false); put(i + 1, false); put(i, true); put(i, true); put(i + 1, false); put(i + 1, true); }
@@ -150,16 +151,17 @@ export class BikePreview {
     spinWheels(this.model, dt * 5);
     if (this.model.hover) this.model.lean.position.y = 0.06 + Math.sin(time * 3) * 0.05;
     this.paintWall(time);
-    // A wreck effect on show: the bike blows, stays gone a moment, then comes back for the next one.
+    // A wreck effect on show: the bike blows, stays gone a moment, then comes back and stays.
     if (this.wreck) {
-      const W = FX.PREVIEW;
       if (this.wreckT <= 0) {
         this.blasts.explode(new THREE.Vector3(), this.base, new THREE.Quaternion(), this.wreck);
-        this.wreckT = W.BLAST_EVERY;
+        this.wreckT = FX.PREVIEW.BLAST_GONE;
+        this.model.root.visible = this.wall.visible = false;
+      } else if ((this.wreckT -= dt) <= 0) {
+        this.wreck = null;
+        this.model.root.visible = this.wall.visible = true;
       }
-      this.wreckT -= dt;
-      this.model.root.visible = this.wall.visible = this.wreckT < W.BLAST_EVERY - W.BLAST_GONE;
-    } else this.wall.visible = true;
+    }
     this.blasts.update(dt);
     this.renderer.render(this.scene, this.camera);
   }

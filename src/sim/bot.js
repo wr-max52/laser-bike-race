@@ -2,7 +2,7 @@
 // look-ahead and keeps the one that survives longest, with a pull toward pickups.
 // Skill (0..1) sets how far ahead it looks, how fast it reacts and how often it slips.
 import { BIKE, PICKUPS, HOP, SLIP } from '../config.js';
-import { hitsSomething, nearestWall, slipGain } from './race.js';
+import { hitsSomething, nearestWall, slipGain, lateralPush } from './race.js';
 
 const PLANS = [
   [-1, -1], [0, 0], [1, 1],
@@ -35,8 +35,7 @@ function simulatePlan(race, b, plan, horizon, dt, others, slipWant = 0) {
   const shotWant = 10 + (PICKUPS.SHOT_BOT_WANT - 10) * (alive > 1 ? ahead / (alive - 1) : 0);
   for (let t = dt; t <= horizon; t += dt) {
     const input = t < half ? plan[0] : plan[1];
-    const acc = (-BIKE.GRAVITY * Math.sin(th) + input * BIKE.STEER) / R - BIKE.LATERAL_DAMP * om;
-    om += acc * dt;
+    om += lateralPush(th, om, input, R) * dt;
     const s0 = s, x0 = th * R;
     th += om * dt;
     if (Math.abs(th) > thMax) {
@@ -72,8 +71,7 @@ function hopSurvives(race, b, dt) {
   const thMax = race.track.thMax;
   let s = b.s, th = b.th, om = b.om, h = 0, hv = HOP.SPEED, air = true;
   for (let t = dt; t <= 2 * HOP.SPEED / BIKE.GRAVITY + 0.35; t += dt) {
-    const steer = air ? 0 : -BIKE.LATERAL_DAMP * om;
-    om += ((-BIKE.GRAVITY * Math.sin(th)) / R + steer) * dt;
+    if (!air) om += lateralPush(th, om, 0, R) * dt;
     const s0 = s, x0 = th * R;
     th += om * dt;
     if (Math.abs(th) > thMax) { th = Math.sign(th) * thMax; om = 0; }

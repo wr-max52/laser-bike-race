@@ -192,8 +192,7 @@ export function step(race, inputs) {
     b.invuln = Math.max(0, b.invuln - dt);
 
     if (!b.air) {
-      const acc = (-BIKE.GRAVITY * Math.sin(b.th) + b.input * BIKE.STEER) / R - BIKE.LATERAL_DAMP * b.om;
-      b.om += acc * dt;
+      b.om += lateralPush(b.th, b.om, b.input, R) * dt;
       b.th += b.om * dt;
       if (Math.abs(b.th) >= thMax) {
         const sg = Math.sign(b.th);
@@ -209,7 +208,6 @@ export function step(race, inputs) {
     } else if (!b.lip) {
       // Hopping: no steering in the air; the bike keeps drifting the way it was going.
       b.airTime += dt;
-      b.om += (-BIKE.GRAVITY * Math.sin(b.th) / R) * dt;
       b.th += b.om * dt;
       if (Math.abs(b.th) >= thMax) { b.th = Math.sign(b.th) * thMax; b.om = 0; }
       b.hopV -= BIKE.GRAVITY * dt;
@@ -376,6 +374,19 @@ export function forEachWall(b, R, fn) {
     const p = tr[tr.length - 1];
     fn(p.s, p.x, b.s, b.th * R);
   }
+}
+
+// The sideways push on a bike that is on the deck, in radians per second squared
+// around the pipe. `th` is where it is, `om` how fast it is moving around the pipe and
+// `input` the steering, -1 to 1. A bike holds its line: nothing pulls it to the bottom.
+// The slope is felt through the steering instead, which is weaker going up the wall
+// and stronger coming down, the more so the steeper the wall is there. Letting go
+// adds grip, so the bike stops sliding and stays where it was put.
+// The race and the bots' planning both use this, so they cannot disagree.
+export function lateralPush(th, om, input, R) {
+  const slope = 1 - BIKE.SLOPE * Math.sin(th) * Math.sign(input);
+  const grip = BIKE.LATERAL_DAMP + BIKE.GRIP * (1 - Math.min(1, Math.abs(input)));
+  return (input * BIKE.STEER * slope) / R - grip * om;
 }
 
 // How much slipstream a wall `d` meters to the side gives, 0..1.

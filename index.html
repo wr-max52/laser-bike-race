@@ -62,7 +62,11 @@
         </div>
         <!-- The shop takes the place of the column above, so the turntable stays in view. -->
         <div class="side hidden" id="shop">
-          <h2>Shop <small>looks only: every machine still rides the same</small></h2>
+          <!-- The header stays in view while the list scrolls, so the way out is always on screen. -->
+          <div class="shop-head">
+            <h2>Shop <small>looks only: every machine still rides the same</small></h2>
+            <button id="shop-close" class="ghost" aria-label="Close the shop">&#10005; Close</button>
+          </div>
           <div id="shop-list"></div>
           <p id="shop-note" class="shop-note"></p>
           <button id="shop-back" class="ghost">Back to the garage</button>

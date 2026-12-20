@@ -143,6 +143,12 @@ button.ghost {
 }
 button.ghost:hover { border-color: var(--cyan); color: var(--cyan); }
 /* Shop: a list in the garage's side column. */
+.shop-head {
+  position: sticky; top: 0; z-index: 2; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
+  background: #0d0620; padding: 6px 0; margin-bottom: 4px; border-bottom: 1px solid var(--mute);
+}
+.shop-head h2 { margin: 0; flex: 1; min-width: 0; }
+#shop-close { flex: none; width: auto; margin-top: 0; min-height: 40px; padding: 9px 12px; color: var(--cyan); border-color: var(--cyan); }
 #shop h2 small { display: block; font-size: 10px; letter-spacing: 1px; color: #c9c0f2; margin-top: 3px; }
 #shop-list { max-height: 46vh; overflow-y: auto; margin-bottom: 8px; padding-right: 4px; }
 #shop-list h3 { margin: 10px 0 4px; font-size: 11px; letter-spacing: 3px; color: var(--cyan); }

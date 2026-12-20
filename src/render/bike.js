@@ -467,15 +467,22 @@ const GEAR = {
     });
     box(t, k.dim, 0.16, 0.03, 0.02, 0, len * 0.55, -0.16);
   },
-  // Smooth helm with a laurel band and a halo, small wings folded on the back.
+  // Smooth helm with a laurel band and a small gold crown, small wings folded on the back.
   seraph(k, { t, head, len }) {
     const helm = part(head, new THREE.IcosahedronGeometry(0.2, 1), k.suit);
     helm.scale.set(0.9, 1, 1.05);
     box(head, k.dark, 0.2, 0.1, 0.1, 0, 0.0, -0.16);
     box(head, k.paint, 0.38, 0.04, 0.3, 0, 0.09, -0.02);
-    const halo = part(head, new THREE.TorusGeometry(0.17, 0.014, 4, 16), k.hot);
-    halo.rotation.x = Math.PI / 2;
-    halo.position.y = 0.32;
+    // The crown: a gold band on the crown of the helm, five points, a glowing tip on each.
+    const band = part(head, new THREE.CylinderGeometry(0.1, 0.09, 0.05, 10, 1, true), k.paint);
+    band.position.y = 0.19;
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * TAU - Math.PI / 2, x = Math.cos(a) * 0.095, z = Math.sin(a) * 0.095;
+      const pt = part(head, new THREE.ConeGeometry(0.024, 0.07, 4), k.paint);
+      pt.position.set(x, 0.245, z);
+      const gem = part(head, new THREE.OctahedronGeometry(0.014), k.dim);
+      gem.position.set(x, 0.285, z);
+    }
     mirror((sx) => {
       outline(box(t, k.paint, 0.2, 0.14, 0.3, sx * 0.3, len - 0.02, 0.02), k.seam);
       for (let i = 0; i < 3; i++) box(t, k.suit, 0.03, 0.5 - i * 0.1, 0.12, sx * (0.12 + i * 0.07), len * 0.62 - i * 0.02, 0.24 + i * 0.05, 0.5 + i * 0.25, 0, sx * -0.25);

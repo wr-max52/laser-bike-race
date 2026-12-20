@@ -236,3 +236,26 @@ export const FX = {
     GRACE_FLICKER: 28,     // flicker rate while the rider is still protected after a save
   },
 };
+
+// The shop: looks only. Nothing here changes how a bike rides. Each item is one line:
+// `kind` is trail, finish or wreck; `look` picks the style in src/render/looks.js.
+// The free "standard" item of each kind is what everyone starts with.
+export const SHOP = [
+  { id: 'trail-standard', kind: 'trail', name: 'Standard wall', look: 'standard', price: 0, blurb: 'A clean wall in your color' },
+  { id: 'trail-pulse', kind: 'trail', name: 'Pulse', look: 'pulse', price: 2000, blurb: 'Bright bands race down the wall' },
+  { id: 'trail-ember', kind: 'trail', name: 'Ember', look: 'ember', price: 3000, blurb: 'A burning wall, white-hot on top' },
+  { id: 'trail-prism', kind: 'trail', name: 'Prism', look: 'prism', price: 4500, blurb: 'Every color, shifting as you ride' },
+  { id: 'finish-standard', kind: 'finish', name: 'Factory', look: 'standard', price: 0, blurb: 'As it left the works' },
+  { id: 'finish-midnight', kind: 'finish', name: 'Midnight', look: 'midnight', price: 2500, blurb: 'Blacked out, lights only' },
+  { id: 'finish-chrome', kind: 'finish', name: 'Chrome', look: 'chrome', price: 3500, blurb: 'Polished bright metal' },
+  { id: 'finish-gold', kind: 'finish', name: 'Gold', look: 'gold', price: 6000, blurb: 'For riders who keep winning' },
+  { id: 'wreck-standard', kind: 'wreck', name: 'Standard blast', look: 'standard', price: 0, blurb: 'Sparks and a shockwave' },
+  { id: 'wreck-supernova', kind: 'wreck', name: 'Supernova', look: 'supernova', price: 2500, blurb: 'Twice the blast, twin shockwaves' },
+  { id: 'wreck-glitch', kind: 'wreck', name: 'Glitch', look: 'glitch', price: 3500, blurb: 'You break up into blocks' },
+  { id: 'wreck-fireworks', kind: 'wreck', name: 'Fireworks', look: 'fireworks', price: 5000, blurb: 'Go out with a show' },
+];
+export const SHOP_KINDS = [
+  { kind: 'trail', title: 'Laser wall' },
+  { kind: 'finish', title: 'Paint finish' },
+  { kind: 'wreck', title: 'Wreck effect' },
+];

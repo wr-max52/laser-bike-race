@@ -8,7 +8,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { ECONOMY, RACE, COLORS, BOT_NAMES, INPUT, HOP, FINISH, PICKUPS } from './config.js';
+import { ECONOMY, RACE, COLORS, BOT_NAMES, INPUT, HOP, FINISH, PICKUPS, SHOP, SHOP_KINDS } from './config.js';
 import { createRace, step, aliveCount } from './sim/race.js';
 import { createBrain, botInput } from './sim/bot.js';
 import { mulberry32 } from './sim/rng.js';
@@ -22,6 +22,7 @@ import { HopFx } from './render/hopfx.js';
 import { SlipFx } from './render/slipfx.js';
 import { FloatFx } from './render/floatfx.js';
 import { ShotFx } from './render/shotfx.js';
+import { createShop } from './shop.js';
 import * as sfx from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -36,6 +37,7 @@ const wallet = {
   },
   set balance(v) { localStorage.setItem('lbr.balance', String(Math.max(0, Math.round(v)))); },
 };
+const shop = createShop(localStorage);
 let colorIndex = Math.min(COLORS.length - 1, Number(localStorage.getItem('lbr.color')) || 0);
 
 // ---------- Renderer ----------
@@ -220,7 +222,18 @@ function setupRace(seed, racers) {
   brains = {};
   for (const r of racers) if (r.isBot) brains[r.id] = createBrain(r.skill, rand);
   world.build(race);
-  actors.build(race);
+  // The player wears what they have equipped. Bots wear items picked by the race's
+  // seed, so the grid shows what the shop sells.
+  const looks = { [PLAYER]: shop.looks() };
+  for (const r of racers) {
+    if (!r.isBot) continue;
+    looks[r.id] = {};
+    for (const { kind } of SHOP_KINDS) {
+      const of = SHOP.filter((i) => i.kind === kind);
+      looks[r.id][kind] = rand() < 0.5 ? 'standard' : of[Math.floor(rand() * of.length)].look;
+    }
+  }
+  actors.build(race, looks);
   chase.ready = false;
   wreckAt = null;
   acc = 0;
@@ -361,7 +374,8 @@ function renderMenu() {
   const bal = wallet.balance;
   $('menu-balance').textContent = fmt(bal);
   const mine = COLORS[colorIndex];
-  if (previewColor !== mine.hex) { previewColor = mine.hex; preview.set(mine.hex); }
+  const previewKey = mine.hex + shop.looks().finish;
+  if (previewColor !== previewKey) { previewColor = previewKey; preview.set(mine.hex, shop.looks().finish); }
   $('bike-model').textContent = mine.model;
   $('bike-tag').textContent = `${mine.name} // ${mine.tag}`;
   $('menu').style.setProperty('--pick', mine.hex);
@@ -414,6 +428,53 @@ addEventListener('keydown', (e) => {
 });
 $('again').onclick = () => { if (wallet.balance >= ECONOMY.ANTE) startRace(); else goMenu(); };
 $('garage').onclick = goMenu;
+// ---------- Shop ----------
+let shopConfirm = null; // the item waiting for a second tap, when buying it leaves less than the bet
+function renderShop(note = '') {
+  const bal = wallet.balance;
+  const list = $('shop-list');
+  list.innerHTML = '';
+  for (const { kind, title } of SHOP_KINDS) {
+    const h = document.createElement('h3');
+    h.textContent = title;
+    list.appendChild(h);
+    for (const it of SHOP.filter((i) => i.kind === kind)) {
+      const row = document.createElement('button');
+      const owned = shop.owns(it.id), on = shop.equippedId(kind) === it.id;
+      const short = !owned && it.price > bal;
+      row.className = 'shop-item' + (on ? ' on' : '') + (owned ? ' owned' : '') + (short ? ' short' : '');
+      row.disabled = on || short;
+      const state = on ? 'EQUIPPED' : owned ? 'EQUIP' : shopConfirm === it.id ? 'TAP AGAIN' : `CR ${fmt(it.price)}`;
+      row.innerHTML = `<span><b>${it.name}</b><small>${it.blurb}</small></span><span class="shop-state">${state}</span>`;
+      row.onclick = () => {
+        sfx.uiClick();
+        if (owned) { shop.equip(it.id); shopConfirm = null; renderMenu(); renderShop(`${it.name} equipped.`); return; }
+        // Never strand the player below the bet without saying so first.
+        if (bal - it.price < ECONOMY.ANTE && shopConfirm !== it.id) {
+          shopConfirm = it.id;
+          renderShop(`Buying ${it.name} leaves ${fmt(bal - it.price)} credits, less than the ${fmt(ECONOMY.ANTE)} bet. Tap again to buy anyway.`);
+          return;
+        }
+        const res = shop.buy(it.id, bal);
+        shopConfirm = null;
+        if (res.ok) { wallet.balance = res.balance; sfx.coins(4); renderMenu(); renderShop(`${it.name} bought and equipped.`); }
+        else renderShop(res.why === 'short' ? 'Not enough credits.' : 'You already own that.');
+      };
+      list.appendChild(row);
+    }
+  }
+  $('shop-note').textContent = note || (kindHint());
+}
+const kindHint = () => 'Walls and wreck effects show in the race. Finishes show here on the turntable.';
+function showShop(open) {
+  shopConfirm = null;
+  $('garage-side').classList.toggle('hidden', open);
+  $('shop').classList.toggle('hidden', !open);
+  if (open) renderShop();
+}
+$('open-shop').onclick = () => { sfx.uiClick(); showShop(true); };
+$('shop-back').onclick = () => { sfx.uiClick(); showShop(false); };
+
 $('refill').onclick = () => { wallet.balance = wallet.balance + ECONOMY.REFILL_AMOUNT; renderMenu(); };
 // Browsers only allow sound after the player touches the page: the first tap or key
 // starts the music, and every button gets a click.

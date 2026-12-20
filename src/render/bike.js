@@ -594,14 +594,7 @@ export function makeBike(hex) {
   }
   lean.add(flame);
 
-  const shield = new THREE.Mesh(
-    new THREE.IcosahedronGeometry(1.8, 1),
-    new THREE.MeshBasicMaterial({ color: '#ffd400', wireframe: true, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false }),
-  );
-  shield.position.y = 0.85;
-  root.add(shield);
-
-  return { root, lean, wheels, flame, shield, color: k.color, hover, design };
+  return { root, lean, wheels, flame, color: k.color, hover, design };
 }
 
 // Turn the wheels (or rotors) for a distance travelled.

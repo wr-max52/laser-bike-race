@@ -162,3 +162,68 @@ export const SLIP = {
   BOT_MARGIN: 1.3,         // bots chase slipstream but stay at least this far from the wall
   BOT_WANT: 10,            // how much the best bot values full slipstream when choosing a line
 };
+
+// How power-ups look: on the track, when taken and while they are working. Looks
+// only; nothing here changes how the game plays. Each kind's shape and colours are
+// in POWERUP_LOOKS (src/render/powerups.js); the sizes and timings are here.
+export const FX = {
+  PICKUP: {
+    SIZE: 1.15,            // scale of the model; the unit models are about 2 m tall
+    HOVER: 2.0,            // meters above the deck
+    BOB: 0.22,             // meters it floats up and down
+    BOB_SPEED: 2.4,
+    SPIN: 2.4,             // radians per second, for models that turn
+    ROCK: 0.6,             // radians each way, for models that face the rider and rock
+    ROCK_SPEED: 1.9,
+    PULSE: 0.07,           // how much the model swells with each pulse
+    PULSE_SPEED: 5.5,
+    GLOW_PULSE: 0.22,      // how much the beam and deck glow breathe
+    BEAM_HEIGHT: 17,       // meters; well above a bike
+    BEAM_WIDTH: 0.9,
+    BEAM_GLOW: 0.65,
+    DECK_GLOW: 3.6,        // radius of the pool of light on the deck
+    DECK_GLOW_STRENGTH: 0.6,
+    DECK_RING: 1.9,        // radius of the bright ring drawn on the deck under it
+    FAR_FROM: 45,          // beyond this many meters a pickup is drawn larger, so its shape still reads
+    FAR_MAX: 2.8,          // at most this many times larger
+    FAR_GLOW: 0.35,        // how much of that growth the beam and deck glow share
+  },
+  BURST: {
+    TIME: 0.38,            // seconds the pickup flash and ring last
+    FLASH_SIZE: 5.5,
+    FLASH_STRENGTH: 0.45,
+    RING_SIZE: 5.5,
+    SHARDS: 44,            // most shards one bike can throw at once
+    SHARD_SIZE: 0.3,
+    SHARD_TIME: 0.55,
+  },
+  BOOST: {
+    FADE: 0.18,            // seconds the flame takes to light and die
+    FLAME_LENGTH: 3.8,     // kept short so it never reaches the chase camera
+    FLAME_WIDTH: 1.1,
+    FLAME_GLOW: 0.75,
+    RING_START: 0.3,       // shock rings leave the tail this wide (radius, meters)
+    RING_END: 1.3,         // and grow to this
+    RING_GLOW: 0.9,
+    FLICKER: 0.3,
+    STREAKS: 10,
+    STREAK_LENGTH: 22,
+    STREAK_WIDTH: 0.07,
+    STREAK_SPEED: 3.2,     // how fast the streaks rush past
+    CAM_BACK: 1.5,         // the chase camera drops back this far while boosting
+    CAM_UP: 0.3,
+    CAM_RATE: 4,
+  },
+  SHIELD: {
+    RADIUS: 1.9,
+    STRETCH: 1.2,          // longer front to back, to fit a bike
+    HEIGHT: 0.85,          // the bubble's center above the deck
+    POP: 0.3,              // seconds to swell into place
+    GLOW: 0.95,
+    SHATTER_TIME: 0.24,    // the bubble blows outward this fast when it saves the rider
+    SHATTER_SPEED: 12,     // how fast the shards fly
+    SHATTER_SHARDS: 1.7,   // how much larger they are than pickup sparks
+    SHATTER_FLASH: 1.25,   // and how much larger the flash and ring
+    GRACE_FLICKER: 28,     // flicker rate while the rider is still protected after a save
+  },
+};

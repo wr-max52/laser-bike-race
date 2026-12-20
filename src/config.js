@@ -176,6 +176,7 @@ export const SLIP = {
   RANGE: 4.5,              // meters to the side of a wall where the gain starts
   SPEED: 14,               // m/s added at full gain (a boost adds PICKUPS.BOOST_SPEED)
   CURVE: 1.4,              // above 1, the last meter is worth more than the first
+  MIN_BEHIND: 3.6,         // meters behind a rival before their wall gives anything: a bike length and a half
   BUILD: 3,                // how fast the gain builds, per second
   FADE: 1.5,               // how fast it fades after leaving the wall
   BOT_MARGIN: 1.3,         // bots chase slipstream but stay at least this far from the wall

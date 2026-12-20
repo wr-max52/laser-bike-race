@@ -53,7 +53,7 @@ function simulatePlan(race, b, plan, horizon, dt, others, slipWant = 0) {
     for (const o of others) if (nearPredictedWall(o, t, s, th * R)) return -600 + t * 100;
     // Slipstream is worth riding beside, from a safe distance.
     if (slipWant > 0) {
-      const w = nearestWall(race, b, s, th * R, SLIP.RANGE);
+      const w = nearestWall(race, b, s, th * R, SLIP.RANGE, b.s);
       if (w && w.d >= SLIP.BOT_MARGIN) score += slipGain(w.d) * slipWant * dt;
     }
     for (const p of race.pickups) {

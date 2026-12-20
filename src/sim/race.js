@@ -388,10 +388,14 @@ export function slipGain(d) {
 // The nearest rival laser wall beside the point (s, x), within `range` meters.
 // Returns { d, x, id }: the distance, where on the wall, and whose wall it is.
 const nearOut = { d: 0, x: 0, id: null };
-export function nearestWall(race, self, s, x, range) {
+// A living rival's wall only counts once you are SLIP.MIN_BEHIND meters behind them:
+// riding neck and neck is not slipstreaming. `from` is where the rider is now, for
+// callers that ask about a point further up the track than they are.
+export function nearestWall(race, self, s, x, range, from = s) {
   let best = range, bx = 0, id = null;
   for (const other of race.bikes) {
     if (other === self) continue;
+    if (other.alive && other.s - from < SLIP.MIN_BEHIND) continue;
     forEachWall(other, race.R, (as, ax, bs, bxx) => {
       // Only wall that is level with the bike counts, not wall ahead of or behind it.
       const lo = Math.min(as, bs), hi = Math.max(as, bs);

@@ -57,6 +57,7 @@
           <div id="swatches"></div>
           <button id="start" class="big">RANDOM TRACK <small>BET <span class="ante"></span></small></button>
           <button id="pick-track" class="ghost">Select track</button>
+          <button id="open-settings" class="ghost">Settings</button>
           <button id="refill" class="ghost hidden">Out of credits: refill</button>
         </div>
       </div>
@@ -64,9 +65,7 @@
         Wreck everyone else and you win the whole pot on the spot; otherwise everyone
         still riding at the end splits it (5% house cut). Every machine rides the same.</p>
       <p class="controls desktop-only">Steer: <b>◀ ▶</b> keys or <b>A / D</b>.</p>
-      <p class="controls touch-only">Steer: hold the <b>left</b> or <b>right</b> side of the screen, or turn on <b>tilt steer</b> at the top.</p>
-      <button id="mute" class="ghost small"></button>
-      <button id="music" class="ghost small"></button>
+      <p class="controls touch-only">Steer: hold the <b>left</b> or <b>right</b> side of the screen, or turn on <b>tilt steer</b> in settings.</p>
     </div>
   </section>
 
@@ -80,6 +79,33 @@
     </div>
   </section>
 
+  <!-- Settings: steering and sound. Everything here is remembered. -->
+  <section id="settings" class="screen hidden">
+    <div class="panel settings">
+      <div class="panel-bar"><span><i class="blink"></i>SETTINGS</span></div>
+      <div id="set-tilt-rows" class="hidden">
+        <div class="set-row">
+          <div class="set-name">Tilt steer<small>Tip the phone like a steering wheel</small></div>
+          <button id="set-tilt" class="switch" role="switch"></button>
+        </div>
+        <div class="set-row col" id="set-sens-row">
+          <div class="set-name">Tilt sensitivity<small id="set-sens-note"></small></div>
+          <div class="slider"><span>LOW</span><input id="set-sens" type="range" min="0" max="1" step="0.02" aria-label="Tilt sensitivity" /><span>HIGH</span></div>
+          <div class="tilt-meter" aria-hidden="true"><i id="tilt-meter-dot"></i></div>
+        </div>
+      </div>
+      <div class="set-row">
+        <div class="set-name">Music</div>
+        <button id="set-music" class="switch" role="switch"></button>
+      </div>
+      <div class="set-row">
+        <div class="set-name">Sound FX<small>Engine, pickups and crashes</small></div>
+        <button id="set-sfx" class="switch" role="switch"></button>
+      </div>
+      <button id="settings-back" class="ghost">Back to the garage</button>
+    </div>
+  </section>
+
   <section id="hud" class="hidden">
     <div class="hud-top">
       <div class="hud-box"><div class="lbl">TIME</div><div class="val" id="hud-time">1:00</div><div class="sub">BET <span id="hud-bet"></span></div></div>
@@ -87,19 +113,18 @@
     </div>
     <div id="countdown"></div>
     <div id="banner"></div>
+    <div id="hint" class="hidden"></div>
     <div class="hud-bottom">
       <div id="hud-powers"></div>
       <div id="hud-speed">0 <small>KM/H</small></div>
       <div class="speedbar"><i id="hud-speedbar"></i></div>
     </div>
     <button id="skip" class="hidden">SKIP ▶▶<small>see results</small></button>
-    <div id="touch-pads"><div id="pad-left">◀</div><div id="pad-right">▶</div></div>
   </section>
 
-  <!-- Phones only: optional tilt steering, always at the top of the screen -->
+  <!-- Phones with tilt steer on: shown during a race, at the top of the screen -->
   <div id="tilt-bar" class="hidden">
-    <button id="tilt-toggle"><span class="dot"></span><span id="tilt-label">TILT STEER: OFF</span></button>
-    <button id="tilt-center" class="hidden" title="Treat how you're holding the phone now as straight">RE-CENTER</button>
+    <button id="tilt-center" title="Treat how you're holding the phone now as straight">RE-CENTER TILT</button>
   </div>
 
   <section id="results" class="screen hidden">

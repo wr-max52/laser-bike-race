@@ -8,7 +8,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { ECONOMY, RACE, COLORS, BOT_NAMES } from './config.js';
+import { ECONOMY, RACE, COLORS, BOT_NAMES, INPUT } from './config.js';
 import { createRace, step, aliveCount } from './sim/race.js';
 import { createBrain, botInput } from './sim/bot.js';
 import { mulberry32 } from './sim/rng.js';
@@ -17,7 +17,7 @@ import { THEMES, themeById } from './render/themes.js';
 import { Actors } from './render/actors.js';
 import { ChaseCam } from './render/camera.js';
 import { BikePreview } from './render/preview.js';
-import { initInput, onTap, steer, pressed, tiltSupported, tiltWanted, tiltActive, enableTilt, disableTilt, recenterTilt } from './input.js';
+import { initInput, onTap, steer, tiltSupported, tiltWanted, tiltActive, enableTilt, disableTilt, recenterTilt, tiltSensitivity, setTiltSensitivity, tiltValue } from './input.js';
 import * as sfx from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -108,26 +108,63 @@ resize();
 
 if (PHONE) document.body.classList.add('touch');
 
-// ---------- Tilt steering toggle (phones) ----------
+// ---------- Settings: tilt steer and its sensitivity, music, sound FX ----------
+// The RE-CENTER button only shows during a race with tilt on (see the CSS for body.tilt).
 function renderTilt() {
-  const on = tiltActive();
-  document.body.classList.toggle('tilt', on);
-  $('tilt-label').textContent = on ? 'TILT STEER: ON' : 'TILT STEER: OFF';
-  $('tilt-center').classList.toggle('hidden', !on);
+  document.body.classList.toggle('tilt', tiltActive());
+  renderSettings();
 }
+function setSwitch(id, on, label = on ? 'ON' : 'OFF') {
+  const b = $(id);
+  b.classList.toggle('on', on);
+  b.setAttribute('aria-checked', on);
+  b.textContent = label;
+}
+function renderSettings() {
+  const tilt = tiltActive();
+  setSwitch('set-tilt', tilt);
+  $('set-sens').value = tiltSensitivity();
+  $('set-sens-row').classList.toggle('off', !tilt);
+  $('set-sens').disabled = !tilt;
+  // The slider moves the point of full lock; say where that is in degrees.
+  const full = INPUT.TILT_FULL_LOW + (INPUT.TILT_FULL_HIGH - INPUT.TILT_FULL_LOW) * tiltSensitivity();
+  const deg = Math.round((Math.asin(full) * 180) / Math.PI);
+  $('set-sens-note').textContent = tilt ? `Full lock at about ${deg}°. Tilt the phone to try it.` : 'Turn tilt steer on to change this';
+  setSwitch('set-music', sfx.isMusicOn());
+  setSwitch('set-sfx', !sfx.isMuted());
+}
+const settingsOpen = () => !$('settings').classList.contains('hidden');
+// While the menu is open the dot follows the phone, so the slider can be felt before racing.
+function tiltMeter() {
+  if (!settingsOpen()) return;
+  $('tilt-meter-dot').style.transform = `translateX(${(tiltValue() * 50).toFixed(1)}%)`;
+  requestAnimationFrame(tiltMeter);
+}
+function openSettings() {
+  // Tilt was left on last time: turn it back on (this tap lets iPhone ask permission).
+  if (tiltSupported() && tiltWanted() && !tiltActive()) enableTilt().then(renderTilt);
+  renderSettings();
+  show('settings');
+  if (tiltSupported()) { recenterTilt(); requestAnimationFrame(tiltMeter); }
+}
+$('open-settings').onclick = openSettings;
+$('settings-back').onclick = () => show('menu');
+$('set-music').onclick = () => { sfx.initAudio(); sfx.toggleMusic(); renderSettings(); };
+$('set-sfx').onclick = () => { sfx.initAudio(); sfx.toggleMute(); renderSettings(); };
+$('set-sens').oninput = (e) => { setTiltSensitivity(e.target.value); renderSettings(); };
 if (tiltSupported()) {
+  $('set-tilt-rows').classList.remove('hidden');
   $('tilt-bar').classList.remove('hidden');
-  $('tilt-toggle').onclick = async () => {
+  $('set-tilt').onclick = async () => {
     if (tiltActive()) disableTilt();
     else if (!(await enableTilt())) {
-      $('tilt-label').textContent = 'TILT NOT ALLOWED';
-      setTimeout(renderTilt, 1500);
+      setSwitch('set-tilt', false, 'NOT ALLOWED');
+      setTimeout(renderSettings, 1500);
       return;
     }
     renderTilt();
   };
   $('tilt-center').onclick = () => { recenterTilt(); banner('TILT CENTERED', 0.8); };
-  renderTilt();
 }
 initInput($('touch-layer'));
 
@@ -210,12 +247,19 @@ function startRace(choice = lastChoice) {
   $('hud-rider').textContent = COLORS[colorIndex].model;
   $('hud').style.setProperty('--pick', COLORS[colorIndex].hex);
   banner(`${theme.name}<small>${theme.tag}</small>`, 2.6);
+  // The pads are gone, so a player's first few races say how to steer.
+  const raced = Number(localStorage.getItem('lbr.races')) || 0;
+  localStorage.setItem('lbr.races', String(raced + 1));
+  const hint = PHONE && raced < INPUT.HINT_RACES;
+  if (hint) $('hint').innerHTML = `${INPUT.HINT_TOUCH}${tiltSupported() && !tiltActive() ? `<small>${INPUT.HINT_TILT}</small>` : ''}`;
+  $('hint').classList.toggle('hidden', !hint);
   sfx.engineStart();
 }
 
 // ---------- Screens ----------
 function show(which) {
-  for (const id of ['menu', 'tracks', 'hud', 'results']) $(id).classList.toggle('hidden', id !== which);
+  for (const id of ['menu', 'tracks', 'settings', 'hud', 'results']) $(id).classList.toggle('hidden', id !== which);
+  document.body.classList.toggle('racing', which === 'hud');
 }
 
 const preview = new BikePreview($('preview'));
@@ -312,8 +356,6 @@ function renderMenu() {
   for (const el of document.querySelectorAll('.ante')) el.textContent = fmt(ECONOMY.ANTE);
   $('start').disabled = bal < ECONOMY.ANTE;
   $('refill').classList.toggle('hidden', bal >= ECONOMY.ANTE);
-  $('mute').textContent = sfx.isMuted() ? 'SOUND: OFF' : 'SOUND: ON';
-  $('music').textContent = sfx.isMusicOn() ? 'MUSIC: ON' : 'MUSIC: OFF';
 }
 
 function goMenu() {
@@ -342,15 +384,13 @@ $('prev-bike').onclick = () => pickColor(colorIndex - 1);
 $('next-bike').onclick = () => pickColor(colorIndex + 1);
 addEventListener('keydown', (e) => {
   if (mode !== 'menu' || e.repeat) return;
-  if (!$('tracks').classList.contains('hidden')) { if (e.code === 'Escape') show('menu'); return; }
+  if (!$('tracks').classList.contains('hidden') || settingsOpen()) { if (e.code === 'Escape') show('menu'); return; }
   if (e.code === 'ArrowLeft' || e.code === 'KeyA') pickColor(colorIndex - 1);
   else if (e.code === 'ArrowRight' || e.code === 'KeyD') pickColor(colorIndex + 1);
 });
 $('again').onclick = () => { if (wallet.balance >= ECONOMY.ANTE) startRace(); else goMenu(); };
 $('garage').onclick = goMenu;
 $('refill').onclick = () => { wallet.balance = wallet.balance + ECONOMY.REFILL_AMOUNT; renderMenu(); };
-$('mute').onclick = () => { sfx.initAudio(); sfx.toggleMute(); renderMenu(); };
-$('music').onclick = () => { sfx.initAudio(); sfx.toggleMusic(); renderMenu(); };
 // Browsers only allow sound after the player touches the page: the first tap or key
 // starts the music, and every button gets a click.
 for (const ev of ['pointerdown', 'touchend', 'click', 'keydown']) addEventListener(ev, () => sfx.initAudio(), { capture: true, passive: true });
@@ -463,10 +503,6 @@ function updateHud(dt) {
   put('hud-time', 'text', `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`);
   put('hud-alive', 'text', `${aliveCount(race)}/${race.bikes.length}`);
 
-  const held = pressed();
-  put('pad-left', 'on', !!held.left);
-  put('pad-right', 'on', !!held.right);
-
   if (race.phase === 'countdown') {
     const n = Math.ceil(-race.t);
     if (n !== lastCount) { lastCount = n; sfx.count(); }
@@ -475,6 +511,7 @@ function updateHud(dt) {
     if (lastCount !== 0) { lastCount = 0; sfx.go(); sfx.musicScene('race'); }
     put('countdown', 'text', 'GO!');
   } else put('countdown', 'text', '');
+  put('hint', 'gone', race.t > 1.5);
   const secs = Math.ceil(left);
   if (race.phase === 'racing' && secs <= 5 && secs > 0 && secs !== lastTick) { lastTick = secs; sfx.tick(); }
 

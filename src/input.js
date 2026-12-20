@@ -3,13 +3,34 @@
 //  - Touch: hold the left or right half of the screen.
 //  - Tilt (optional, phones): tip the phone like a steering wheel. Touch still works
 //    while tilt is on and wins when both are used.
+import { INPUT } from './config.js';
+
 const keys = { left: false, right: false };
 const pointers = new Map();
 let tapHandler = null;
 
 // ---------- Tilt ----------
-const TILT_DEAD = 0.04;  // ignore tiny wobbles (about 2°)
-const TILT_FULL = 0.32;  // full lock at about 19° of tilt
+const store = typeof localStorage === 'undefined' ? null : localStorage;
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+// 0 (needs a big tilt) to 1 (a small tilt gives full lock). Set in the settings menu.
+let tiltSens = (() => {
+  const v = store && store.getItem('lbr.tiltSens');
+  return v === null || v === undefined || !Number.isFinite(Number(v)) ? INPUT.TILT_SENS_DEFAULT : clamp01(Number(v));
+})();
+export const tiltSensitivity = () => tiltSens;
+export function setTiltSensitivity(v) {
+  tiltSens = clamp01(Number(v) || 0);
+  store?.setItem('lbr.tiltSens', String(tiltSens));
+}
+
+// How hard a tilt steers, -1..1. `d` is the roll away from "straight" (a sine);
+// `sens` is the slider, which moves the point of full lock.
+export function tiltCurve(d, sens = tiltSens) {
+  const full = INPUT.TILT_FULL_LOW + (INPUT.TILT_FULL_HIGH - INPUT.TILT_FULL_LOW) * clamp01(sens);
+  const m = Math.abs(d);
+  if (m < INPUT.TILT_DEAD) return 0;
+  return Math.sign(d) * Math.min(1, (m - INPUT.TILT_DEAD) / (full - INPUT.TILT_DEAD));
+}
 let tiltOn = false;
 let tiltRaw = null;      // -1..1, sin of how far the screen is rolled left/right
 let tiltNeutral = null;  // reading taken as "straight" (set when tilt starts / a race starts)
@@ -68,11 +89,10 @@ export function recenterTilt() { tiltNeutral = tiltRaw; }
 
 function tiltSteer() {
   if (!tiltOn || tiltRaw === null || tiltNeutral === null) return 0;
-  const d = tiltRaw - tiltNeutral;
-  const m = Math.abs(d);
-  if (m < TILT_DEAD) return 0;
-  return Math.sign(d) * Math.min(1, (m - TILT_DEAD) / (TILT_FULL - TILT_DEAD));
+  return tiltCurve(tiltRaw - tiltNeutral);
 }
+// What tilt alone is asking for right now, for the live bar in the settings menu.
+export const tiltValue = () => tiltSteer();
 
 // ---------- Keys and touch ----------
 export function initInput(el) {

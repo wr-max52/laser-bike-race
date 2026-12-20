@@ -35,8 +35,10 @@ Built. To play:
 - The track is an orbital station circuit: plated decking, a ribbed hull with lip beacons, docking-ring gates, holo-signs overhead, and a sky with a nebula, a ringed planet and a habitat wheel.
 - Five circuits that ride exactly the same and differ only in looks (colors, deck, sky, roadside scenery, roadblock shape): Nova-9 Orbital (station, armored barriers), Veil Nebula (hex crystal deck, floating shards, crystal spikes), Chrome Coast (brushed steel over a sunset shoreline, giant palms, chrome post cages), Neon District (asphalt through a night city, concrete crash barriers) and Magma Forge (cracked basalt, rock spires, basalt columns). Towers, palms and spires are only ever placed where the track never passes. Themes live in `src/render/themes.js`, scenery and roadblock shapes in `src/render/scenery.js`.
 - The garage's main button is RANDOM TRACK; the smaller SELECT TRACK button opens a picker with a small rendered shot of each circuit. Either one places the bet and starts. "Race again" repeats the same choice.
-- Keyboard (arrows or A/D) and touch (hold the left or right half of the screen; on-screen ◀ ▶ pads light up while held). Synth sound effects.
-- Optional **tilt steer** on phones: a toggle pinned to the top of the screen. Tilt the phone like a steering wheel. Tilt gives gentle steering for small angles and full lock at about 20°. "Straight" is however you're holding the phone at GO, and a re-center button resets it. Touch still works while tilt is on. The setting is remembered.
+- Keyboard (arrows or A/D) and touch (hold the left or right half of the screen; there are no on-screen pads, and a hint during the countdown of your first few races says how to steer). Synth sound effects.
+- **Settings** (button in the garage): tilt steer on/off, a tilt sensitivity slider with a live bar that follows the phone, music on/off and sound FX on/off. All remembered.
+- Optional **tilt steer** on phones: tilt the phone like a steering wheel. Full lock is at about 10° by default; the slider moves it between about 6° and 19°. "Straight" is however you're holding the phone at GO, and a RE-CENTER button at the top of the race screen resets it. Touch still works while tilt is on.
+- Tests: `npm test` runs the rules that don't need a browser (in `test/`).
 - Phone layouts for both upright and sideways screens.
 - Tracks never pass through themselves: loops exit off to the side of their entry, the generator steers away from earlier parts of the track, and any layout that still overlaps is regenerated.
 

@@ -251,68 +251,6 @@ export const glowTexture = () => once('glow', () => canvasTex(32, 32, (g) => {
   g.fillRect(0, 0, 32, 32);
 }, { repeat: false, scale: 4 }));
 
-// Bodywork: brushed panels with seams, a vent and bolt heads. Drawn in greys so
-// each bike's paint tints it.
-export const panelTexture = () => once('panel', () => canvasTex(32, 32, (g, w, h) => {
-  const rand = rng(8);
-  g.fillStyle = '#b9b9c8';
-  g.fillRect(0, 0, w, h);
-  grain(g, rand, 0, 0, w, h, 0.07);
-  g.fillStyle = '#55556a';
-  g.fillRect(0, 15, w, 1); g.fillRect(15, 0, 1, 15); g.fillRect(24, 16, 1, 16);
-  g.fillStyle = '#ffffff';
-  g.fillRect(0, 16, w, 1); g.fillRect(16, 0, 1, 15);
-  g.fillStyle = '#3c3c50';
-  for (let i = 0; i < 3; i++) g.fillRect(4, 20 + i * 3, 12, 1);
-  for (const [x, y] of [[2, 2], [12, 2], [19, 2], [29, 2], [2, 12], [29, 12], [27, 19], [27, 29]]) g.fillRect(x, y, 1, 1);
-}));
-
-// Tyre tread, wrapped around the wheel so you can see it spin.
-export const treadTexture = () => once('tread', () => canvasTex(16, 8, (g, w, h) => {
-  g.fillStyle = '#0a0a14';
-  g.fillRect(0, 0, w, h);
-  g.fillStyle = '#2c2c44';
-  for (let x = 0; x < w; x += 4) { g.fillRect(x, 0, 2, 3); g.fillRect(x + 2, 5, 2, 3); }
-  g.fillStyle = '#3d3d5c';
-  g.fillRect(0, 3, w, 2);
-}));
-
-// Wheel faces, drawn white on clear so the bike's color tints them.
-export const wheelFaceTexture = (style) => once('wheel-' + style, () => canvasTex(32, 32, (g) => {
-  const c = 16;
-  g.translate(c, c);
-  if (style === 'turbine') {
-    g.fillStyle = 'rgba(255,255,255,0.16)';
-    g.beginPath(); g.arc(0, 0, 14, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = '#fff'; g.lineWidth = 2;
-    for (let i = 0; i < 7; i++) {
-      g.rotate((Math.PI * 2) / 7);
-      g.beginPath(); g.moveTo(3, 0); g.quadraticCurveTo(8, 5, 13, 3); g.stroke();
-    }
-    g.beginPath(); g.arc(0, 0, 14, 0, Math.PI * 2); g.stroke();
-    g.fillStyle = '#fff';
-    g.beginPath(); g.arc(0, 0, 3, 0, Math.PI * 2); g.fill();
-  } else if (style === 'blade') {
-    g.fillStyle = 'rgba(255,255,255,0.1)';
-    g.beginPath(); g.arc(0, 0, 14, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#fff';
-    for (let i = 0; i < 3; i++) {
-      g.rotate((Math.PI * 2) / 3);
-      g.beginPath(); g.moveTo(0, -2); g.lineTo(13, -4); g.lineTo(13, 1); g.lineTo(0, 2); g.fill();
-    }
-    g.strokeStyle = '#fff'; g.lineWidth = 1.5;
-    g.beginPath(); g.arc(0, 0, 14, 0, Math.PI * 2); g.stroke();
-  } else { // 'sun': solid disc with slots
-    g.fillStyle = 'rgba(255,255,255,0.22)';
-    g.beginPath(); g.arc(0, 0, 14, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = '#fff'; g.lineWidth = 2;
-    g.beginPath(); g.arc(0, 0, 13, 0, Math.PI * 2); g.stroke();
-    g.beginPath(); g.arc(0, 0, 6, 0, Math.PI * 2); g.stroke();
-    g.fillStyle = '#fff';
-    for (let i = 0; i < 8; i++) { g.rotate(Math.PI / 4); g.fillRect(8, -1, 4, 2); }
-  }
-}, { repeat: false }));
-
 // Holographic signs that hang over the track.
 export function signTexture(text, sub, color) {
   return canvasTex(128, 40, (g, w, h) => {

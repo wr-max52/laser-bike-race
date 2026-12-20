@@ -24,29 +24,30 @@ export const TRAIL_STYLES = {
   },
 };
 
-// Paint finishes repaint the lit bodywork of a finished bike model. Glowing parts
-// (unlit materials) are left alone, so the bike keeps its color identity.
+// Paint finishes repaint the lit bodywork of a finished bike model. A bike's lit
+// parts are welded into a few meshes with the colour stored per vertex, and each
+// mesh lists which run of vertices wears which paint (userData.paints, written by
+// bike.js). A finish gives new colours to the paints it names and leaves the rest:
+// tyres stay rubber and glowing parts (unlit materials) are never touched, so the
+// bike keeps its color identity. The rider's suit is kept apart from the bodywork;
+// only their armour takes the finish.
 const FINISHES = {
-  midnight: { body: '#07070c', shade: '#020204', glow: 0.0, keepMap: false },
-  chrome: { body: '#e8ecff', shade: '#8d94b4', glow: 0.22, keepMap: false },
-  gold: { body: '#ffd24a', shade: '#9a6a12', glow: 0.5, keepMap: true },
+  midnight: { hull: '#050508', paint: '#101018', dark: '#020204', steel: '#08080c', metal: '#2a2c3a', suit: '#060609' },
+  chrome: { hull: '#7d84a8', paint: '#a4abd0', dark: '#3a3f5c', steel: '#565c7c', metal: '#b8bede', suit: '#1c1e30' },
+  gold: { hull: '#a87a14', paint: '#d2a02a', dark: '#553a0a', steel: '#6e4e10', metal: '#e0c070', suit: '#241a0c' },
 };
 export function applyFinish(model, look) {
   const f = FINISHES[look];
   if (!f) return;
-  const seen = new Set();
   model.root.traverse((o) => {
-    for (const m of [].concat(o.material || [])) {
-      if (!m.isMeshLambertMaterial || seen.has(m)) continue;
-      seen.add(m);
-      // Light panels take the finish's body color, dark ones its shade.
-      const hsl = m.color.getHSL({ h: 0, s: 0, l: 0 });
-      const light = hsl.l > 0.16;
-      m.color.set(light ? f.body : f.shade);
-      if (!f.keepMap && !o.userData.keepMap && m.map && light) { m.map = null; m.needsUpdate = true; }
-      // A little self-light stands in for the shine a mirror finish would have.
-      m.emissive.set(f.body).multiplyScalar(light ? f.glow : f.glow * 0.3);
+    const paints = o.userData.paints, attr = o.geometry?.attributes.color;
+    if (!paints || !attr || !o.material.isMeshLambertMaterial) return;
+    for (const { name, start, count } of paints) {
+      if (!f[name]) continue;
+      tmp.set(f[name]);
+      for (let i = start; i < start + count; i++) attr.setXYZ(i, tmp.r, tmp.g, tmp.b);
     }
+    attr.needsUpdate = true;
   });
 }
 

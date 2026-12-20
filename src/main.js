@@ -4,6 +4,7 @@ import '@fontsource/orbitron/latin-700.css';
 import '@fontsource/orbitron/latin-900.css';
 import '@fontsource/share-tech-mono/latin-400.css';
 import * as THREE from 'three';
+import { frameAt, newFrame } from './sim/track.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -612,7 +613,19 @@ onTap(() => {
 });
 
 // Dev server only: lets a test script reach the running race. Left out of the build.
-if (import.meta.env.DEV) { window.__race = () => race; window.__world = () => world; window.__preview = () => preview; window.__actors = () => actors; }
+if (import.meta.env.DEV) { window.__race = () => race; window.__world = () => world; window.__preview = () => preview; window.__actors = () => actors;
+  // A still of the track from off the bike: stand `back` meters before s, `up` above the
+  // pipe's axis and `side` to the right of it, and look at the axis `ahead` meters on.
+  window.__look = (s, back, up, side, ahead) => {
+    const a = frameAt(race.track, s - back, newFrame()), b = frameAt(race.track, s + ahead, newFrame());
+    camera.position.set(...a.p.map((v, i) => v + a.u[i] * up + a.r[i] * side));
+    camera.up.set(...a.u);
+    camera.lookAt(...b.p);
+    world.update(camera, 0);
+    composer.render(0);
+    return renderer.domElement.toDataURL('image/png');
+  };
+}
 
 // One bot's steering and whether it hops this tick.
 function botTurn(b) {

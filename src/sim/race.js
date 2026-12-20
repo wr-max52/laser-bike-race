@@ -3,8 +3,8 @@
 //   s  distance along the track      th  angle around the pipe (0 = bottom)
 //   om angular speed around the pipe h   height above the lip while airborne
 //   hop height off the deck during a hop (straight out from the surface)
-import { RACE, TRACK, BIKE, TRAIL, PICKUPS, OBSTACLES, HOP, FINISH, SLIP } from '../config.js';
-import { buildTrack } from './track.js';
+import { RACE, TRACK, BIKE, TRAIL, PICKUPS, OBSTACLES, HOP, FINISH, SLIP, SPLIT } from '../config.js';
+import { buildTrack, splitAt, splitMargin, wallAngle } from './track.js';
 import { mulberry32, range } from './rng.js';
 import { settle } from './economy.js';
 
@@ -47,6 +47,7 @@ export function createRace({ seed, racers }) {
     }
   }
   obstacles.sort((a, b) => a.s - b.s);
+  const inSplit = (o) => splitAt(track, o.s) > 0 || splitAt(track, o.s + o.len) > 0;
   // Some of them slide across the pipe. A separate random stream decides which, so the
   // layout above stays what it was for a given seed.
   const moveRand = mulberry32(seed ^ 0x51ed270b);
@@ -54,7 +55,7 @@ export function createRace({ seed, racers }) {
   for (const o of obstacles) {
     const pick = moveRand(), reach = range(moveRand, OBSTACLES.MOVE_REACH_MIN, OBSTACLES.MOVE_REACH_MAX) / R;
     const period = range(moveRand, OBSTACLES.MOVE_PERIOD_MIN, OBSTACLES.MOVE_PERIOD_MAX), phase = moveRand() * Math.PI * 2;
-    if (o.s < OBSTACLES.MOVE_FIRST || pick >= OBSTACLES.MOVE_SHARE) continue;
+    if (o.s < OBSTACLES.MOVE_FIRST || pick >= OBSTACLES.MOVE_SHARE || inSplit(o)) continue;
     // Keep the whole trip on the deck: pull the middle in from a lip if it needs the room.
     const half = (o.th1 - o.th0) / 2, room = edge - half;
     const amp = Math.min(reach, room);
@@ -62,6 +63,18 @@ export function createRace({ seed, racers }) {
     o.th0 = mid - half; o.th1 = mid + half;
     o.move = { amp, rate: (Math.PI * 2) / period, phase };
   }
+  // In a split the two routes are the same: every roadblock sits wholly on one side
+  // and has a twin in the mirrored spot on the other. Twins would double how many
+  // there are, so every other roadblock in a split is taken out first.
+  const ridge = SPLIT.MARGIN / R;
+  obstacles.filter(inSplit).forEach((o, i) => {
+    if (i % 2) { obstacles.splice(obstacles.indexOf(o), 1); return; }
+    const half = (o.th1 - o.th0) / 2, mid = (o.th0 + o.th1) / 2;
+    const c = Math.max(ridge + half, Math.abs(mid));
+    o.th0 = c - half; o.th1 = c + half;
+    obstacles.push({ ...o, th0: -o.th1, th1: -o.th0 });
+  });
+  obstacles.sort((a, b) => a.s - b.s);
 
   const race = {
     seed, track, rand, R,
@@ -89,6 +102,9 @@ function spawnPickup(race, minS, float = false) {
   const thMax = race.track.thMax;
   for (let tries = 0; tries < 20; tries++) {
     const s = minS + range(rand, 0, PICKUPS.SPAWN_AHEAD_MAX - PICKUPS.SPAWN_AHEAD_MIN);
+    // In a split both routes get the same: only boost pairs, one boost on each side.
+    const split = splitAt(race.track, s - PICKUPS.RADIUS_S) > 0 || splitAt(race.track, s + PICKUPS.RADIUS_S) > 0;
+    if (split && (float || shield || isShot)) continue;
     if (float) {
       // One pickup above a lip. The run up to it and the landing after stay clear of roadblocks.
       const sg = rand() < 0.5 ? -1 : 1;
@@ -101,7 +117,7 @@ function spawnPickup(race, minS, float = false) {
     // Boosts come as a pair side by side across the pipe, too far apart to take both.
     const spread = PICKUPS.PAIR_SPREAD / 2;
     const single = shield || isShot;
-    const ths = single ? [range(rand, -1.2, 1.2)] : [range(rand, -1.2 + spread, 1.2 - spread)].map((c) => [c - spread, c + spread])[0];
+    const ths = single ? [range(rand, -1.2, 1.2)] : [split ? 0 : range(rand, -1.2 + spread, 1.2 - spread)].map((c) => [c - spread, c + spread])[0];
     // A moving roadblock keeps its whole path clear of pickups.
     const blocked = ths.some((th) => race.obstacles.some((o) => { const m = o.move ? o.move.amp : 0; return Math.abs(o.s - s) < 18 && th > o.th0 - m - 0.25 && th < o.th1 + m + 0.25; }));
     const crowded = race.pickups.some((p) => Math.abs(p.s - s) < 15);
@@ -192,7 +208,7 @@ export function step(race, inputs) {
     b.invuln = Math.max(0, b.invuln - dt);
 
     if (!b.air) {
-      b.om += lateralPush(b.th, b.om, b.input, R) * dt;
+      b.om += lateralPush(slopeAt(race.track, b.s, b.th), b.om, b.input, R) * dt;
       b.th += b.om * dt;
       if (Math.abs(b.th) >= thMax) {
         const sg = Math.sign(b.th);
@@ -205,11 +221,13 @@ export function step(race, inputs) {
           race.events.push({ type: 'jump', id: b.id });
         } else b.om = 0;
       }
+      b.om = keepSide(race.track, b.s, b, b.om);
     } else if (!b.lip) {
       // Hopping: no steering in the air; the bike keeps drifting the way it was going.
       b.airTime += dt;
       b.th += b.om * dt;
       if (Math.abs(b.th) >= thMax) { b.th = Math.sign(b.th) * thMax; b.om = 0; }
+      b.om = keepSide(race.track, b.s, b, b.om);
       b.hopV -= BIKE.GRAVITY * dt;
       b.hop += b.hopV * dt;
       if (b.hop <= 0) {
@@ -376,8 +394,14 @@ export function forEachWall(b, R, fn) {
   }
 }
 
+// How far up its wall a bike at (s, th) is, as an angle from the bottom. In a split
+// that is the bottom of its own half, so the ridge is uphill too.
+export function slopeAt(track, s, th) {
+  return wallAngle(track, splitAt(track, s), th);
+}
+
 // The sideways push on a bike that is on the deck, in radians per second squared
-// around the pipe. `th` is where it is, `om` how fast it is moving around the pipe and
+// around the pipe. `th` is how far up the wall it is (see slopeAt), `om` how fast it is moving around the pipe and
 // `input` the steering, -1 to 1. A bike holds its line: nothing pulls it to the bottom.
 // The slope is felt through the steering instead, which is weaker going up the wall
 // and stronger coming down, the more so the steeper the wall is there. Letting go
@@ -387,6 +411,19 @@ export function lateralPush(th, om, input, R) {
   const slope = 1 - BIKE.SLOPE * Math.sin(th) * Math.sign(input);
   const grip = BIKE.LATERAL_DAMP + BIKE.GRIP * (1 - Math.min(1, Math.abs(input)));
   return (input * BIKE.STEER * slope) / R - grip * om;
+}
+
+// In a split a bike keeps to the side it came in on: the ridge between the two routes
+// turns it back, without a wreck and without a jump. `at` is anything with a `th`
+// (a bike, or a bot's guess at where it will be); the return value is its sideways
+// speed after the ridge has had its say.
+export function keepSide(track, s, at, om) {
+  const k = splitAt(track, s);
+  if (k <= 0) return om;
+  const m = splitMargin(track, k), sg = at.th >= 0 ? 1 : -1;
+  if (at.th * sg >= m) return om;
+  at.th = sg * m;
+  return om * sg < 0 ? 0 : om;
 }
 
 // How much slipstream a wall `d` meters to the side gives, 0..1.
@@ -404,6 +441,8 @@ const nearOut = { d: 0, x: 0, id: null };
 // callers that ask about a point further up the track than they are.
 export function nearestWall(race, self, s, x, range, from = s) {
   let best = range, bx = 0, id = null;
+  // Once a split has opened, the wall on the other route is across open air.
+  const apart = splitAt(race.track, s) > SPLIT.OPEN;
   for (const other of race.bikes) {
     if (other === self) continue;
     if (other.alive && other.s - from < SLIP.MIN_BEHIND) continue;
@@ -414,6 +453,7 @@ export function nearestWall(race, self, s, x, range, from = s) {
       const u = hi - lo > 1e-6 ? (s - as) / (bs - as) : 0;
       const wx = ax + (bxx - ax) * u;
       const d = Math.abs(wx - x);
+      if (apart && wx * x < 0) return;
       if (d < best) { best = d; bx = wx; id = other.id; }
     });
   }

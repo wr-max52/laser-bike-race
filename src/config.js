@@ -27,6 +27,25 @@ export const TRACK = {
   STRAIGHT_START: 250,     // straight run-up before the track starts winding
 };
 
+// Splits: a few times a race the pipe parts into two half-width pipes that mirror
+// each other, then joins up again. Pick a side; neither is quicker.
+export const SPLIT = {
+  COUNT: 3,                // how many a race, one in each part of it
+  LENGTH: 300,             // meters from the first parting to fully joined again
+  RAMP: 80,                // meters it takes to part, and to join
+  GAP: 8,                  // meters each half moves out beyond touching, so there is air between them
+  GAP_FROM: 0.25,          // the halves stay touching until the split is this far along (0..1)
+  MARGIN: 0.75,            // meters a bike is kept back from the ridge between the halves
+  MARGIN_BY: 0.3,          // the ridge has pushed bikes fully aside by this far along (0..1)
+  FIRST: 650,              // no split starts before this distance
+  BEFORE_FINISH: 300,      // or ends closer to the finish line than this
+  APART: 150,              // least plain track between two splits
+  CLEAR: 20,               // least plain track between a split and a loop, corkscrew or hairpin
+  RAIL: 0.5,               // meters tall, the glowing rail along the ridge on each side
+  SIGN_BEFORE: 30,         // meters before a split that its warning sign hangs
+  OPEN: 0.3,               // past this the two sides do not slipstream off each other
+};
+
 export const BIKE = {
   SPEED_START: 48,         // m/s, everyone the same
   SPEED_END: 64,           // base speed ramps up over the race
@@ -167,7 +186,7 @@ export const HOP = {
 // At base speed a bike covers about 3,360 m (the average of BIKE.SPEED_START and
 // SPEED_END, 56 m/s, for 60 s). Boosts add a lot: bot leaders usually reach about 4,200 m with boosts and slipstream.
 export const FINISH = {
-  DISTANCE: 4450,          // meters from the start grid to the line. In 300 bot races the leader's best at 60 s was 4,376 m.
+  DISTANCE: 4450,          // meters from the start grid to the line. In 300 bot races the leader at 60 s had a median of 4,148 m and a best of 4,457 m.
   BONUS: 2500,             // credits for the first rider across, on top of the normal payout
 };
 

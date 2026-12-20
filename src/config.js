@@ -122,3 +122,11 @@ export const HOP = {
   BAR_PX: 54,              // height of the jump bar along the bottom of a phone screen
   BOT_USE: 0.45,           // how often the least skilled bot spots a hop; the best always does
 };
+
+// The finish line: far enough that reaching it inside the 60 seconds is rare.
+// At base speed a bike covers about 3,360 m (the average of BIKE.SPEED_START and
+// SPEED_END, 56 m/s, for 60 s). Boosts add a lot: bot leaders usually reach about 4,200 m.
+export const FINISH = {
+  DISTANCE: 4400,          // meters from the start grid to the line. In 300 bot races the leader's best at 60 s was 4,394 m.
+  BONUS: 2500,             // credits for the first rider across, on top of the normal payout
+};

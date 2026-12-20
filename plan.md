@@ -22,6 +22,7 @@ These fill gaps in the plan above. All numbers live in `src/config.js` and are e
 - **Laser walls:** they last 5 seconds behind each bike, then fade. They switch on 3s after GO so the starting grid can spread out, and the first pickups sit at least a second of riding past that point. A bike in the air above a wall clears it.
 - **Jumps:** ride off the lip with sideways speed and you fly straight up, then land back on the same wall.
 - **Hop:** the jump control (Space, or the bar along the bottom of a phone screen) hops the bike off the deck. The top of a hop, about 2.2 m, clears a laser wall (1.6 m) but not a roadblock (2.4 m). There is no steering in the air. It recharges for 4 seconds, shown on the bar. Pressed within 0.15 s of riding off the lip it still fires and adds to that jump (coyote time). Bots hop when every way around a wall is blocked.
+- **Finish line:** a gate 4,400 m from the start grid. The first rider across ends the race and gets a flat 2,500 bonus on top of the normal split. It is meant to be rare: in 300 bot races the leader's distance at 60 s had a median of 4,175 m and a best of 4,394 m. The HUD shows the distance to it under the timer.
 - **Track:** generated from a seed. Each race gets a new track with loops, corkscrews and hairpins. Gravity always pulls toward the bottom of the pipe, so the track can go upside down.
 
 # Build status

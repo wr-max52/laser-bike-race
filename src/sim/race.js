@@ -3,7 +3,7 @@
 //   s  distance along the track      th  angle around the pipe (0 = bottom)
 //   om angular speed around the pipe h   height above the lip while airborne
 //   hop height off the deck during a hop (straight out from the surface)
-import { RACE, TRACK, BIKE, TRAIL, PICKUPS, OBSTACLES, HOP } from '../config.js';
+import { RACE, TRACK, BIKE, TRAIL, PICKUPS, OBSTACLES, HOP, FINISH } from '../config.js';
 import { buildTrack } from './track.js';
 import { mulberry32, range } from './rng.js';
 import { settle } from './economy.js';
@@ -53,6 +53,8 @@ export function createRace({ seed, racers }) {
     phase: 'countdown',
     bikes, obstacles,
     pickups: [], pickupId: 0,
+    finishS: RACE.START_S + FINISH.DISTANCE,
+    finisher: null,          // id of the first rider across the finish line, if anyone made it
     events: [],
     result: null,
   };
@@ -228,6 +230,16 @@ export function step(race, inputs) {
     for (let i = 0; i < want && pickupSlots(race) < want; i++) spawnPickup(race, lead.s + PICKUPS.SPAWN_AHEAD_MIN);
   }
 
+  // First across the finish line ends the race and earns the bonus. If two cross in
+  // the same tick, the one who got there earlier in the tick has it.
+  let firstAt = Infinity;
+  for (const b of race.bikes) {
+    if (!b.alive || b.s < race.finishS || b.prevS >= race.finishS) continue;
+    const at = (race.finishS - b.prevS) / (b.s - b.prevS);
+    if (at < firstAt) { firstAt = at; race.finisher = b.id; }
+  }
+  if (race.finisher !== null) { finish(race); return; }
+
   // Last rider standing wins on the spot and takes the whole pot.
   const alive = aliveCount(race);
   if (race.t >= RACE.DURATION || alive === 0 || (alive === 1 && race.bikes.length > 1)) finish(race);
@@ -335,6 +347,6 @@ function finish(race) {
   race.phase = 'finished';
   const ids = race.bikes.map((b) => b.id);
   const survivors = race.bikes.filter((b) => b.alive).map((b) => b.id);
-  race.result = settle(ids, survivors);
-  race.events.push({ type: 'finish' });
+  race.result = settle(ids, survivors, undefined, undefined, race.finisher);
+  race.events.push({ type: 'finish', line: race.finisher !== null, id: race.finisher });
 }

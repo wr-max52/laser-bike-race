@@ -1,8 +1,8 @@
 // Antes and payouts. Everyone antes the same amount; the house takes its cut from
 // every ante; whoever is still alive at the end splits what is left.
-import { ECONOMY } from '../config.js';
+import { ECONOMY, FINISH } from '../config.js';
 
-export function settle(racerIds, survivorIds, ante = ECONOMY.ANTE, cut = ECONOMY.HOUSE_CUT) {
+export function settle(racerIds, survivorIds, ante = ECONOMY.ANTE, cut = ECONOMY.HOUSE_CUT, finisher = null, bonus = FINISH.BONUS) {
   const antes = racerIds.length * ante;
   const houseTake = Math.round(antes * cut);
   const pot = antes - houseTake;
@@ -17,5 +17,11 @@ export function settle(racerIds, survivorIds, ante = ECONOMY.ANTE, cut = ECONOMY
     share = Math.floor(pot / racerIds.length);
     for (const id of racerIds) payouts[id] = share;
   }
-  return { ante, antes, houseTake, pot, share, payouts, survivors: survivorIds.length };
+  // The finish line bonus is paid by the league, on top of the pot.
+  const bonuses = [];
+  if (finisher !== null && finisher in payouts) {
+    payouts[finisher] += bonus;
+    bonuses.push({ id: finisher, name: 'Finish line', amount: bonus });
+  }
+  return { ante, antes, houseTake, pot, share, payouts, survivors: survivorIds.length, bonuses };
 }

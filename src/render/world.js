@@ -2,7 +2,7 @@
 // holo-signs overhead and roadblocks. Its paint, sky, roadside scenery and roadblock
 // shapes come from the current theme (see themes.js and scenery.js).
 import * as THREE from 'three';
-import { RACE, TRACK } from '../config.js';
+import { RACE, TRACK, FINISH } from '../config.js';
 import { frameAt, newFrame, surfacePoint } from '../sim/track.js';
 import { checkerTexture, signTexture } from './textures.js';
 import { COMMON_SIGNS } from './themes.js';
@@ -152,9 +152,11 @@ export class World {
   // Called again once the display fonts have loaded, so the signs use them.
   drawSigns() {
     if (!this.theme) return;
-    for (const t of [...(this.signs || []), this.startSign]) t?.dispose();
+    for (const t of [...(this.signs || []), this.startSign, this.finishSign, this.finishAhead]) t?.dispose();
     this.signs = [...this.theme.signs, ...COMMON_SIGNS].map(([t, sub, col]) => signTexture(t, sub, col));
     this.startSign = signTexture('START GRID', 'LASER WALLS ARM AT 3s', '#ffffff');
+    this.finishSign = signTexture('FINISH', `FIRST ACROSS +${FINISH.BONUS.toLocaleString('en-US')}`, '#ffd84a');
+    this.finishAhead = signTexture('FINISH 500 M', 'FIRST ACROSS TAKES THE BONUS', '#ffd84a');
   }
 
   // `from`/`to` limit the build to a stretch of track (the track picker's pictures only
@@ -281,21 +283,50 @@ export class World {
     for (const geo of [gateGeo, innerGeo, outerGeo, clampGeo, lampGeo]) geo.dispose();
     addSign(RACE.START_S + 60, this.startSign);
 
-    // Start line: checkered band across the pipe.
+    // Start and finish lines: a checkered band across the pipe.
     // A plane bent to hug the pipe: x runs across, y along the track.
-    const startChunk = chunkAt(RACE.START_S + 4);
-    if (startChunk) {
+    const band = (s0, len) => {
+      const chunk = chunkAt(s0);
+      if (!chunk) return;
       const checker = checkerTexture();
-      checker.repeat.set(16, 1);
+      checker.repeat.set(16, Math.max(1, Math.round(len / 3)));
       const bent = new THREE.PlaneGeometry(1, 1, 24, 1);
       const bp = bent.attributes.position;
       const tmp = new THREE.Vector3();
       for (let i = 0; i < bp.count; i++) {
         const u = bp.getX(i) + 0.5, v = bp.getY(i);
-        const nn = basisAt(track, RACE.START_S + 4 + v * 3, -track.thMax + u * 2 * track.thMax, 0, tmp, null);
+        const nn = basisAt(track, s0 + v * len, -track.thMax + u * 2 * track.thMax, 0, tmp, null);
         bp.setXYZ(i, tmp.x + nn[0] * 0.05, tmp.y + nn[1] * 0.05, tmp.z + nn[2] * 0.05);
       }
-      startChunk.group.add(new THREE.Mesh(bent, new THREE.MeshBasicMaterial({ map: checker, side: THREE.DoubleSide })));
+      chunk.group.add(new THREE.Mesh(bent, new THREE.MeshBasicMaterial({ map: checker, side: THREE.DoubleSide })));
+    };
+    band(RACE.START_S + 4, 3);
+
+    // The finish line, a landmark: a wide checkered band under three bright rings,
+    // with a pillar of light at each lip and signs counting down to it.
+    const fin = race.finishS;
+    if (Number.isFinite(fin) && fin < track.length - 20 && chunkAt(fin)) {
+      band(fin, 9);
+      const white = new THREE.Color('#ffffff'), gold = new THREE.Color('#ffd84a');
+      const ring = new THREE.TorusGeometry(R + 0.9, 0.3, 4, 72);
+      const pillar = new THREE.BoxGeometry(0.9, 46, 0.9).translate(0, 23, 0);
+      const lipX = R * Math.sin(track.thMax), lipY = -R * Math.cos(track.thMax);
+      [-6, 0, 6].forEach((dz, i) => {
+        const c = chunkAt(fin + dz);
+        if (!c) return;
+        frameMatrix(fin + dz, m);
+        c.glow.push(painted(ring.clone().applyMatrix4(m), i === 1 ? white : gold));
+      });
+      const c = chunkAt(fin);
+      c.radius += 46; // the pillars stand far above the pipe; don't hide them early
+      frameMatrix(fin, m);
+      for (const side of [-1, 1]) {
+        local.makeTranslation(side * (lipX + 1.2), lipY, 0).premultiply(m);
+        c.glow.push(painted(pillar.clone().applyMatrix4(local), gold));
+      }
+      ring.dispose(); pillar.dispose();
+      addSign(fin + 14, this.finishSign);
+      if (fin - 500 > RACE.START_S + 200) addSign(fin - 500, this.finishAhead);
     }
 
     // Roadblocks. Each is built flat, then bent to sit flush on the curved pipe so it

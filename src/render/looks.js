@@ -23,8 +23,8 @@ export const TRAIL_STYLES = {
     const flick = 0.8 + 0.2 * Math.sin(s * 2.9 + t * 31);
     // Colors are given as they look on screen. The foot is pushed past full strength
     // because a wall's foot is drawn faint, and red is a dim color to begin with.
-    if (top) out.setRGB(1, 0.4 + 0.28 * tongue, 0.04, THREE.SRGBColorSpace).multiplyScalar(0.85 + 0.15 * flick);
-    else out.setRGB(1, 0.1 + 0.3 * tongue, 0.01, THREE.SRGBColorSpace).multiplyScalar((1.3 + 0.9 * tongue) * flick);
+    if (top) out.setRGB(1, 0.4 + 0.28 * tongue, 0.04, THREE.SRGBColorSpace).multiplyScalar((1.5 + 0.7 * tongue) * (0.85 + 0.15 * flick));
+    else out.setRGB(1, 0.1 + 0.3 * tongue, 0.01, THREE.SRGBColorSpace).multiplyScalar((2.4 + 1.6 * tongue) * flick);
   },
   prism(out, c, s, t, top) {
     out.setHSL((s * 0.011 + t * 0.22) % 1, 1, top ? 0.62 : 0.5);
@@ -32,6 +32,8 @@ export const TRAIL_STYLES = {
 };
 
 TRAIL_STYLES.ember.pure = true;
+// A style marked `sparks` throws a stream of them behind the bike (src/render/sparks.js).
+TRAIL_STYLES.ember.sparks = true;
 
 // Paint finishes repaint the lit bodywork of a finished bike model. A bike's lit
 // parts are welded into a few meshes with the colour stored per vertex, and each

@@ -9,6 +9,8 @@ import { TRAIL_STYLES, applyFinish } from './looks.js';
 import { Blasts } from './blast.js';
 import { PowerupFx } from './powerups.js';
 import { Wreckage } from './wreckage.js';
+import { Sparks } from './sparks.js';
+import { FX } from '../config.js';
 
 const head = { s: 0, x: 0, t: 0 };
 
@@ -35,6 +37,7 @@ function endsOf(track, R, p) {
 }
 
 const styled = new THREE.Color();
+const upV = new THREE.Vector3(), backV = new THREE.Vector3();
 
 export class Actors {
   constructor(scene) {
@@ -73,6 +76,7 @@ export class Actors {
     this.powerups = new PowerupFx(this.group, race, this.bikes, this.scene);
     this.blasts = new Blasts(this.group);
     this.wreckage = new Wreckage(this.group);
+    this.sparks = new Sparks(this.group);
     this.scene.add(this.group);
   }
 
@@ -103,6 +107,13 @@ export class Actors {
         model.lean.rotation.x = a.pitch;
         if (model.hover) model.lean.position.y = 0.06 + Math.sin(time * 5 + model.root.id) * 0.05;
         spinWheels(model, b.v * dtFrame);
+        // A burning wall throws sparks from where it is being laid, just behind the bike.
+        if (a.trail && a.trail.sparks && !b.air && race.phase === 'racing') {
+          upV.set(up[0], up[1], up[2]);
+          backV.set(0, 0, 1).applyQuaternion(quat);
+          pos.addScaledVector(backV, FX.SPARKS.BEHIND);
+          this.sparks.emit(b.id, dtFrame, pos, upV, backV);
+        }
         model.flame.visible = b.boost > 0;
         if (model.flame.visible) for (const fl of model.flame.children) fl.scale.z = 0.7 + Math.random() * 0.6;
       }
@@ -118,6 +129,7 @@ export class Actors {
 
     this.powerups.update(race, time, dtFrame);
 
+    this.sparks.update(dtFrame);
     this.wreckage.update(race, dtFrame);
     for (const bump of this.wreckage.bumps) this.explode(bump.at, bump.color, quat, 'bump');
 

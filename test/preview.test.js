@@ -42,3 +42,15 @@ test('the Ember wall is fire: red and orange all along it, never white or blue',
     }
   }
 });
+
+// A wall's brightness as the eye weighs it: green counts most, blue least.
+const luma = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+
+test('the Ember wall is never dimmer than a standard wall on a red bike', () => {
+  // Red is the dimmest bike color, so it is the fair match for a wall of fire.
+  const plain = luma(new THREE.Color('#ff2a3a')), out = new THREE.Color();
+  for (const top of [false, true]) for (let s = 0; s < 60; s += 0.25) for (const t of [0, 0.37, 1.9, 4.2]) {
+    TRAIL_STYLES.ember(out, new THREE.Color('#00f0ff'), s, t, top);
+    assert.ok(luma(out) >= plain, `${top ? 'top' : 'foot'} at ${s} m: ${luma(out).toFixed(3)} against ${plain.toFixed(3)}`);
+  }
+});

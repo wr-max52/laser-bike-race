@@ -186,6 +186,22 @@ export const SLIP = {
 // only; nothing here changes how the game plays. Each kind's shape and colours are
 // in POWERUP_LOOKS (src/render/powerups.js); the sizes and timings are here.
 export const FX = {
+  // Sparks thrown behind a bike by a wall style that asks for them (Ember).
+  SPARKS: {
+    POOL: 700,             // sparks alive at once, all bikes together
+    RATE: 120,             // sparks a second from each bike
+    HEIGHT: 1.5,           // they start anywhere up to this high on the wall
+    SPREAD: 1.6,           // and up to this far back along it, meters
+    RISE: [1.5, 6],        // meters per second they climb
+    SIDE: 5,               // meters per second they scatter sideways, edge to edge
+    DRAG: 2.2,             // how fast they slow
+    LIFE: [0.35, 0.9],     // seconds
+    SIZE: 0.15,
+    GLOW: 1.5,             // brightness when new
+    HOT: '#ffd24a',
+    COOL: '#ff2a00',
+    BEHIND: 1.3,           // meters behind the bike's middle where they start
+  },
   // The garage and shop turntable.
   PREVIEW: {
     CAMERA: 6.2,           // how far back the camera sits
@@ -195,6 +211,8 @@ export const FX = {
     WALL_METERS: 22,       // meters of real wall pattern squeezed into that length
     WALL_SPEED: 10,        // how fast the pattern streams back, meters per second
     WALL_STEPS: 28,
+    SPARK_DRIFT: 3.2,      // meters per second sparks stream back on the turntable
+    SPARK_SCALE: 0.5,      // and their size against the real thing
     POSE_ANGLE: -2.1,      // in the shop the bike stands at this angle: side on, nose toward you
     POSE_SWAY: 0.22,       // and sways this far each way, radians
     POSE_SHIFT: 0.25,      // and stands this far right of centre, so the wall behind it fits

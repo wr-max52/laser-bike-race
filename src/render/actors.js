@@ -89,7 +89,9 @@ export class Actors {
       const { model } = a;
       const at = (view && view.get(b.id)) || b;
       if (b.alive) {
-        basisAt(race.track, at.s, at.th, at.h, pos, quat);
+        const up = basisAt(race.track, at.s, at.th, at.h, pos, quat);
+        // A hop lifts the bike straight off the deck.
+        if (at.hop) { pos.x += up[0] * at.hop; pos.y += up[1] * at.hop; pos.z += up[2] * at.hop; }
         model.root.position.copy(pos);
         model.root.quaternion.copy(quat);
         // Lean and nose-up ease toward their targets, so a bump or a landing

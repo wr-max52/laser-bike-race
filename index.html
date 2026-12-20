@@ -64,8 +64,8 @@
       <p class="rules">Survive 60 seconds. Hit a laser wall or a roadblock and you explode.
         Wreck everyone else and you win the whole pot on the spot; otherwise everyone
         still riding at the end splits it (5% house cut). Every machine rides the same.</p>
-      <p class="controls desktop-only">Steer: <b>◀ ▶</b> keys or <b>A / D</b>.</p>
-      <p class="controls touch-only">Steer: hold the <b>left</b> or <b>right</b> side of the screen, or turn on <b>tilt steer</b> in settings.</p>
+      <p class="controls desktop-only">Steer: <b>◀ ▶</b> keys or <b>A / D</b>. Jump: <b>Space</b>.</p>
+      <p class="controls touch-only">Steer: hold the <b>left</b> or <b>right</b> side of the screen, or turn on <b>tilt steer</b> in settings. Jump: the bar along the bottom.</p>
     </div>
   </section>
 
@@ -119,6 +119,8 @@
       <div id="hud-speed">0 <small>KM/H</small></div>
       <div class="speedbar"><i id="hud-speedbar"></i></div>
     </div>
+    <!-- Jump: a wide, thin bar along the bottom on phones; a small meter on desktop. It fills as the hop recharges. -->
+    <div id="jump-bar"><i id="jump-fill"></i><span id="jump-label">JUMP</span></div>
     <button id="skip" class="hidden">SKIP ▶▶<small>see results</small></button>
   </section>
 

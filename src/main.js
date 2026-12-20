@@ -8,7 +8,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { ECONOMY, RACE, COLORS, BOT_NAMES, INPUT } from './config.js';
+import { ECONOMY, RACE, COLORS, BOT_NAMES, INPUT, HOP } from './config.js';
 import { createRace, step, aliveCount } from './sim/race.js';
 import { createBrain, botInput } from './sim/bot.js';
 import { mulberry32 } from './sim/rng.js';
@@ -17,7 +17,8 @@ import { THEMES, themeById } from './render/themes.js';
 import { Actors } from './render/actors.js';
 import { ChaseCam } from './render/camera.js';
 import { BikePreview } from './render/preview.js';
-import { initInput, onTap, steer, tiltSupported, tiltWanted, tiltActive, enableTilt, disableTilt, recenterTilt, tiltSensitivity, setTiltSensitivity, bindTouch } from './input.js';
+import { initInput, onTap, steer, tiltSupported, tiltWanted, tiltActive, enableTilt, disableTilt, recenterTilt, tiltSensitivity, setTiltSensitivity, bindTouch, setJumpZone, jumpPressed, usedJump } from './input.js';
+import { HopFx } from './render/hopfx.js';
 import * as sfx from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -61,6 +62,7 @@ camera.add(keyLight, keyLight.target);
 const chase = new ChaseCam(camera);
 const world = new World(scene);
 const actors = new Actors(scene);
+const hopFx = new HopFx(scene);
 
 // Neon glow. The scene is drawn into a multisampled buffer so edges come out smooth.
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: PHONE ? 2 : 4 }));
@@ -171,6 +173,13 @@ if (tiltSupported()) {
   $('tilt-center').onclick = () => { recenterTilt(); banner('TILT CENTERED', 0.8); };
 }
 initInput($('touch-layer'));
+// Phones: the jump bar owns the bottom strip of the screen while you are riding.
+document.documentElement.style.setProperty('--jump-h', `${HOP.BAR_PX}px`);
+setJumpZone(() => {
+  if (!PHONE || mode !== 'race' || !race) return null;
+  const me = race.bikes.find((b) => b.id === PLAYER);
+  return me && me.alive ? $('jump-bar').getBoundingClientRect().top : null;
+});
 bindTouch($('try-pad'));
 
 // ---------- Game state ----------
@@ -457,6 +466,13 @@ onTap(() => {
   if (n) { follow = n; followSince = race.t; }
 });
 
+// One bot's steering and whether it hops this tick.
+function botTurn(b) {
+  const brain = brains[b.id];
+  const steer = botInput(race, b, brain);
+  return brain.jump ? { steer, jump: true } : steer;
+}
+
 // Skip: once you've wrecked, finish the rest of the race instantly and go to results.
 function skipRace() {
   if (mode !== 'race' || !race) return;
@@ -464,7 +480,7 @@ function skipRace() {
   if (me.alive) return;
   for (let guard = 0; race.phase !== 'finished' && guard < 20000; guard++) {
     const inputs = {};
-    for (const b of race.bikes) if (brains[b.id]) inputs[b.id] = botInput(race, b, brains[b.id]);
+    for (const b of race.bikes) if (brains[b.id]) inputs[b.id] = botTurn(b);
     step(race, inputs);
   }
   wreckAt = null;
@@ -517,6 +533,12 @@ function updateHud(dt) {
     put('countdown', 'text', 'GO!');
   } else put('countdown', 'text', '');
   put('hint', 'gone', race.t > 1.5);
+  // Jump bar: empties on a hop and refills across its width.
+  const ready = me.hopCd <= 0;
+  put('jump-bar', 'hidden', !me.alive);
+  put('jump-bar', 'ready', ready);
+  put('jump-fill', 'width', `${Math.round((1 - me.hopCd / HOP.COOLDOWN) * 50) * 2}%`);
+  put('jump-label', 'text', ready ? (PHONE ? 'JUMP' : 'JUMP  [SPACE]') : 'CHARGING');
   const secs = Math.ceil(left);
   if (race.phase === 'racing' && secs <= 5 && secs > 0 && secs !== lastTick) { lastTick = secs; sfx.tick(); }
 
@@ -578,10 +600,14 @@ function handleEvents() {
     } else if (heardBike && e.type === 'shield') {
       sfx.shieldBreak();
       if (mine) banner('SHIELD SAVED YOU', 1.2);
+    } else if (e.type === 'hop') {
+      hopFx.launch(race, race.bikes.find((b) => b.id === e.id));
+      if (heardBike) sfx.hop();
     } else if (heardBike && e.type === 'jump') {
       sfx.jump();
-    } else if (heardBike && e.type === 'land') {
-      sfx.land();
+    } else if (e.type === 'land') {
+      if (e.hop) hopFx.land(race, race.bikes.find((b) => b.id === e.id));
+      if (heardBike) sfx.land();
     } else if (e.type === 'bump' && (e.a === follow || e.b === follow)) {
       sfx.bump();
     }
@@ -658,12 +684,18 @@ function frame(now) {
       acc -= RACE.TICK;
       const inputs = {};
       for (const b of race.bikes) {
-        inputs[b.id] = brains[b.id] ? botInput(race, b, brains[b.id]) : steer();
+        if (brains[b.id]) inputs[b.id] = botTurn(b);
+        else {
+          // A jump press waits a moment for the hop to be ready, then is used up.
+          const jump = race.phase === 'racing' && jumpPressed(HOP.BUFFER) && b.alive && b.hopCd <= 0 && (!b.air || (b.lip && b.airTime <= HOP.COYOTE));
+          if (jump) usedJump();
+          inputs[b.id] = { steer: steer(), jump };
+        }
       }
       for (const b of race.bikes) {
         let o = before.get(b.id);
         if (!o) before.set(b.id, (o = {}));
-        o.s = b.s; o.th = b.th; o.h = b.h; o.om = b.om;
+        o.s = b.s; o.th = b.th; o.h = b.h; o.om = b.om; o.hop = b.hop;
       }
       step(race, inputs);
       if (mode === 'race') handleEvents();
@@ -682,6 +714,7 @@ function frame(now) {
     v.th = live ? o.th + (b.th - o.th) * mix : b.th;
     v.h = live ? o.h + (b.h - o.h) * mix : b.h;
     v.om = live ? o.om + (b.om - o.om) * mix : b.om;
+    v.hop = live ? o.hop + (b.hop - o.hop) * mix : b.hop;
   }
 
   if (mode === 'menu') {
@@ -705,6 +738,7 @@ function frame(now) {
   }
 
   actors.update(race, now / 1000, dt, view);
+  hopFx.update(race, dt, view);
   world.update(camera, now / 1000);
   if (mode === 'menu') preview.render(now / 1000, dt);
 

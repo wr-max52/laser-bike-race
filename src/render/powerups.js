@@ -84,6 +84,32 @@ function shieldModel(look) {
   ]);
 }
 
+// A diamond outline, as a frame `t` thick.
+function diamondFrame(r, t) {
+  const s = new THREE.Shape();
+  s.moveTo(0, r); s.lineTo(r, 0); s.lineTo(0, -r); s.lineTo(-r, 0); s.closePath();
+  const h = new THREE.Path(), q = r - t;
+  h.moveTo(0, q); h.lineTo(-q, 0); h.lineTo(0, -q); h.lineTo(q, 0); h.closePath();
+  s.holes.push(h);
+  return s;
+}
+const bar = (w, h, x, y, color, depth = 0.3) => tint(new THREE.BoxGeometry(w, h, depth).translate(x, y, 0), color);
+
+// Shot: a gunsight. A diamond frame with four ticks pointing in at a white-hot core.
+// It faces the rider and rocks, so it reads as "aim" and not as "go" or "guard".
+function shotModel(look) {
+  const parts = [
+    slab(diamondFrame(1.2, 0.34), 0.14, look.dark),
+    slab(diamondFrame(1.1, 0.16), 0.28, look.color),
+    tint(new THREE.OctahedronGeometry(0.3, 0), look.hot),
+  ];
+  for (const [x, y] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+    parts.push(bar(x ? 0.5 : 0.2, x ? 0.2 : 0.5, x * 0.72, y * 0.72, look.dark, 0.14));
+    parts.push(bar(x ? 0.42 : 0.12, x ? 0.12 : 0.42, x * 0.72, y * 0.72, look.hot));
+  }
+  return mergeGeometries(parts);
+}
+
 // ---------- The table ----------
 // One entry per pickup type (the `type` the simulation gives each pickup).
 //   color, hot, deep, dark  the glow colour, its white-hot and deep shades, and the rim
@@ -113,6 +139,14 @@ export const POWERUP_LOOKS = {
     active: 'bubble',
     shatters: true,
     grace: (b) => b.invuln,
+  },
+  shot: {
+    color: '#ff3d5a', hot: '#ffe4e8', deep: '#a8102a', dark: '#2a0008',
+    model: shotModel,
+    motion: 'rock',
+    burst: { ring: 'gate', shards: 14, speed: 9, back: -34, up: 2 },
+    on: () => 0,
+    active: null,
   },
 };
 const KINDS = Object.keys(POWERUP_LOOKS);

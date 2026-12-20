@@ -21,6 +21,7 @@ import { initInput, onTap, steer, tiltSupported, tiltWanted, tiltActive, enableT
 import { HopFx } from './render/hopfx.js';
 import { SlipFx } from './render/slipfx.js';
 import { FloatFx } from './render/floatfx.js';
+import { ShotFx } from './render/shotfx.js';
 import * as sfx from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -67,6 +68,7 @@ const actors = new Actors(scene);
 const hopFx = new HopFx(scene);
 const slipFx = new SlipFx(scene, camera);
 const floatFx = new FloatFx(scene);
+const shotFx = new ShotFx(scene);
 
 // Neon glow. The scene is drawn into a multisampled buffer so edges come out smooth.
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: PHONE ? 2 : 4 }));
@@ -575,6 +577,7 @@ function updateHud(dt) {
   const pw = [];
   if (watched.alive && watched.boost > 0) pw.push('<span class="pw boost">BOOST</span>');
   if (watched.alive && watched.shield) pw.push('<span class="pw shield">SHIELD</span>');
+  if (watched.alive && watched.slow > 0) pw.push('<span class="pw slowed">SLOWED</span>');
   // Slipstream shows in three steps, so the page only changes when the step does.
   const slipStep = watched.alive ? Math.min(3, Math.ceil(watched.slip * 3 - 0.15)) : 0;
   if (slipStep > 0) pw.push(`<span class="pw slip s${slipStep}">SLIPSTREAM ${'›'.repeat(slipStep)}</span>`);
@@ -626,7 +629,19 @@ function handleEvents() {
       if (e.id === follow) wreckAt = { t: race.t, pos: actors.bikes.get(e.id).model.root.position.clone() };
     } else if (heardBike && e.type === 'pickup') {
       if (e.kind === 'boost') { sfx.boost(); if (mine) banner('BOOST!', 0.9); }
+      else if (e.kind === 'shot') { /* the shot event that follows speaks for it */ }
       else { sfx.shieldUp(); if (mine) banner('SHIELD', 0.9); }
+    } else if (e.type === 'shot') {
+      const to = race.bikes.find((b) => b.id === e.to);
+      shotFx.fired(race, race.bikes.find((b) => b.id === e.id), !to);
+      if (heardBike) sfx.shot();
+      if (mine) banner(to ? `SHOT AWAY<small>locked on ${to.name}</small>` : 'SHOT WASTED<small>nobody ahead</small>', 1.1);
+      else if (e.to === PLAYER && me.alive) banner(`INCOMING<small>${race.bikes.find((b) => b.id === e.id).name} fired at you</small>`, 1.1);
+    } else if (e.type === 'shothit') {
+      shotFx.hit(race, race.bikes.find((b) => b.id === e.id), e.blocked);
+      if (heardBike || e.from === follow) sfx.shotHit(heardBike ? 1 : 0.6);
+      if (mine && !e.blocked) banner('SLOWED', 1.2);
+      else if (e.from === PLAYER) banner(e.blocked ? 'BLOCKED<small>their shield took it</small>' : `HIT ${race.bikes.find((b) => b.id === e.id).name}`, 1.1);
     } else if (heardBike && e.type === 'shield') {
       sfx.shieldBreak();
       if (mine) banner('SHIELD SAVED YOU', 1.2);
@@ -780,6 +795,7 @@ function frame(now) {
   hopFx.update(race, dt, view);
   slipFx.update(race, dt, view, wreckAt ? null : follow);
   floatFx.update(race, now / 1000);
+  shotFx.update(race, dt, now / 1000);
   world.moveBlocks(Math.max(0, race.t));
   world.update(camera, now / 1000);
   if (mode === 'menu') preview.render(now / 1000, dt);

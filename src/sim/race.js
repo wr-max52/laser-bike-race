@@ -27,7 +27,7 @@ export function createRace({ seed, racers }) {
       hop: 0, hopV: 0, lip: false, hopCd: 0,
       slip: 0, wallDist: Infinity, wallX: 0, wallOf: null,
       alive: true, wreckT: 0, cause: null,
-      boost: 0, shield: false, invuln: 0, takenPairs: new Set(),
+      boost: 0, shield: false, invuln: 0, slow: 0, takenPairs: new Set(),
       input: 0,
       trail: [], trailClock: 0,
     };
@@ -69,6 +69,7 @@ export function createRace({ seed, racers }) {
     phase: 'countdown',
     bikes, obstacles,
     pickups: [], pickupId: 0,
+    shots: [], shotId: 0,
     finishS: RACE.START_S + FINISH.DISTANCE,
     finisher: null,          // id of the first rider across the finish line, if anyone made it
     events: [],
@@ -84,6 +85,7 @@ export function createRace({ seed, racers }) {
 function spawnPickup(race, minS, float = false) {
   const { rand } = race;
   const shield = rand() < PICKUPS.SHIELD_CHANCE;
+  const isShot = !float && rand() < PICKUPS.SHOT_CHANCE;
   const thMax = race.track.thMax;
   for (let tries = 0; tries < 20; tries++) {
     const s = minS + range(rand, 0, PICKUPS.SPAWN_AHEAD_MAX - PICKUPS.SPAWN_AHEAD_MIN);
@@ -98,13 +100,14 @@ function spawnPickup(race, minS, float = false) {
     }
     // Boosts come as a pair side by side across the pipe, too far apart to take both.
     const spread = PICKUPS.PAIR_SPREAD / 2;
-    const ths = shield ? [range(rand, -1.2, 1.2)] : [range(rand, -1.2 + spread, 1.2 - spread)].map((c) => [c - spread, c + spread])[0];
+    const single = shield || isShot;
+    const ths = single ? [range(rand, -1.2, 1.2)] : [range(rand, -1.2 + spread, 1.2 - spread)].map((c) => [c - spread, c + spread])[0];
     // A moving roadblock keeps its whole path clear of pickups.
     const blocked = ths.some((th) => race.obstacles.some((o) => { const m = o.move ? o.move.amp : 0; return Math.abs(o.s - s) < 18 && th > o.th0 - m - 0.25 && th < o.th1 + m + 0.25; }));
     const crowded = race.pickups.some((p) => Math.abs(p.s - s) < 15);
     if (blocked || crowded) continue;
-    const pair = shield ? null : race.pickupId;
-    for (const th of ths) race.pickups.push({ id: race.pickupId++, s, th, pair, type: shield ? 'shield' : 'boost' });
+    const pair = single ? null : race.pickupId;
+    for (const th of ths) race.pickups.push({ id: race.pickupId++, s, th, pair, type: isShot ? 'shot' : shield ? 'shield' : 'boost' });
     return;
   }
 }
@@ -182,7 +185,8 @@ export function step(race, inputs) {
     b.slip += (want - b.slip) * Math.min(1, (want > b.slip ? SLIP.BUILD : SLIP.FADE) * dt);
     if (want === 0 && b.slip < 0.002) b.slip = 0;
 
-    const target = baseSpeed + (b.boost > 0 ? PICKUPS.BOOST_SPEED : 0) + SLIP.SPEED * b.slip;
+    const target = baseSpeed + (b.boost > 0 ? PICKUPS.BOOST_SPEED : 0) + SLIP.SPEED * b.slip - (b.slow > 0 ? PICKUPS.SLOW_SPEED : 0);
+    b.slow = Math.max(0, b.slow - dt);
     b.v += (target - b.v) * Math.min(1, BIKE.SPEED_RESPONSE * dt);
     b.boost = Math.max(0, b.boost - dt);
     b.invuln = Math.max(0, b.invuln - dt);
@@ -259,11 +263,14 @@ export function step(race, inputs) {
         race.pickups.splice(i, 1);
         if (p.pair !== null) b.takenPairs.add(p.pair);
         if (p.type === 'boost') b.boost = PICKUPS.BOOST_TIME;
+        else if (p.type === 'shot') fire(race, b);
         else b.shield = true;
         race.events.push({ type: 'pickup', id: b.id, kind: p.type, float: !!p.h });
       }
     }
   }
+  flyShots(race, dt);
+
   const lead = leader(race);
   const want = PICKUPS.countFor(race.bikes.length);
   if (lead) {
@@ -290,6 +297,41 @@ export function step(race, inputs) {
   if (race.t >= RACE.DURATION || alive === 0 || (alive === 1 && race.bikes.length > 1)) finish(race);
 }
 
+// The nearest living rider ahead of `b` within the shot's range, or null.
+export function shotTarget(race, b) {
+  let best = null;
+  for (const o of race.bikes) {
+    if (o === b || !o.alive || o.s <= b.s || o.s - b.s > PICKUPS.SHOT_RANGE) continue;
+    if (!best || o.s < best.s) best = o;
+  }
+  return best;
+}
+
+// Taking a shot pickup fires it at once. With nobody ahead it is simply used up.
+function fire(race, b) {
+  const to = shotTarget(race, b);
+  if (to) race.shots.push({ id: race.shotId++, from: b.id, to: to.id, s: b.s + BIKE.NOSE, th: b.th });
+  race.events.push({ type: 'shot', id: b.id, to: to ? to.id : null });
+}
+
+// Bolts run up the track and bend toward their target. A hit slows the target, or
+// breaks its shield and does nothing else. A bolt whose target is gone fizzles.
+function flyShots(race, dt) {
+  for (let i = race.shots.length - 1; i >= 0; i--) {
+    const sh = race.shots[i];
+    const to = race.bikes.find((b) => b.id === sh.to);
+    if (!to || !to.alive) { race.shots.splice(i, 1); race.events.push({ type: 'shotgone', shot: sh.id }); continue; }
+    sh.s += PICKUPS.SHOT_SPEED * dt;
+    sh.th += (to.th - sh.th) * Math.min(1, PICKUPS.SHOT_TURN * dt);
+    if (sh.s < to.s) continue;
+    race.shots.splice(i, 1);
+    const blocked = to.shield;
+    if (blocked) { to.shield = false; to.invuln = PICKUPS.SHIELD_INVULN; race.events.push({ type: 'shield', id: to.id }); }
+    else to.slow = PICKUPS.SLOW_TIME;
+    race.events.push({ type: 'shothit', id: to.id, from: sh.from, blocked });
+  }
+}
+
 function wreck(race, b, cause) {
   if (b.shield) {
     b.shield = false;
@@ -300,7 +342,7 @@ function wreck(race, b, cause) {
   b.alive = false;
   b.wreckT = race.t;
   b.cause = cause;
-  b.boost = 0; b.slip = 0;
+  b.boost = 0; b.slip = 0; b.slow = 0;
   race.events.push({ type: 'wreck', id: b.id, cause });
 }
 

@@ -68,6 +68,15 @@ export const PICKUPS = {
   BOOST_SPEED: 32,
   SHIELD_INVULN: 1.0,      // seconds of grace after a shield absorbs a crash
   SHIELD_CHANCE: 0.25,     // the rest are boosts
+  // The shot: taking one fires a bolt at the nearest living rider ahead. A hit slows
+  // them for a moment; it never wrecks them. A shield soaks it up.
+  SHOT_CHANCE: 0.2,        // share of new deck pickups that are shots (checked before shield or boost)
+  SHOT_RANGE: 450,         // meters ahead it can find a target
+  SHOT_SPEED: 110,         // bolt speed along the track, m/s (bikes ride at about 48)
+  SHOT_TURN: 6,            // how fast the bolt bends across the pipe toward its target, per second
+  SLOW_TIME: 1.8,          // seconds a hit rider stays slowed
+  SLOW_SPEED: 20,          // m/s taken off their target speed while slowed
+  SHOT_BOT_WANT: 45,       // how much the last-placed bot values a shot pickup; the leader values it 10
   // Floating pickups hang above a lip and can only be taken by a bike in the air
   // off that lip. A plain ride from the bottom of the pipe off the lip tops out near 2.8 m.
   FLOAT_COUNT: 2,          // this many float ahead of the pack at once, on top of the deck pickups
@@ -146,7 +155,7 @@ export const HOP = {
 // At base speed a bike covers about 3,360 m (the average of BIKE.SPEED_START and
 // SPEED_END, 56 m/s, for 60 s). Boosts add a lot: bot leaders usually reach about 4,200 m with boosts and slipstream.
 export const FINISH = {
-  DISTANCE: 4550,          // meters from the start grid to the line. In 300 bot races the leader's best at 60 s was 4,500 m.
+  DISTANCE: 4450,          // meters from the start grid to the line. In 300 bot races the leader's best at 60 s was 4,376 m.
   BONUS: 2500,             // credits for the first rider across, on top of the normal payout
 };
 

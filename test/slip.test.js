@@ -53,3 +53,39 @@ test('the gain curve is zero at the edge of range and full at the wreck distance
   assert.equal(slipGain(TRAIL.HALF_WIDTH), 1);
   assert.ok(slipGain(2) > slipGain(3));
 });
+
+// Two riders side by side, 2 m apart, the second `behind` meters back from the first.
+function pair(behind, seconds = 1.5) {
+  const race = createRace({ seed: 5, racers: [{ id: 'lead' }, { id: 'me' }] });
+  race.t = TRAIL.ARM_AFTER + 1; race.phase = 'racing';
+  race.obstacles.length = 0; race.pickups.length = 0;
+  const [lead, me] = race.bikes;
+  lead.s = 400; me.s = 400 - behind;
+  for (let i = 0; i < seconds * 60; i++) {
+    lead.th = 0; lead.om = 0; me.th = 2 / race.R; me.om = 0;
+    me.v = lead.v; me.s = lead.s - behind; me.trail.length = 0;
+    step(race, {});
+  }
+  return me;
+}
+
+test('neck and neck gives no slipstream; tucked in behind does', () => {
+  assert.equal(pair(0).slip, 0, 'level with the rival');
+  assert.equal(pair(1).slip, 0, '1 m behind their middle');
+  assert.equal(pair(SLIP.MIN_BEHIND - 1.5).slip, 0, 'short of the distance');
+  assert.ok(pair(8).slip > 0.2, `8 m behind: ${pair(8).slip}`);
+});
+
+test('nobody has slipstream riding straight off the start line', () => {
+  const race = createRace({ seed: 3, racers: ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id })) });
+  race.obstacles.length = 0; race.pickups.length = 0;
+  const lanes = race.bikes.map((b) => b.th);
+  let most = 0;
+  for (let i = 0; i < 60 * 9 && race.phase !== 'finished'; i++) {
+    race.bikes.forEach((b, k) => { b.th = lanes[k]; b.om = 0; });
+    step(race, {});
+    if (race.phase === 'racing') for (const b of race.bikes) most = Math.max(most, b.slip);
+  }
+  assert.ok(race.t > TRAIL.ARM_AFTER + 2, 'the walls were on for a while');
+  assert.equal(most, 0);
+});

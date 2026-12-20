@@ -612,7 +612,7 @@ onTap(() => {
 });
 
 // Dev server only: lets a test script reach the running race. Left out of the build.
-if (import.meta.env.DEV) { window.__race = () => race; window.__world = () => world; window.__preview = () => preview; }
+if (import.meta.env.DEV) { window.__race = () => race; window.__world = () => world; window.__preview = () => preview; window.__actors = () => actors; }
 
 // One bot's steering and whether it hops this tick.
 function botTurn(b) {

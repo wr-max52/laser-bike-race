@@ -5,7 +5,10 @@ import { makeBike, disposeBike, spinWheels } from './bike.js';
 import { deckTexture } from './textures.js';
 import { applyFinish, TRAIL_STYLES } from './looks.js';
 import { Blasts } from './blast.js';
+import { Sparks } from './sparks.js';
 import { TRAIL, FX } from '../config.js';
+
+const UP = new THREE.Vector3(0, 1, 0), BACK = new THREE.Vector3(0, 0, 1), SPARK_AT = new THREE.Vector3(0, 0.02, FX.PREVIEW.WALL_FROM);
 
 export class BikePreview {
   constructor(canvas) {
@@ -65,6 +68,8 @@ export class BikePreview {
     this.trail = 'standard';
     this.base = new THREE.Color('#ffffff');
     this.tint = new THREE.Color();
+    this.sparks = new Sparks(this.turn, 160);
+    this.sparks.points.material.size *= W.SPARK_SCALE;
 
     // Wreck effects play small, on the pad.
     this.blastGroup = new THREE.Group();
@@ -162,6 +167,12 @@ export class BikePreview {
         this.model.root.visible = this.wall.visible = true;
       }
     }
+    const style = TRAIL_STYLES[this.trail];
+    if (style && style.sparks && this.wall.visible) {
+      const P = FX.PREVIEW;
+      this.sparks.emit('bike', dt, SPARK_AT, UP, BACK, P.SPARK_DRIFT, P.SPARK_SCALE);
+    }
+    this.sparks.update(dt);
     this.blasts.update(dt);
     this.renderer.render(this.scene, this.camera);
   }

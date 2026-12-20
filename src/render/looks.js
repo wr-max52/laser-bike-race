@@ -35,6 +35,15 @@ TRAIL_STYLES.ember.pure = true;
 // A style marked `sparks` throws a stream of them behind the bike (src/render/sparks.js).
 TRAIL_STYLES.ember.sparks = true;
 
+// One color that stands for a wall style at a moment, for effects that go with the
+// wall (a hop's rings and thruster jet). It is the wall's top edge, brought back to
+// full strength or less with its hue kept; the standard wall gives the bike's color.
+export function wallTint(out, style, base, s, t) {
+  if (!style) return out.copy(base);
+  style(out, base, s, t, true);
+  return out.multiplyScalar(1 / Math.max(1, out.r, out.g, out.b));
+}
+
 // Paint finishes repaint the lit bodywork of a finished bike model. A bike's lit
 // parts are welded into a few meshes with the colour stored per vertex, and each
 // mesh lists which run of vertices wears which paint (userData.paints, written by

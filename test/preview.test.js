@@ -54,3 +54,17 @@ test('the Ember wall is never dimmer than a standard wall on a red bike', () => 
     assert.ok(luma(out) >= plain, `${top ? 'top' : 'foot'} at ${s} m: ${luma(out).toFixed(3)} against ${plain.toFixed(3)}`);
   }
 });
+
+test('a hop glows in the colors of the wall the bike wears', async () => {
+  const { wallTint } = await import('../src/render/looks.js');
+  const base = new THREE.Color('#00f0ff'), out = new THREE.Color(), seen = { r: 0, g: 0, b: 0 };
+  // The standard wall: the bike's own color.
+  assert.ok(wallTint(out, null, base, 3, 1).equals(base));
+  for (let s = 0; s < 30; s += 0.5) {
+    // Ember: fire, never the bike's cyan, and never past full strength.
+    wallTint(out, TRAIL_STYLES.ember, base, s, 0.6);
+    assert.ok(Math.max(out.r, out.g, out.b) <= 1 + 1e-9);
+    out.getRGB(seen, THREE.SRGBColorSpace);
+    assert.ok(seen.r > 0.999 && seen.b < 0.25, `Ember hop is fire at ${s} m`);
+  }
+});

@@ -25,3 +25,9 @@ export function settle(racerIds, survivorIds, ante = ECONOMY.ANTE, cut = ECONOMY
   }
   return { ante, antes, houseTake, pot, share, payouts, survivors: survivorIds.length, bonuses };
 }
+
+// What the big button does: with less than the bet it hands out the free refill,
+// so a player who runs dry is never left without a way to race.
+export function mainButton(balance, ante = ECONOMY.ANTE) {
+  return { action: balance < ante ? 'refill' : 'race' };
+}

@@ -12,6 +12,7 @@ import { ECONOMY, RACE, COLORS, BOT_NAMES, INPUT, HOP, FINISH, PICKUPS, SHOP, SH
 import { createRace, step, aliveCount } from './sim/race.js';
 import { createBrain, botInput } from './sim/bot.js';
 import { mulberry32 } from './sim/rng.js';
+import { mainButton } from './sim/economy.js';
 import { World } from './render/world.js';
 import { THEMES, themeById } from './render/themes.js';
 import { Actors } from './render/actors.js';
@@ -392,8 +393,8 @@ function renderMenu() {
     sw.appendChild(d);
   });
   for (const el of document.querySelectorAll('.ante')) el.textContent = fmt(ECONOMY.ANTE);
-  $('start').disabled = bal < ECONOMY.ANTE;
-  $('refill').classList.toggle('hidden', bal >= ECONOMY.ANTE);
+  dressButton('start', 'RANDOM TRACK');
+  $('pick-track').classList.toggle('hidden', mainButton(bal).action === 'refill');
 }
 
 function goMenu() {
@@ -405,7 +406,7 @@ function goMenu() {
   startDemo();
 }
 
-$('start').onclick = () => startRace('random');
+$('start').onclick = () => { if (refillIfBroke()) renderMenu(); else startRace('random'); };
 $('pick-track').onclick = () => {
   renderTracks();
   show('tracks');
@@ -426,7 +427,9 @@ addEventListener('keydown', (e) => {
   if (e.code === 'ArrowLeft' || e.code === 'KeyA') pickColor(colorIndex - 1);
   else if (e.code === 'ArrowRight' || e.code === 'KeyD') pickColor(colorIndex + 1);
 });
-$('again').onclick = () => { if (wallet.balance >= ECONOMY.ANTE) startRace(); else goMenu(); };
+$('again').onclick = () => {
+  if (refillIfBroke()) { $('res-balance').textContent = fmt(wallet.balance); dressButton('again', 'RACE AGAIN'); } else startRace();
+};
 $('garage').onclick = goMenu;
 // ---------- Shop ----------
 let shopConfirm = null; // the item waiting for a second tap, when buying it leaves less than the bet
@@ -475,7 +478,21 @@ function showShop(open) {
 $('open-shop').onclick = () => { sfx.uiClick(); showShop(true); };
 $('shop-back').onclick = () => { sfx.uiClick(); showShop(false); };
 
-$('refill').onclick = () => { wallet.balance = wallet.balance + ECONOMY.REFILL_AMOUNT; renderMenu(); };
+// The big button races when the player can cover the bet, and otherwise hands out
+// the free refill, on the spot, so running dry is never a dead end.
+function dressButton(id, label) {
+  const broke = mainButton(wallet.balance).action === 'refill';
+  $(id).classList.toggle('refill', broke);
+  $(id).innerHTML = broke
+    ? `OUT OF CREDITS <small>TAP FOR ${fmt(ECONOMY.REFILL_AMOUNT)} FREE</small>`
+    : `${label} <small>BET ${fmt(ECONOMY.ANTE)}</small>`;
+}
+function refillIfBroke() {
+  if (mainButton(wallet.balance).action !== 'refill') return false;
+  wallet.balance = wallet.balance + ECONOMY.REFILL_AMOUNT;
+  sfx.coins(8);
+  return true;
+}
 // Browsers only allow sound after the player touches the page: the first tap or key
 // starts the music, and every button gets a click.
 for (const ev of ['pointerdown', 'touchend', 'click', 'keydown']) addEventListener(ev, () => sfx.initAudio(), { capture: true, passive: true });
@@ -518,7 +535,7 @@ function showResults() {
   $('res-net').className = net >= 0 ? 'up' : 'down';
   $('res-balance').textContent = fmt(wallet.balance);
   for (const el of document.querySelectorAll('.ante')) el.textContent = fmt(ECONOMY.ANTE);
-  $('again').disabled = false;
+  dressButton('again', 'RACE AGAIN');
   show('results');
 }
 

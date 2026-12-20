@@ -1,8 +1,8 @@
 // Bot riders. Every so often each bot tries a few steering plans in a quick
 // look-ahead and keeps the one that survives longest, with a pull toward pickups.
 // Skill (0..1) sets how far ahead it looks, how fast it reacts and how often it slips.
-import { BIKE, PICKUPS, HOP } from '../config.js';
-import { hitsSomething } from './race.js';
+import { BIKE, PICKUPS, HOP, SLIP } from '../config.js';
+import { hitsSomething, nearestWall, slipGain } from './race.js';
 
 const PLANS = [
   [-1, -1], [0, 0], [1, 1],
@@ -23,7 +23,7 @@ function nearPredictedWall(o, t, s, x) {
   return Math.abs(x - (o.x + (ex - o.x) * u)) < 1.1;
 }
 
-function simulatePlan(race, b, plan, horizon, dt, others) {
+function simulatePlan(race, b, plan, horizon, dt, others, slipWant = 0) {
   const R = race.R;
   const thMax = race.track.thMax;
   let s = b.s, th = b.th, om = b.om;
@@ -39,6 +39,11 @@ function simulatePlan(race, b, plan, horizon, dt, others) {
     s += b.v * dt;
     if (hitsSomething(race, b, s0, x0, s, th * R, 0)) return -1000 + t * 100;
     for (const o of others) if (nearPredictedWall(o, t, s, th * R)) return -600 + t * 100;
+    // Slipstream is worth riding beside, from a safe distance.
+    if (slipWant > 0) {
+      const w = nearestWall(race, b, s, th * R, SLIP.RANGE);
+      if (w && w.d >= SLIP.BOT_MARGIN) score += slipGain(w.d) * slipWant * dt;
+    }
     for (const p of race.pickups) {
       if (p.pair !== null && b.takenPairs.has(p.pair)) continue;
       if (Math.abs(p.s - s) < PICKUPS.RADIUS_S && Math.abs((p.th - th) * R) < PICKUPS.RADIUS_X) score += 25;
@@ -88,7 +93,7 @@ export function botInput(race, b, brain) {
   }
   let best = PLANS[1], bestScore = -Infinity;
   for (const plan of PLANS) {
-    let sc = simulatePlan(race, b, plan, horizon, 1 / 30, others);
+    let sc = simulatePlan(race, b, plan, horizon, 1 / 30, others, skill * SLIP.BOT_WANT / horizon);
     if (plan === brain.plan) sc += 2; // don't dither
     sc += (rand() - 0.5) * 6;          // personality
     if (sc > bestScore) { bestScore = sc; best = plan; }

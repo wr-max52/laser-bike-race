@@ -19,6 +19,7 @@ import { ChaseCam } from './render/camera.js';
 import { BikePreview } from './render/preview.js';
 import { initInput, onTap, steer, tiltSupported, tiltWanted, tiltActive, enableTilt, disableTilt, recenterTilt, tiltSensitivity, setTiltSensitivity, bindTouch, setJumpZone, jumpPressed, usedJump } from './input.js';
 import { HopFx } from './render/hopfx.js';
+import { SlipFx } from './render/slipfx.js';
 import * as sfx from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -63,6 +64,7 @@ const chase = new ChaseCam(camera);
 const world = new World(scene);
 const actors = new Actors(scene);
 const hopFx = new HopFx(scene);
+const slipFx = new SlipFx(scene, camera);
 
 // Neon glow. The scene is drawn into a multisampled buffer so edges come out smooth.
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: PHONE ? 2 : 4 }));
@@ -566,6 +568,10 @@ function updateHud(dt) {
   const pw = [];
   if (watched.alive && watched.boost > 0) pw.push('<span class="pw boost">BOOST</span>');
   if (watched.alive && watched.shield) pw.push('<span class="pw shield">SHIELD</span>');
+  // Slipstream shows in three steps, so the page only changes when the step does.
+  const slipStep = watched.alive ? Math.min(3, Math.ceil(watched.slip * 3 - 0.15)) : 0;
+  if (slipStep > 0) pw.push(`<span class="pw slip s${slipStep}">SLIPSTREAM ${'›'.repeat(slipStep)}</span>`);
+  put('hud-speedbar', 'slip', slipStep > 0 && !(watched.boost > 0));
   put('hud-powers', 'html', pw.join(''));
 
   if (bannerTimer > 0) {
@@ -764,6 +770,7 @@ function frame(now) {
 
   actors.update(race, now / 1000, dt, view);
   hopFx.update(race, dt, view);
+  slipFx.update(race, dt, view, wreckAt ? null : follow);
   world.update(camera, now / 1000);
   if (mode === 'menu') preview.render(now / 1000, dt);
 
@@ -776,8 +783,9 @@ function frame(now) {
         speed: fb.v, boost: fb.boost > 0, air: fb.air, steer: fb.om, t: race.t,
         countdown: race.phase === 'countdown', level: fb.id === PLAYER ? 1 : 0.6,
       });
+      sfx.slipSet(fb.slip * (fb.id === PLAYER ? 1 : 0.6));
       if (race.phase === 'racing') passSounds(fb);
-    } else sfx.engineSet({ level: 0 });
+    } else { sfx.engineSet({ level: 0 }); sfx.slipSet(0); }
     if (race.phase === 'finished') {
       resultsTimer += dt;
       if (resultsTimer > 1.5) { resultsTimer = 0; showResults(); }
@@ -786,7 +794,8 @@ function frame(now) {
 
   // Widen the view while the watched bike is boosting.
   const boosting = fb && fb.alive && fb.boost > 0;
-  fovKick += ((boosting ? 12 : 0) - fovKick) * Math.min(1, dt * 4);
+  const slipping = fb && fb.alive ? fb.slip : 0;
+  fovKick += ((boosting ? 12 : 0) + slipping * 7 - fovKick) * Math.min(1, dt * 4);
   if (Math.abs(camera.fov - (baseFov + fovKick)) > 0.05) { camera.fov = baseFov + fovKick; camera.updateProjectionMatrix(); }
 
   composer.render(dt);

@@ -125,8 +125,21 @@ export const HOP = {
 
 // The finish line: far enough that reaching it inside the 60 seconds is rare.
 // At base speed a bike covers about 3,360 m (the average of BIKE.SPEED_START and
-// SPEED_END, 56 m/s, for 60 s). Boosts add a lot: bot leaders usually reach about 4,200 m.
+// SPEED_END, 56 m/s, for 60 s). Boosts add a lot: bot leaders usually reach about 4,200 m with boosts and slipstream.
 export const FINISH = {
-  DISTANCE: 4400,          // meters from the start grid to the line. In 300 bot races the leader's best at 60 s was 4,394 m.
+  DISTANCE: 4500,          // meters from the start grid to the line. In 300 bot races the leader's best at 60 s was 4,492 m.
   BONUS: 2500,             // credits for the first rider across, on top of the normal payout
+};
+
+// Slipstream: riding beside a rival's laser wall gives speed, and the closer the more.
+// The gain is zero at RANGE and rises smoothly to full just outside the wall's wreck
+// distance (TRAIL.HALF_WIDTH). Touching the wall still wrecks.
+export const SLIP = {
+  RANGE: 4.5,              // meters to the side of a wall where the gain starts
+  SPEED: 14,               // m/s added at full gain (a boost adds PICKUPS.BOOST_SPEED)
+  CURVE: 1.4,              // above 1, the last meter is worth more than the first
+  BUILD: 3,                // how fast the gain builds, per second
+  FADE: 1.5,               // how fast it fades after leaving the wall
+  BOT_MARGIN: 1.3,         // bots chase slipstream but stay at least this far from the wall
+  BOT_WANT: 10,            // how much the best bot values full slipstream when choosing a line
 };

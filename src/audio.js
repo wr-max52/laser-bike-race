@@ -435,7 +435,29 @@ export function engineSet({ speed = 48, boost = false, air = false, steer = 0, t
   set(e.level.gain, level * 0.15, 0.06);
 }
 
+// Slipstream: a rushing, rising hiss that follows the gain (0..1). One voice, kept
+// running quietly once it has been needed, so it never clicks in or out.
+let slip = null;
+export function slipSet(amount) {
+  if (!ctx || (!slip && amount < 0.02)) return;
+  if (!slip) {
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuf; src.loop = true;
+    const fl = ctx.createBiquadFilter();
+    fl.type = 'bandpass'; fl.Q.value = 2.2;
+    const g = ctx.createGain();
+    g.gain.value = 0;
+    src.connect(fl).connect(g).connect(sfxBus);
+    src.start();
+    slip = { fl, g };
+  }
+  const now = ctx.currentTime;
+  slip.g.gain.setTargetAtTime(0.32 * amount, now, 0.08);
+  slip.fl.frequency.setTargetAtTime(900 + 3600 * amount, now, 0.08);
+}
+
 export function engineStop() {
+  slipSet(0);
   if (!engine) return;
   const e = engine;
   engine = null;

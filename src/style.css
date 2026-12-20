@@ -314,3 +314,15 @@ body.touch .screen { padding-top: calc(max(16px, env(safe-area-inset-top)) + 46p
 @media (prefers-reduced-motion: reduce) {
   .glitch, .blink { animation: none; }
 }
+
+/* Track pictures are taken the first time the picker opens. */
+.thumb-wait {
+  display: block; width: 100%; aspect-ratio: 16 / 9;
+  background: linear-gradient(100deg, #0a0520 40%, #1c1146 50%, #0a0520 60%) 0 0 / 300% 100%;
+  animation: thumb-wait 1s linear infinite;
+}
+@keyframes thumb-wait { from { background-position: 100% 0; } to { background-position: 0 0; } }
+
+/* Phones: a soft glow filter over a panel is re-blurred every time anything inside it
+   moves (the turning bike moves every frame). The neon frame carries the look alone. */
+body.touch .panel { filter: none; }

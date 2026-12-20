@@ -3,6 +3,8 @@
 // Everything is drawn from a fixed seed so the art is the same on every load.
 import * as THREE from 'three';
 
+const PHONE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+
 export function canvasTex(w, h, draw, { repeat = true, scale = 8 } = {}) {
   const c = document.createElement('canvas');
   c.width = w * scale; c.height = h * scale;
@@ -14,7 +16,7 @@ export function canvasTex(w, h, draw, { repeat = true, scale = 8 } = {}) {
   t.magFilter = THREE.LinearFilter;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.generateMipmaps = true;
-  t.anisotropy = 8; // keeps the deck sharp where it stretches away from the camera
+  t.anisotropy = PHONE ? 4 : 8; // keeps the deck sharp where it stretches away from the camera
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }

@@ -8,6 +8,7 @@
 //   flame  boost exhausts, one child per thruster
 // Dark lit panels carry bright unlit neon; the glow pass makes the neon bloom.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { COLORS } from '../config.js';
 import { panelTexture, treadTexture, wheelFaceTexture, glowTexture } from './textures.js';
 
@@ -446,6 +447,58 @@ const DESIGNS = {
 const additive = (color, opacity) =>
   new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false });
 
+// A machine is modelled from dozens of small parts. Once built, every part that never
+// moves on its own is welded into one mesh per material, so a bike costs a handful of
+// draws instead of sixty. Parts that spin (anything with userData.spin) are left alone
+// and welded separately.
+function weld(container) {
+  container.updateWorldMatrix(true, true);
+  const inv = new THREE.Matrix4().copy(container.matrixWorld).invert();
+  const byMat = new Map(), parts = [], loose = [];
+  const visit = (o) => {
+    if (o !== container && o.userData.spin) {
+      if (o.parent.isMesh || o.parent.isLineSegments) loose.push(o);
+      return;
+    }
+    if (o !== container && (o.isMesh || o.isLineSegments) && !Array.isArray(o.material)) parts.push(o);
+    else if (o !== container && (o.isSprite || o.isMesh || o.isLine || o.isPoints)) loose.push(o);
+    for (const c of o.children) visit(c);
+  };
+  visit(container);
+  for (const o of parts) {
+    const rel = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+    let geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    for (const name of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(name)) geo.deleteAttribute(name);
+    const count = geo.attributes.position.count;
+    if (o.isMesh) {
+      if (!geo.attributes.normal) geo.computeVertexNormals();
+      if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+    } else { geo.deleteAttribute('normal'); geo.deleteAttribute('uv'); }
+    geo.applyMatrix4(rel);
+    if (o.isMesh && rel.determinant() < 0) {
+      // A mirrored part: put its triangles back the right way round.
+      for (const attr of Object.values(geo.attributes)) {
+        const arr = attr.array, n = attr.itemSize;
+        for (let t = 0; t + 2 < count; t += 3) for (let k = 0; k < n; k++) {
+          const a = (t + 1) * n + k, b = (t + 2) * n + k, tmp = arr[a];
+          arr[a] = arr[b]; arr[b] = tmp;
+        }
+      }
+    }
+    const key = o.material.uuid + (o.isMesh ? 'm' : 'l');
+    if (!byMat.has(key)) byMat.set(key, { mat: o.material, line: !o.isMesh, geos: [] });
+    byMat.get(key).geos.push(geo);
+  }
+  // Sprites and other one-offs keep their place; the welded parts go.
+  for (const o of loose) if (o.parent !== container) container.attach(o);
+  for (const o of parts) { o.removeFromParent(); o.geometry.dispose(); }
+  for (const { mat, line, geos } of byMat.values()) {
+    const geo = geos.length > 1 ? mergeGeometries(geos) : geos[0];
+    if (geos.length > 1) for (const g of geos) g.dispose();
+    container.add(line ? new THREE.LineSegments(geo, mat) : new THREE.Mesh(geo, mat));
+  }
+}
+
 export function designFor(hex) {
   const c = COLORS.find((x) => x.hex === hex);
   return c && DESIGNS[c.design] ? c.design : 'spectre';
@@ -459,6 +512,8 @@ export function makeBike(hex) {
   root.add(lean);
 
   const { wheels, exhausts, hover = false } = DESIGNS[design](k, lean);
+  weld(lean);
+  for (const w of wheels) if (!w.isMesh) weld(w);
 
   // Boost exhaust: a hot core inside a colored plume, one per thruster.
   const flame = new THREE.Group();

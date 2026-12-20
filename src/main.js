@@ -34,11 +34,16 @@ const wallet = {
 };
 let colorIndex = Math.min(COLORS.length - 1, Number(localStorage.getItem('lbr.color')) || 0);
 
-// ---------- Renderer: native screen resolution, anti-aliased ----------
+// ---------- Renderer ----------
+// Phones have very dense screens and much less graphics power than a laptop. They
+// start at 1.5x (still sharp at arm's length) with a lighter glow pass; everything
+// then drops a step at a time if the device can't hold its frame rate.
 const canvas = $('game');
+const PHONE = matchMedia('(pointer: coarse)').matches;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-const MAX_RATIO = Math.min(window.devicePixelRatio || 1, 2);
-let pixelRatio = MAX_RATIO; // drops a step at a time if the device can't hold its frame rate
+const MAX_RATIO = Math.min(window.devicePixelRatio || 1, PHONE ? 1.5 : 2);
+const MIN_RATIO = Math.min(MAX_RATIO, PHONE ? 0.75 : 1);
+let pixelRatio = MAX_RATIO;
 renderer.setPixelRatio(pixelRatio);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#05010d');
@@ -58,9 +63,13 @@ const world = new World(scene);
 const actors = new Actors(scene);
 
 // Neon glow. The scene is drawn into a multisampled buffer so edges come out smooth.
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: PHONE ? 2 : 4 }));
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.8, 0.35, 0.6);
+// The glow is a blur, so it can be worked out on a smaller picture and nobody can tell.
+const BLOOM_SCALE = PHONE ? 0.5 : 1;
+const bloomSize = bloom.setSize.bind(bloom);
+bloom.setSize = (w, h) => bloomSize(Math.max(64, Math.round(w * BLOOM_SCALE)), Math.max(64, Math.round(h * BLOOM_SCALE)));
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 let baseFov = 70;
@@ -97,7 +106,7 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
-if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
+if (PHONE) document.body.classList.add('touch');
 
 // ---------- Tilt steering toggle (phones) ----------
 function renderTilt() {
@@ -160,6 +169,8 @@ function setupRace(seed, racers) {
   before.clear();
   view.clear();
   heard = null;
+  pace.hold = performance.now() + 1500; // building a track stalls a few frames; don't count them
+  pace.n = pace.sum = 0;
 }
 
 // Attract mode: in the garage the bots (and a bot riding your color) race behind the menu.
@@ -222,8 +233,15 @@ function pickColor(i) {
 // ---------- Track picker ----------
 // A small picture of each circuit, rendered once from the real scene: the same stretch
 // of the same track, a few bikes on it, a roadblock ahead.
-const thumbs = {};
+const THUMBS_KEY = 'lbr.thumbs.3';
+let thumbs = null;
+try { thumbs = JSON.parse(localStorage.getItem(THUMBS_KEY)); } catch { /* no saved pictures */ }
+if (!thumbs || THEMES.some((t) => !thumbs[t.id])) thumbs = null;
+
+// Taken the first time the picker is opened (and remembered), not while the game loads.
 function shootThumbs() {
+  const showing = theme;
+  thumbs = {};
   const W = 320, H = 180;
   const shot = document.createElement('canvas');
   shot.width = W; shot.height = H;
@@ -238,7 +256,7 @@ function shootThumbs() {
   camera.aspect = W / H; camera.fov = 72; camera.updateProjectionMatrix();
   for (const t of THEMES) {
     applyTheme(t);
-    world.build(demo);
+    world.build(demo, { from: at - 40, to: at + 520 });
     actors.build(demo);
     actors.update(demo, 0, 0);
     chase.ready = false;
@@ -248,8 +266,11 @@ function shootThumbs() {
     ctx.drawImage(renderer.domElement, 0, 0, W, H);
     thumbs[t.id] = shot.toDataURL('image/jpeg', 0.86);
   }
-  theme = null;
+  try { localStorage.setItem(THUMBS_KEY, JSON.stringify(thumbs)); } catch { /* storage full or off */ }
   resize();
+  // Back to the race that was running behind the menu.
+  applyTheme(showing);
+  startDemo();
 }
 
 function renderTracks() {
@@ -261,7 +282,7 @@ function renderTracks() {
     b.className = 'track-card';
     b.style.setProperty('--c', t.accent);
     b.disabled = wallet.balance < ECONOMY.ANTE;
-    b.innerHTML = `<img alt="" src="${thumbs[t.id] || ''}" /><b>${t.name}</b><span>${t.tag}</span>`;
+    b.innerHTML = `${thumbs ? `<img alt="" src="${thumbs[t.id]}" />` : '<i class="thumb-wait"></i>'}<b>${t.name}</b><span>${t.tag}</span>`;
     b.onclick = () => startRace(t.id);
     list.appendChild(b);
   }
@@ -305,7 +326,17 @@ function goMenu() {
 }
 
 $('start').onclick = () => startRace('random');
-$('pick-track').onclick = () => { renderTracks(); show('tracks'); };
+$('pick-track').onclick = () => {
+  renderTracks();
+  show('tracks');
+  if (thumbs) return;
+  // Let the picker appear first, then take the pictures.
+  setTimeout(() => {
+    if (thumbs || mode !== 'menu' || $('tracks').classList.contains('hidden')) return;
+    shootThumbs();
+    renderTracks();
+  }, 60);
+};
 $('tracks-back').onclick = () => show('menu');
 $('prev-bike').onclick = () => pickColor(colorIndex - 1);
 $('next-bike').onclick = () => pickColor(colorIndex + 1);
@@ -406,51 +437,66 @@ addEventListener('keydown', (e) => {
 let lastCount = null;
 let lastTick = null;
 let bannerTimer = 0;
+let spectating = '';
 function banner(html, secs = 1.4) {
   $('banner').innerHTML = html;
   bannerTimer = secs;
 }
 
+// The HUD is checked every frame but the page is only touched when a value changes:
+// rewriting text that hasn't changed still makes a phone lay the page out again.
+const shown = new Map();
+const els = new Map();
+const el = (id) => els.get(id) || (els.set(id, $(id)), els.get(id));
+function put(id, prop, value) {
+  const key = id + '.' + prop;
+  if (shown.get(key) === value) return;
+  shown.set(key, value);
+  if (prop === 'width') el(id).style.width = value;
+  else if (prop === 'text' || prop === 'html') el(id)[prop === 'text' ? 'textContent' : 'innerHTML'] = value;
+  else el(id).classList.toggle(prop, value);
+}
+
 function updateHud(dt) {
   const me = race.bikes.find((b) => b.id === PLAYER);
   const left = Math.max(0, RACE.DURATION - Math.max(0, race.t));
-  $('hud-time').textContent = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
-  $('hud-alive').textContent = `${aliveCount(race)}/${race.bikes.length}`;
+  put('hud-time', 'text', `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`);
+  put('hud-alive', 'text', `${aliveCount(race)}/${race.bikes.length}`);
 
   const held = pressed();
-  $('pad-left').classList.toggle('on', held.left);
-  $('pad-right').classList.toggle('on', held.right);
+  put('pad-left', 'on', !!held.left);
+  put('pad-right', 'on', !!held.right);
 
-  const cd = $('countdown');
   if (race.phase === 'countdown') {
     const n = Math.ceil(-race.t);
     if (n !== lastCount) { lastCount = n; sfx.count(); }
-    cd.textContent = n;
+    put('countdown', 'text', String(n));
   } else if (race.t < 0.8) {
     if (lastCount !== 0) { lastCount = 0; sfx.go(); sfx.musicScene('race'); }
-    cd.textContent = 'GO!';
-  } else cd.textContent = '';
+    put('countdown', 'text', 'GO!');
+  } else put('countdown', 'text', '');
   const secs = Math.ceil(left);
   if (race.phase === 'racing' && secs <= 5 && secs > 0 && secs !== lastTick) { lastTick = secs; sfx.tick(); }
 
   const watched = race.bikes.find((b) => b.id === follow) || me;
-  $('hud-speed').innerHTML = `${Math.round(watched.v * 3.6)} <small>KM/H</small>`;
-  $('hud-speedbar').style.width = `${Math.round(Math.min(1, Math.max(0, (watched.v - 30) / 68)) * 100)}%`;
-  $('hud-speedbar').classList.toggle('boost', watched.alive && watched.boost > 0);
+  put('hud-speed', 'html', `${Math.round(watched.v * 3.6)} <small>KM/H</small>`);
+  put('hud-speedbar', 'width', `${Math.round(Math.min(1, Math.max(0, (watched.v - 30) / 68)) * 100)}%`);
+  put('hud-speedbar', 'boost', watched.alive && watched.boost > 0);
   const pw = [];
   if (watched.alive && watched.boost > 0) pw.push('<span class="pw boost">BOOST</span>');
   if (watched.alive && watched.shield) pw.push('<span class="pw shield">SHIELD</span>');
-  $('hud-powers').innerHTML = pw.join('');
+  put('hud-powers', 'html', pw.join(''));
 
   if (bannerTimer > 0) {
     bannerTimer -= dt;
     if (bannerTimer <= 0) $('banner').innerHTML = '';
   }
-  $('skip').classList.toggle('hidden', me.alive || race.phase !== 'racing');
+  put('skip', 'hidden', me.alive || race.phase !== 'racing');
   if (!me.alive && !wreckAt && follow !== PLAYER && race.phase === 'racing') {
     const f = race.bikes.find((b) => b.id === follow);
     const how = document.body.classList.contains('touch') ? 'tap to switch rider' : '◀ ▶ switch rider · SPACE skip';
-    $('banner').innerHTML = `SPECTATING ${f ? f.name : ''}<small>${how}</small>`;
+    const html = `SPECTATING ${f ? f.name : ''}<small>${how}</small>`;
+    if (spectating !== html || !$('banner').firstChild) $('banner').innerHTML = spectating = html;
     bannerTimer = 0;
   }
 }
@@ -528,15 +574,40 @@ function passSounds(f) {
 
 // ---------- Main loop ----------
 let last = performance.now();
-let slow = 0; // seconds spent below ~27 fps (a phone capped at 30 fps doesn't count)
+let booted = false;
+
+// Frame rate comes before sharpness. Every second of play the average frame time is
+// checked; if the device is missing 60 fps the picture is drawn a step smaller. If a
+// step buys nothing (a phone in low-power mode is capped at 30 fps whatever is drawn),
+// the step is undone and the picture is left alone.
+const pace = { n: 0, sum: 0, hold: 3000, before: 0, from: 0, done: false };
+function keepPace(raw, now) {
+  if (pace.done || now < pace.hold) return;
+  if (raw > 0.25) { pace.n = pace.sum = 0; return; } // tab was in the background
+  pace.sum += raw;
+  if (++pace.n < 60) return;
+  const avg = pace.sum / pace.n;
+  pace.n = pace.sum = 0;
+  if (pace.from) {
+    const helped = avg < pace.before * 0.93;
+    if (!helped) { pixelRatio = pace.from; pace.done = true; resize(); return; }
+    pace.from = 0;
+  }
+  if (avg > 1 / 52 && pixelRatio > MIN_RATIO) {
+    pace.before = avg;
+    pace.from = pixelRatio;
+    pixelRatio = Math.max(MIN_RATIO, pixelRatio - 0.25);
+    pace.hold = now + 700;
+    resize();
+  }
+}
+
 function frame(now) {
   requestAnimationFrame(frame);
   const raw = (now - last) / 1000;
   const dt = Math.min(0.05, raw);
   last = now;
-  // Slow device: trade a little sharpness for a smooth frame rate.
-  if (raw < 0.25 && now > 5000) slow =raw > 1 / 27 ? slow + raw : Math.max(0, slow - raw * 2);
-  if (slow > 2 && pixelRatio > 1) { pixelRatio = Math.max(1, pixelRatio - 0.25); slow = 0; resize(); }
+  keepPace(raw, now);
   if (!race) return;
 
   if (mode === 'race' || mode === 'menu') {
@@ -618,15 +689,25 @@ function frame(now) {
   if (Math.abs(camera.fov - (baseFov + fovKick)) > 0.05) { camera.fov = baseFov + fovKick; camera.updateProjectionMatrix(); }
 
   composer.render(dt);
+
+  // The first picture is on screen: lift the loading screen.
+  if (!booted) {
+    booted = true;
+    const cover = $('loading');
+    cover.classList.add('done');
+    setTimeout(() => cover.remove(), 500);
+  }
 }
 
-// Wait briefly for the display fonts so the track signs are drawn with them.
+// Wait briefly for the display fonts so the track signs are drawn with them. The
+// loading screen is already up (it is plain HTML), so let it paint before the track
+// is built.
 const fontsReady = Promise.all([document.fonts.load('900 17px Orbitron'), document.fonts.load('8.5px "Share Tech Mono"')]).catch(() => {});
-Promise.race([fontsReady, new Promise((r) => setTimeout(r, 1500))]).then(() => {
-  shootThumbs();
+const painted = new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+Promise.all([Promise.race([fontsReady, new Promise((r) => setTimeout(r, 1000))]), painted]).then(() => {
   goMenu();
   requestAnimationFrame(frame);
 });
 
 // Handy for debugging in the console.
-window.__game = { get race() { return race; }, get mode() { return mode; }, get theme() { return theme; }, get follow() { return follow; }, wallet, startRace, actors, camera };
+window.__game = { get race() { return race; }, get mode() { return mode; }, get theme() { return theme; }, get follow() { return follow; }, wallet, startRace, actors, camera, renderer, get pixelRatio() { return pixelRatio; } };

@@ -3,7 +3,9 @@
 import * as THREE from 'three';
 import { makeBike, disposeBike, spinWheels } from './bike.js';
 import { deckTexture } from './textures.js';
-import { applyFinish } from './looks.js';
+import { applyFinish, TRAIL_STYLES } from './looks.js';
+import { Blasts } from './blast.js';
+import { TRAIL, FX } from '../config.js';
 
 export class BikePreview {
   constructor(canvas) {
@@ -42,6 +44,74 @@ export class BikePreview {
     }
     this.model = null;
     this.w = this.h = 0;
+
+    // A short stretch of laser wall behind the bike, in the wall style being worn or tried.
+    const W = FX.PREVIEW, n = W.WALL_STEPS;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 18), 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 24), 4).setUsage(THREE.DynamicDrawUsage));
+    const pos = geo.attributes.position.array;
+    const z = (i) => W.WALL_FROM + (i / n) * W.WALL_LENGTH;
+    for (let i = 0; i < n; i++) {
+      const a = z(i), b = z(i + 1), h = TRAIL.HEIGHT * W.WALL_SCALE;
+      pos.set([0, 0.02, a, 0, 0.02, b, 0, h, a, 0, h, a, 0, 0.02, b, 0, h, b], i * 18);
+    }
+    this.wall = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+      vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    }));
+    this.turn.add(this.wall);
+    this.angle = 2.4;
+    this.posed = false;
+    this.trail = 'standard';
+    this.base = new THREE.Color('#ffffff');
+    this.tint = new THREE.Color();
+
+    // Wreck effects play small, on the pad.
+    this.blastGroup = new THREE.Group();
+    this.blastGroup.scale.setScalar(W.BLAST_SCALE);
+    this.blastGroup.position.y = 0.8;
+    this.turn.add(this.blastGroup);
+    this.blasts = new Blasts(this.blastGroup);
+    this.wreck = null;   // the wreck effect on show, replayed until cleared
+    this.wreckT = 0;
+  }
+
+  // In the shop the bike stops turning and stands side on, so its wall can be seen.
+  pose(on) {
+    this.posed = !!on;
+  }
+
+  // Which wall style trails the bike.
+  setTrail(look) {
+    this.trail = look || 'standard';
+  }
+
+  // Play a wreck effect now, and again every few seconds. Null stops it.
+  setWreck(look) {
+    this.wreck = look || null;
+    this.wreckT = 0;
+    this.blasts.clear();
+    if (this.model) this.model.root.visible = true;
+  }
+
+  paintWall(time) {
+    const W = FX.PREVIEW, n = W.WALL_STEPS, col = this.wall.geometry.attributes.color.array;
+    const style = TRAIL_STYLES[this.trail];
+    let v = 0;
+    const put = (i, top) => {
+      // The wall streams back from the bike as it would in a race, and fades out at its far end.
+      const s = -(i / n) * W.WALL_METERS + time * W.WALL_SPEED;
+      let c = this.base;
+      if (style) { style(this.tint, this.base, s, time, top); c = this.tint; }
+      // Bright along the top edge and see-through below it, like the real thing.
+      const lift = top ? 0.18 : 0;
+      col[v++] = Math.min(1, c.r + lift);
+      col[v++] = Math.min(1, c.g + lift);
+      col[v++] = Math.min(1, c.b + lift);
+      col[v++] = Math.pow(1 - i / n, 0.6) * Math.min(1, i / 2) * (top ? 1 : 0.78);
+    };
+    for (let i = 0; i < n; i++) { put(i, false); put(i + 1, false); put(i, true); put(i, true); put(i + 1, false); put(i + 1, true); }
+    this.wall.geometry.attributes.color.needsUpdate = true;
   }
 
   set(hex, finish) {
@@ -50,6 +120,7 @@ export class BikePreview {
     applyFinish(this.model, finish);
     this.model.flame.visible = false;
     this.turn.add(this.model.root);
+    this.base.set(hex);
     this.ringMat.color.set(hex);
     this.rim.color.set(hex);
     this.canvas.style.setProperty('--glow', hex);
@@ -63,12 +134,33 @@ export class BikePreview {
       this.renderer.setSize(w, h, false);
       this.camera.aspect = w / h;
       // Pull back on narrow bays so the whole bike stays in frame.
-      this.camera.position.z = 5.0 * Math.max(1, 1.6 / this.camera.aspect);
+      this.camera.position.z = FX.PREVIEW.CAMERA * Math.max(1, 1.6 / this.camera.aspect);
       this.camera.updateProjectionMatrix();
     }
-    this.turn.rotation.y = time * 0.6 + 2.4;
+    const W0 = FX.PREVIEW;
+    if (this.posed) {
+      // Ease round to the nearest side-on view, then sway a little.
+      const want = W0.POSE_ANGLE + Math.sin(time * 0.6) * W0.POSE_SWAY;
+      let d = (want - this.angle) % (Math.PI * 2);
+      if (d > Math.PI) d -= Math.PI * 2; else if (d < -Math.PI) d += Math.PI * 2;
+      this.angle += d * (1 - Math.exp(-dt * 5));
+    } else this.angle += dt * 0.6;
+    this.turn.rotation.y = this.angle;
+    this.turn.position.x += ((this.posed ? W0.POSE_SHIFT : 0) - this.turn.position.x) * (1 - Math.exp(-dt * 5));
     spinWheels(this.model, dt * 5);
     if (this.model.hover) this.model.lean.position.y = 0.06 + Math.sin(time * 3) * 0.05;
+    this.paintWall(time);
+    // A wreck effect on show: the bike blows, stays gone a moment, then comes back for the next one.
+    if (this.wreck) {
+      const W = FX.PREVIEW;
+      if (this.wreckT <= 0) {
+        this.blasts.explode(new THREE.Vector3(), this.base, new THREE.Quaternion(), this.wreck);
+        this.wreckT = W.BLAST_EVERY;
+      }
+      this.wreckT -= dt;
+      this.model.root.visible = this.wall.visible = this.wreckT < W.BLAST_EVERY - W.BLAST_GONE;
+    } else this.wall.visible = true;
+    this.blasts.update(dt);
     this.renderer.render(this.scene, this.camera);
   }
 }

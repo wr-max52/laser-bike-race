@@ -31,7 +31,7 @@ export const TRAIL_STYLES = {
 // tyres stay rubber and glowing parts (unlit materials) are never touched, so the
 // bike keeps its color identity. The rider's suit is kept apart from the bodywork;
 // only their armour takes the finish.
-const FINISHES = {
+export const FINISHES = {
   midnight: { hull: '#050508', paint: '#101018', dark: '#020204', steel: '#08080c', metal: '#2a2c3a', suit: '#060609' },
   chrome: { hull: '#7d84a8', paint: '#a4abd0', dark: '#3a3f5c', steel: '#565c7c', metal: '#b8bede', suit: '#1c1e30' },
   gold: { hull: '#a87a14', paint: '#d2a02a', dark: '#553a0a', steel: '#6e4e10', metal: '#e0c070', suit: '#241a0c' },

@@ -4,14 +4,19 @@
 import * as THREE from 'three';
 import { basisAt } from './world.js';
 import { glowTexture } from './textures.js';
+import { wallTint } from './looks.js';
 
 const RINGS = 10;
 const JETS = 8;
 const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), up = new THREE.Vector3();
+const tint = new THREE.Color(), base = new THREE.Color();
 const additive = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false };
 
 export class HopFx {
-  constructor(scene) {
+  // `styleOf(id)` gives the wall style a bike wears (src/render/looks.js), so its hop
+  // glows in its wall's colors: fire for Ember, a shifting rainbow for Prism.
+  constructor(scene, styleOf = () => null) {
+    this.styleOf = styleOf;
     this.group = new THREE.Group();
     scene.add(this.group);
     const ringGeo = new THREE.TorusGeometry(1, 0.07, 4, 24).rotateX(Math.PI / 2);
@@ -40,18 +45,23 @@ export class HopFx {
     this.next = 0;
   }
 
+  // The color of a bike's wall right now, at `s` along the track.
+  tint(race, b, s) {
+    return wallTint(tint, this.styleOf(b.id), base.set(b.color), s, race.t);
+  }
+
   burst(race, b, { size, len, flash }) {
     if (!b) return;
     const r = this.rings[this.next++ % RINGS];
     const n = basisAt(race.track, b.s, b.th, b.h, pos, quat);
     r.ring.position.copy(pos).addScaledVector(up.set(n[0], n[1], n[2]), 0.12);
     r.ring.quaternion.copy(quat);
-    r.ring.material.color.set(b.color);
-    r.flash.material.color.set(flash);
+    r.ring.material.color.copy(this.tint(race, b, b.s));
+    r.flash.material.color.set(flash || r.ring.material.color);
     r.life = 0; r.len = len; r.grow = size;
     r.ring.visible = true;
   }
-  launch(race, b) { this.burst(race, b, { size: 3.2, len: 0.35, flash: b?.color }); }
+  launch(race, b) { this.burst(race, b, { size: 3.2, len: 0.35, flash: null }); }
   land(race, b) { this.burst(race, b, { size: 5, len: 0.45, flash: '#ffffff' }); }
 
   update(race, dt, view) {
@@ -77,9 +87,9 @@ export class HopFx {
       jet.position.copy(pos).addScaledVector(up.set(n[0], n[1], n[2]), hop + 0.25);
       jet.quaternion.copy(quat);
       jet.scale.set(1, hop + 0.2, 1);
-      jet.material.color.set(b.color);
+      jet.material.color.copy(this.tint(race, b, at.s));
       jet.material.opacity = 0.55 + Math.random() * 0.25;
-      jet.children[0].material.color.set(b.color);
+      jet.children[0].material.color.copy(jet.material.color);
       jet.children[0].scale.set(1.6, 1.6 / (hop + 0.2), 1);
       jet.visible = true;
     }

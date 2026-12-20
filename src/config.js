@@ -198,8 +198,8 @@ export const FX = {
     DRAG: 2.2,             // how fast they slow
     LIFE: [0.35, 0.9],     // seconds
     SIZE: 0.15,
-    GLOW: 1.5,             // brightness when new
-    HOT: '#ffd24a',
+    GLOW: 0.7,             // brightness when new; they add up where they overlap
+    HOT: '#ffb43a',
     COOL: '#ff2a00',
     BEHIND: 1.3,           // meters behind the bike's middle where they start
   },

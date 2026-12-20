@@ -68,7 +68,7 @@ camera.add(keyLight, keyLight.target);
 const chase = new ChaseCam(camera);
 const world = new World(scene);
 const actors = new Actors(scene);
-const hopFx = new HopFx(scene);
+const hopFx = new HopFx(scene, (id) => actors.bikes?.get(id)?.trail);
 const slipFx = new SlipFx(scene, camera);
 const floatFx = new FloatFx(scene);
 const shotFx = new ShotFx(scene);

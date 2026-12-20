@@ -91,8 +91,14 @@ function tiltSteer() {
   if (!tiltOn || tiltRaw === null || tiltNeutral === null) return 0;
   return tiltCurve(tiltRaw - tiltNeutral);
 }
-// What tilt alone is asking for right now, for the live bar in the settings menu.
-export const tiltValue = () => tiltSteer();
+
+// How hard a held side or key steers, 0..1, after `held` seconds. Low sensitivity eases
+// in, so a quick tap is a small correction; high sensitivity is full lock at once.
+export function pressCurve(held, sens = tiltSens) {
+  const ramp = INPUT.PRESS_RAMP_LOW * (1 - clamp01(sens));
+  if (ramp <= 0 || held >= ramp) return 1;
+  return INPUT.PRESS_START + (1 - INPUT.PRESS_START) * Math.max(0, held) / ramp;
+}
 
 // ---------- Keys and touch ----------
 export function initInput(el) {
@@ -108,6 +114,12 @@ export function initInput(el) {
   // No long-press menus or text selection on phones.
   addEventListener('contextmenu', (e) => e.preventDefault());
 
+  bindTouch(el);
+}
+
+// Holding the left or right half of `el`'s screen area steers. Used for the race
+// screen and for the try-it pad in the settings menu.
+export function bindTouch(el) {
   const side = (e) => (e.clientX < innerWidth / 2 ? -1 : 1);
   el.addEventListener('pointerdown', (e) => {
     pointers.set(e.pointerId, side(e));
@@ -129,9 +141,12 @@ export function pressed() {
   return { left: l, right: r };
 }
 
-// -1..1. Buttons give full lock; tilt gives anything in between.
+// -1..1. A held side or key climbs to full lock; tilt gives anything in between.
+let heldDir = 0, heldSince = 0;
 export function steer() {
   const { left, right } = pressed();
-  if (left || right) return (right ? 1 : 0) - (left ? 1 : 0);
+  const dir = (right ? 1 : 0) - (left ? 1 : 0);
+  if (dir !== heldDir) { heldDir = dir; heldSince = performance.now(); }
+  if (left || right) return dir * pressCurve((performance.now() - heldSince) / 1000);
   return tiltSteer();
 }

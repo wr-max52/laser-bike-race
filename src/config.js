@@ -95,12 +95,17 @@ export const COLORS = [
 
 export const BOT_NAMES = ['VOLT', 'NYX', 'RAZOR', 'HEX', 'ZERO', 'KIRA', 'BYTE', 'GLITCH', 'ION', 'RUNE'];
 
-// Steering input on phones. Tilt numbers are the sine of how far the phone is rolled.
+// Steering input. One sensitivity slider (0..1) covers tilt, touch and keys.
+// Tilt numbers are the sine of how far the phone is rolled.
 export const INPUT = {
   TILT_DEAD: 0.04,          // ignore tiny wobbles (about 2 degrees)
   TILT_FULL_LOW: 0.32,      // full lock with the sensitivity slider at its lowest (about 19 degrees)
   TILT_FULL_HIGH: 0.10,     // full lock with the slider at its highest (about 6 degrees)
   TILT_SENS_DEFAULT: 0.66,  // where the slider starts, 0..1: full lock at about 10 degrees
+  // Holding a side (or a key) starts at PRESS_START of full steering and climbs to full.
+  // The slider sets how long the climb takes: PRESS_RAMP_LOW seconds at its lowest, none at its highest.
+  PRESS_START: 0.5,
+  PRESS_RAMP_LOW: 0.3,
   HINT_RACES: 3,            // show the steering hint during the countdown of a player's first races
   HINT_TOUCH: 'HOLD THE LEFT OR RIGHT SIDE TO STEER',
   HINT_TILT: 'TILT STEER IS IN SETTINGS',

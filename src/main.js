@@ -505,6 +505,8 @@ function showShop(open) {
 }
 $('open-shop').onclick = () => { sfx.uiClick(); showShop(true); };
 $('shop-back').onclick = () => { sfx.uiClick(); showShop(false); };
+$('shop-close').onclick = () => { sfx.uiClick(); showShop(false); };
+addEventListener('keydown', (e) => { if (e.code === 'Escape' && !$('shop').classList.contains('hidden')) showShop(false); });
 
 // The big button races when the player can cover the bet, and otherwise hands out
 // the free refill, on the spot, so running dry is never a dead end.

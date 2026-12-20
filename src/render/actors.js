@@ -33,7 +33,7 @@ export class Actors {
       }));
       wall.frustumCulled = false;
       this.group.add(wall);
-      this.bikes.set(b.id, { model, wall, cap, wasAlive: true });
+      this.bikes.set(b.id, { model, wall, cap, wasAlive: true, lean: null, pitch: 0 });
     }
     this.pickups = new Map();
     this.pickupGeo = new THREE.OctahedronGeometry(0.9, 0);
@@ -54,18 +54,29 @@ export class Actors {
     this.scene.add(this.group);
   }
 
-  update(race, time, dtFrame) {
+  // `view` maps bike id -> { s, th, h, om } blended between the last two simulation
+  // ticks, so motion is smooth whatever the screen's refresh rate. Without it the
+  // bikes are drawn where the simulation last left them.
+  update(race, time, dtFrame, view = null) {
     const R = race.R;
+    const ease = 1 - Math.exp(-dtFrame * 14);
     const pos = new THREE.Vector3(), quat = new THREE.Quaternion();
     for (const b of race.bikes) {
       const a = this.bikes.get(b.id);
       const { model } = a;
+      const at = (view && view.get(b.id)) || b;
       if (b.alive) {
-        basisAt(race.track, b.s, b.th, b.h, pos, quat);
+        basisAt(race.track, at.s, at.th, at.h, pos, quat);
         model.root.position.copy(pos);
         model.root.quaternion.copy(quat);
-        model.lean.rotation.z = -b.om * 0.22;
-        model.lean.rotation.x = b.air ? Math.min(0.5, b.airTime * 1.2) : 0;
+        // Lean and nose-up ease toward their targets, so a bump or a landing
+        // doesn't snap the bike over in one frame.
+        const lean = -at.om * 0.22, pitch = b.air ? Math.min(0.5, b.airTime * 1.2) : 0;
+        if (a.lean === null) { a.lean = lean; a.pitch = pitch; }
+        a.lean += (lean - a.lean) * ease;
+        a.pitch += (pitch - a.pitch) * ease;
+        model.lean.rotation.z = a.lean;
+        model.lean.rotation.x = a.pitch;
         if (model.hover) model.lean.position.y = 0.06 + Math.sin(time * 5 + model.root.id) * 0.05;
         spinWheels(model, b.v * dtFrame);
         model.flame.visible = b.boost > 0;
@@ -77,7 +88,7 @@ export class Actors {
       if (a.wasAlive && !b.alive) this.explode(model.root.position.clone(), model.color, model.root.quaternion);
       model.root.visible = b.alive;
       a.wasAlive = b.alive;
-      this.updateWall(race, b, a, R);
+      this.updateWall(race, b, a, R, at);
     }
 
     // Pickups: add new, drop collected, spin all.
@@ -112,7 +123,7 @@ export class Actors {
     this.updateExplosions(dtFrame);
   }
 
-  updateWall(race, b, a, R) {
+  updateWall(race, b, a, R, at = b) {
     const posArr = a.wall.geometry.attributes.position.array;
     const colArr = a.wall.geometry.attributes.color.array;
     const c = a.model.color;
@@ -127,7 +138,7 @@ export class Actors {
       posArr[k] = P[0] + N[0] * lift; posArr[k + 1] = P[1] + N[1] * lift; posArr[k + 2] = P[2] + N[2] * lift;
       // Walls fade in over the first ~10 m behind the bike, so the one right in front
       // of the chase camera doesn't fill the screen.
-      const head = b.alive ? Math.min(1, Math.max(0, (b.s - s - 1.5) / 10)) : 1;
+      const head = b.alive ? Math.min(1, Math.max(0, (at.s - s - 1.5) / 10)) : 1;
       const fade = Math.pow(Math.max(0, 1 - age / TRAIL.LIFE), 0.6) * (top ? 0.8 : 0.13) * head;
       colArr[k] = c.r * fade + (top ? 0.25 * fade : 0);
       colArr[k + 1] = c.g * fade + (top ? 0.25 * fade : 0);
@@ -145,7 +156,7 @@ export class Actors {
       quad(pts[i - 1], pts[i]);
     }
     if (b.alive && !b.air && pts.length && !pts[pts.length - 1].gap) {
-      quad(pts[pts.length - 1], { s: b.s - 1.0, x: b.th * R, t: race.t });
+      quad(pts[pts.length - 1], { s: at.s - 1.0, x: at.th * R, t: race.t });
     }
     a.wall.geometry.setDrawRange(0, v);
     a.wall.geometry.attributes.position.needsUpdate = true;

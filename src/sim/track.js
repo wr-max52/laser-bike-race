@@ -207,7 +207,15 @@ export function frameAt(track, s, out) {
     o[1] = arr[j + 1] + (arr[k + 1] - arr[j + 1]) * a;
     o[2] = arr[j + 2] + (arr[k + 2] - arr[j + 2]) * a;
   };
-  lerp(track.pos, out.p);
+  // Position follows a smooth curve through the samples (Catmull-Rom). Straight
+  // segments put a small kink every STEP meters, which shows up as a vibration
+  // between the bike and the camera riding a few meters behind it.
+  const j0 = Math.max(0, i - 1) * 3, j1 = i * 3, j2 = j1 + 3, j3 = Math.min(track.n - 1, i + 2) * 3;
+  const a2 = a * a, a3 = a2 * a;
+  for (let k = 0; k < 3; k++) {
+    const p0 = track.pos[j0 + k], p1 = track.pos[j1 + k], p2 = track.pos[j2 + k], p3 = track.pos[j3 + k];
+    out.p[k] = 0.5 * (2 * p1 + (p2 - p0) * a + (2 * p0 - 5 * p1 + 4 * p2 - p3) * a2 + (3 * p1 - p0 - 3 * p2 + p3) * a3);
+  }
   lerp(track.fwd, out.t); norm(out.t);
   lerp(track.up, out.u); norm(out.u);
   lerp(track.right, out.r); norm(out.r);

@@ -76,6 +76,7 @@ function applyTheme(next) {
   scene.fog.near = next.fog[1];
   scene.fog.far = next.fog[2];
   ambient.color.set(next.ambient);
+  sfx.musicTheme(next.id);
 }
 const randomTheme = (not) => {
   const pool = THEMES.filter((t) => t !== not);
@@ -130,6 +131,9 @@ let followSince = 0;
 let wreckAt = null;    // where the followed bike blew up, for the dramatic pause
 let resultsTimer = 0;
 let acc = 0;
+// Where each bike was one simulation tick ago, and where to draw it this frame.
+const before = new Map();
+const view = new Map();
 
 function pickBots(rand, playerColor) {
   const colors = COLORS.map((c) => c.hex).filter((h) => h !== playerColor);
@@ -153,6 +157,9 @@ function setupRace(seed, racers) {
   chase.ready = false;
   wreckAt = null;
   acc = 0;
+  before.clear();
+  view.clear();
+  heard = null;
 }
 
 // Attract mode: in the garage the bots (and a bot riding your color) race behind the menu.
@@ -185,6 +192,8 @@ function startRace(choice = lastChoice) {
   follow = PLAYER;
   mode = 'race';
   lastCount = null;
+  lastTick = null;
+  sfx.musicScene('countdown');
   show('hud');
   $('hud-bet').textContent = fmt(ECONOMY.ANTE);
   $('hud-rider').textContent = COLORS[colorIndex].model;
@@ -204,6 +213,7 @@ const modelOf = (hex) => COLORS.find((c) => c.hex === hex)?.model || '';
 
 function pickColor(i) {
   colorIndex = (i + COLORS.length) % COLORS.length;
+  sfx.uiMove();
   localStorage.setItem('lbr.color', String(colorIndex));
   renderMenu();
   startDemo();
@@ -282,11 +292,13 @@ function renderMenu() {
   $('start').disabled = bal < ECONOMY.ANTE;
   $('refill').classList.toggle('hidden', bal >= ECONOMY.ANTE);
   $('mute').textContent = sfx.isMuted() ? 'SOUND: OFF' : 'SOUND: ON';
+  $('music').textContent = sfx.isMusicOn() ? 'MUSIC: ON' : 'MUSIC: OFF';
 }
 
 function goMenu() {
   mode = 'menu';
   sfx.engineStop();
+  sfx.musicScene('menu');
   show('menu');
   renderMenu();
   startDemo();
@@ -307,15 +319,24 @@ $('again').onclick = () => { if (wallet.balance >= ECONOMY.ANTE) startRace(); el
 $('garage').onclick = goMenu;
 $('refill').onclick = () => { wallet.balance = wallet.balance + ECONOMY.REFILL_AMOUNT; renderMenu(); };
 $('mute').onclick = () => { sfx.initAudio(); sfx.toggleMute(); renderMenu(); };
+$('music').onclick = () => { sfx.initAudio(); sfx.toggleMusic(); renderMenu(); };
+// Browsers only allow sound after the player touches the page: the first tap or key
+// starts the music, and every button gets a click.
+for (const ev of ['pointerdown', 'touchend', 'click', 'keydown']) addEventListener(ev, () => sfx.initAudio(), { capture: true, passive: true });
+addEventListener('click', (e) => { if (e.target.closest && e.target.closest('button')) sfx.uiClick(); }, true);
 
 function showResults() {
   mode = 'results';
   sfx.engineStop();
+  sfx.musicScene('results');
   const r = race.result;
   const payout = r.payouts[PLAYER] || 0;
   wallet.balance = wallet.balance + payout;
   const me = race.bikes.find((b) => b.id === PLAYER);
-  $('res-title').textContent = !me.alive ? 'WRECKED' : r.survivors === 1 && race.bikes.length > 1 ? 'WINNER' : 'SURVIVED';
+  const title = !me.alive ? 'WRECKED' : r.survivors === 1 && race.bikes.length > 1 ? 'WINNER' : 'SURVIVED';
+  $('res-title').textContent = title;
+  sfx.jingle(title === 'WINNER' ? 'win' : title === 'SURVIVED' ? 'survive' : 'lose');
+  if (payout > r.ante) sfx.coins(title === 'WINNER' ? 12 : 6);
 
   const rows = [...race.bikes].sort((a, b) => (b.alive - a.alive) || (b.wreckT - a.wreckT));
   $('res-racers').innerHTML = rows.map((b) => `
@@ -383,6 +404,7 @@ addEventListener('keydown', (e) => {
 
 // ---------- HUD ----------
 let lastCount = null;
+let lastTick = null;
 let bannerTimer = 0;
 function banner(html, secs = 1.4) {
   $('banner').innerHTML = html;
@@ -402,12 +424,14 @@ function updateHud(dt) {
   const cd = $('countdown');
   if (race.phase === 'countdown') {
     const n = Math.ceil(-race.t);
-    if (n !== lastCount) { lastCount = n; sfx.beep(440, 0.15); }
+    if (n !== lastCount) { lastCount = n; sfx.count(); }
     cd.textContent = n;
   } else if (race.t < 0.8) {
-    if (lastCount !== 0) { lastCount = 0; sfx.beep(880, 0.35); }
+    if (lastCount !== 0) { lastCount = 0; sfx.go(); sfx.musicScene('race'); }
     cd.textContent = 'GO!';
   } else cd.textContent = '';
+  const secs = Math.ceil(left);
+  if (race.phase === 'racing' && secs <= 5 && secs > 0 && secs !== lastTick) { lastTick = secs; sfx.tick(); }
 
   const watched = race.bikes.find((b) => b.id === follow) || me;
   $('hud-speed').innerHTML = `${Math.round(watched.v * 3.6)} <small>KM/H</small>`;
@@ -431,35 +455,75 @@ function updateHud(dt) {
   }
 }
 
+// How far left/right of the watched bike something is, as a stereo position.
+const panOf = (b) => {
+  const f = race.bikes.find((x) => x.id === follow);
+  return f ? Math.max(-1, Math.min(1, ((b.th - f.th) * race.R) / 9)) : 0;
+};
+
 function handleEvents() {
+  const me = race.bikes.find((x) => x.id === PLAYER);
   for (const e of race.events) {
     const mine = e.id === PLAYER;
+    const heardBike = e.id === follow; // your own machine, or the one you're watching
     if (e.type === 'go') {
       recenterTilt(); // however the phone is held at GO counts as straight
     } else if (e.type === 'walls') {
       banner('LASER WALLS ON', 1.2);
-      sfx.beep(660, 0.2, 'sawtooth');
+      sfx.wallsOn();
     } else if (e.type === 'wreck') {
       const b = race.bikes.find((x) => x.id === e.id);
-      const near = Math.abs(b.s - (race.bikes.find((x) => x.id === follow)?.s ?? b.s)) < 150;
-      if (near) sfx.boom(mine ? 0.7 : 0.35);
+      const dist = Math.abs(b.s - (race.bikes.find((x) => x.id === follow)?.s ?? b.s));
+      if (heardBike) sfx.crash({ vol: 1, laser: !!e.cause.laser, mine });
+      else if (dist < 220) sfx.crash({ vol: 0.75 / (1 + dist / 45), pan: panOf(b), laser: !!e.cause.laser });
       if (mine) {
-        sfx.engineStop();
+        sfx.musicScene('wrecked');
         const by = e.cause.laser ? race.bikes.find((x) => x.id === e.cause.laser)?.name : null;
         banner(`WRECKED<small>${by ? `hit ${by}'s laser wall` : 'hit a roadblock'}</small>`, 2.2);
-      } else if (mode === 'race' && race.bikes.find((x) => x.id === PLAYER).alive) {
+      } else if (mode === 'race' && me.alive) {
         banner(`${b.name} WRECKED`, 1.2);
       }
       if (e.id === follow) wreckAt = { t: race.t, pos: actors.bikes.get(e.id).model.root.position.clone() };
-    } else if (mine && e.type === 'pickup') {
-      if (e.kind === 'boost') { sfx.sweep(300, 1200, 0.35); banner('BOOST!', 0.9); }
-      else { sfx.beep(660, 0.1, 'triangle'); sfx.beep(990, 0.2, 'triangle'); banner('SHIELD', 0.9); }
-    } else if (mine && e.type === 'shield') {
-      sfx.sweep(900, 200, 0.3); banner('SHIELD SAVED YOU', 1.2);
-    } else if (mine && e.type === 'jump') {
-      sfx.sweep(200, 500, 0.2, 0.1);
+    } else if (heardBike && e.type === 'pickup') {
+      if (e.kind === 'boost') { sfx.boost(); if (mine) banner('BOOST!', 0.9); }
+      else { sfx.shieldUp(); if (mine) banner('SHIELD', 0.9); }
+    } else if (heardBike && e.type === 'shield') {
+      sfx.shieldBreak();
+      if (mine) banner('SHIELD SAVED YOU', 1.2);
+    } else if (heardBike && e.type === 'jump') {
+      sfx.jump();
+    } else if (heardBike && e.type === 'land') {
+      sfx.land();
+    } else if (e.type === 'bump' && (e.a === follow || e.b === follow)) {
+      sfx.bump();
     }
   }
+}
+
+// Whooshes: a bike passing or being passed, and roadblocks that only just miss.
+let heard = null; // { id, ob, side: Map } for the bike being followed
+function passSounds(f) {
+  const R = race.R;
+  if (!heard || heard.id !== f.id) {
+    heard = { id: f.id, ob: 0, side: new Map(), fresh: true };
+  }
+  for (const o of race.bikes) {
+    if (o === f || !o.alive) continue;
+    const ahead = o.s > f.s;
+    const was = heard.side.get(o.id);
+    heard.side.set(o.id, ahead);
+    const dx = (o.th - f.th) * R;
+    if (was !== undefined && was !== ahead && Math.abs(dx) < 9) sfx.whoosh(Math.max(-1, Math.min(1, dx / 5)), 0.55);
+  }
+  const obs = race.obstacles;
+  while (heard.ob < obs.length && obs[heard.ob].s + obs[heard.ob].len < f.s) {
+    const o = obs[heard.ob++];
+    if (heard.fresh || f.air) continue;
+    const x = f.th * R;
+    const gap = x < o.th0 * R ? o.th0 * R - x : x > o.th1 * R ? x - o.th1 * R : 0;
+    if (gap < 3.2) sfx.whoosh(x < o.th0 * R ? 0.8 : -0.8, 1 - gap / 5);
+  }
+  heard.fresh = false;
 }
 
 // ---------- Main loop ----------
@@ -483,10 +547,28 @@ function frame(now) {
       for (const b of race.bikes) {
         inputs[b.id] = brains[b.id] ? botInput(race, b, brains[b.id]) : steer();
       }
+      for (const b of race.bikes) {
+        let o = before.get(b.id);
+        if (!o) before.set(b.id, (o = {}));
+        o.s = b.s; o.th = b.th; o.h = b.h; o.om = b.om;
+      }
       step(race, inputs);
       if (mode === 'race') handleEvents();
       if (race.phase === 'finished') break;
     }
+  }
+  // Draw each bike part-way between its last two ticks. The simulation runs at a
+  // fixed 60 Hz; screens don't, and drawing raw ticks makes the bikes judder.
+  const mix = Math.min(1, acc / RACE.TICK);
+  for (const b of race.bikes) {
+    let v = view.get(b.id);
+    if (!v) view.set(b.id, (v = {}));
+    const o = before.get(b.id);
+    const live = o && b.alive && race.phase !== 'countdown';
+    v.s = live ? o.s + (b.s - o.s) * mix : b.s;
+    v.th = live ? o.th + (b.th - o.th) * mix : b.th;
+    v.h = live ? o.h + (b.h - o.h) * mix : b.h;
+    v.om = live ? o.om + (b.om - o.om) * mix : b.om;
   }
 
   if (mode === 'menu') {
@@ -502,19 +584,28 @@ function frame(now) {
       wreckAt = null;
       const n = nextAlive(follow);
       if (n) { follow = n; followSince = race.t; chase.ready = false; }
+      if (mode === 'race' && race.phase !== 'finished') sfx.musicScene('spectate');
     }
   } else if (fb) {
-    chase.target(race.track, fb.s, fb.th, fb.h, dt);
+    const fv = view.get(fb.id);
+    chase.target(race.track, fv.s, fv.th, fv.h, dt);
   }
 
-  actors.update(race, now / 1000, dt);
+  actors.update(race, now / 1000, dt, view);
   world.update(camera, now / 1000);
   if (mode === 'menu') preview.render(now / 1000, dt);
 
   if (mode === 'race') {
     updateHud(dt);
-    const me = race.bikes.find((b) => b.id === PLAYER);
-    if (me.alive) sfx.engineSet(me.v, me.boost > 0);
+    // The engine you hear is the bike on screen: yours, or the one you're watching.
+    const riding = fb && fb.alive && !wreckAt && race.phase !== 'finished';
+    if (riding) {
+      sfx.engineSet({
+        speed: fb.v, boost: fb.boost > 0, air: fb.air, steer: fb.om, t: race.t,
+        countdown: race.phase === 'countdown', level: fb.id === PLAYER ? 1 : 0.6,
+      });
+      if (race.phase === 'racing') passSounds(fb);
+    } else sfx.engineSet({ level: 0 });
     if (race.phase === 'finished') {
       resultsTimer += dt;
       if (resultsTimer > 1.5) { resultsTimer = 0; showResults(); }
@@ -538,4 +629,4 @@ Promise.race([fontsReady, new Promise((r) => setTimeout(r, 1500))]).then(() => {
 });
 
 // Handy for debugging in the console.
-window.__game = { get race() { return race; }, get mode() { return mode; }, get theme() { return theme; }, wallet, startRace };
+window.__game = { get race() { return race; }, get mode() { return mode; }, get theme() { return theme; }, get follow() { return follow; }, wallet, startRace, actors, camera };

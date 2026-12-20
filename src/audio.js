@@ -210,6 +210,26 @@ export function shieldUp() {
   tone({ t, type: 'sine', f: 220, f2: 440, a: 0.2, d: 0.3, vol: 0.1, dest: d });
 }
 
+// A shot leaves the bike: a sharp zap with a falling tail.
+export function shot() {
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  const d = out(0, 0.5);
+  tone({ t, type: 'sawtooth', f: 2400, f2: 240, d: 0.28, vol: 0.2, lp: 5000, dest: d });
+  tone({ t, type: 'square', f: 1200, f2: 90, d: 0.22, vol: 0.1, lp: 3000, dest: d });
+  noise({ t, type: 'highpass', f: 4000, d: 0.06, vol: 0.3, dest: d });
+}
+
+// A shot lands: a thud and a buzz that sags, like power draining.
+export function shotHit(vol = 1) {
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  const d = out(0, 0.5 * vol);
+  tone({ t, type: 'sine', f: 180, f2: 45, d: 0.35, vol: 0.5, dest: d });
+  tone({ t, type: 'sawtooth', f: 520, f2: 110, d: 0.7, vol: 0.14, lp: 1800, dest: d });
+  for (let i = 0; i < 6; i++) noise({ t: t + i * 0.07, type: 'bandpass', f: rnd(2000, 6000), q: 12, d: 0.04, vol: 0.16, dest: d });
+}
+
 // The shield takes a hit and shatters.
 export function shieldBreak() {
   if (!ctx) return;

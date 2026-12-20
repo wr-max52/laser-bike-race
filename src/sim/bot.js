@@ -29,6 +29,10 @@ function simulatePlan(race, b, plan, horizon, dt, others, slipWant = 0) {
   let s = b.s, th = b.th, om = b.om;
   const half = horizon / 2;
   let score = 0, flown = false;
+  // A shot is worth more the further back the bot is: the leader only wants to deny it.
+  let ahead = 0, alive = 0;
+  for (const o of race.bikes) if (o.alive) { alive++; if (o.s > b.s) ahead++; }
+  const shotWant = 10 + (PICKUPS.SHOT_BOT_WANT - 10) * (alive > 1 ? ahead / (alive - 1) : 0);
   for (let t = dt; t <= horizon; t += dt) {
     const input = t < half ? plan[0] : plan[1];
     const acc = (-BIKE.GRAVITY * Math.sin(th) + input * BIKE.STEER) / R - BIKE.LATERAL_DAMP * om;
@@ -54,7 +58,7 @@ function simulatePlan(race, b, plan, horizon, dt, others, slipWant = 0) {
     }
     for (const p of race.pickups) {
       if (p.h || (p.pair !== null && b.takenPairs.has(p.pair))) continue;
-      if (Math.abs(p.s - s) < PICKUPS.RADIUS_S && Math.abs((p.th - th) * R) < PICKUPS.RADIUS_X) score += 25;
+      if (Math.abs(p.s - s) < PICKUPS.RADIUS_S && Math.abs((p.th - th) * R) < PICKUPS.RADIUS_X) score += p.type === 'shot' ? shotWant : 25;
     }
   }
   // Mild preference for the lower part of the pipe, where there is room to dodge.

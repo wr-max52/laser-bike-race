@@ -7,7 +7,6 @@
 import { INPUT } from './config.js';
 
 const keys = { left: false, right: false };
-const pointers = new Map();
 let tapHandler = null;
 let jumpAt = -1;          // when jump was last pressed (ms), or -1 once it has been used
 let jumpZone = null;      // () => top edge (px) of the jump bar, or null when it isn't showing
@@ -103,6 +102,76 @@ export function pressCurve(held, sens = tiltSens) {
   return INPUT.PRESS_START + (1 - INPUT.PRESS_START) * Math.max(0, held) / ramp;
 }
 
+// ---------- Touch schemes ----------
+// Two ways to steer by touch, chosen in settings:
+//   sides   hold the left or right half of the screen (optionally: both sides = jump)
+//   finger  one finger slides left and right of where it landed; a double tap jumps
+// The jump bar can be shown with either. Everything is remembered per scheme.
+const flag = (key, fallback) => { const v = store && store.getItem(key); return v === null || v === undefined ? fallback : v === '1'; };
+const controls = {
+  scheme: store && store.getItem('lbr.scheme') === 'finger' ? 'finger' : 'sides',
+  bothJump: flag('lbr.bothJump', true),
+  jumpBtn: { sides: flag('lbr.jumpBtn.sides', true), finger: flag('lbr.jumpBtn.finger', false) },
+};
+export const touchScheme = () => controls.scheme;
+export function setTouchScheme(s) { controls.scheme = s === 'finger' ? 'finger' : 'sides'; store?.setItem('lbr.scheme', controls.scheme); touch.clear(); }
+export const bothSidesJump = () => controls.bothJump;
+export function setBothSidesJump(on) { controls.bothJump = !!on; store?.setItem('lbr.bothJump', on ? '1' : '0'); }
+export const jumpButton = () => controls.jumpBtn[controls.scheme];
+export function setJumpButton(on) { controls.jumpBtn[controls.scheme] = !!on; store?.setItem(`lbr.jumpBtn.${controls.scheme}`, on ? '1' : '0'); }
+
+// The touch rules on their own, with no browser in them, so they can be tested.
+// `opts()` gives { scheme, bothJump, sens }. down() returns true when the touch is a jump.
+export function createTouch(opts) {
+  const fingers = new Map();   // pointer id -> { side } (sides) or { x0, x } (finger)
+  let lastTap = null;          // { t, x } of the previous touch, for double taps
+  return {
+    clear() { fingers.clear(); lastTap = null; },
+    down(id, x, t, width) {
+      const o = opts();
+      if (o.scheme === 'finger') {
+        const dbl = lastTap && t - lastTap.t <= INPUT.DOUBLE_TAP && Math.abs(x - lastTap.x) <= INPUT.DOUBLE_TAP_PX;
+        lastTap = dbl ? null : { t, x };   // a third quick tap starts a new pair
+        fingers.clear();                    // one finger: the newest touch steers
+        fingers.set(id, { x0: x, x });
+        return !!dbl;
+      }
+      const side = x < width / 2 ? -1 : 1;
+      // The second side going down while the first is held is the jump.
+      let other = false;
+      for (const f of fingers.values()) if (f.side === -side) other = true;
+      fingers.set(id, { side });
+      return o.bothJump && other;
+    },
+    move(id, x, width) {
+      const f = fingers.get(id);
+      if (!f) return;
+      if (opts().scheme === 'finger') f.x = x; else f.side = x < width / 2 ? -1 : 1;
+    },
+    up(id) { fingers.delete(id); },
+    held() { return fingers.size > 0; },
+    // Sides: which halves are held. Both at once cancel out, so the bike runs straight.
+    sides() {
+      let left = false, right = false;
+      for (const f of fingers.values()) { if (f.side < 0) left = true; else if (f.side > 0) right = true; }
+      return { left, right };
+    },
+    // One finger: -1..1 from how far the finger has slid from where it landed.
+    slide() {
+      const o = opts();
+      for (const f of fingers.values()) {
+        if (f.x0 === undefined) continue;
+        const full = INPUT.FINGER_FULL_LOW + (INPUT.FINGER_FULL_HIGH - INPUT.FINGER_FULL_LOW) * clamp01(o.sens);
+        const d = f.x - f.x0, m = Math.abs(d);
+        if (m < INPUT.FINGER_DEAD) return 0;
+        return Math.sign(d) * Math.min(1, (m - INPUT.FINGER_DEAD) / (full - INPUT.FINGER_DEAD));
+      }
+      return 0;
+    },
+  };
+}
+const touch = createTouch(() => ({ scheme: controls.scheme, bothJump: controls.bothJump, sens: tiltSens }));
+
 // ---------- Keys and touch ----------
 export function initInput(el) {
   addEventListener('keydown', (e) => {
@@ -114,27 +183,27 @@ export function initInput(el) {
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
     if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
   });
-  addEventListener('blur', () => { keys.left = keys.right = false; pointers.clear(); });
+  addEventListener('blur', () => { keys.left = keys.right = false; touch.clear(); });
   // No long-press menus or text selection on phones.
   addEventListener('contextmenu', (e) => e.preventDefault());
 
   bindTouch(el);
 }
 
-// Holding the left or right half of `el`'s screen area steers. Used for the race
+// Touches on `el` steer (and may jump) by the chosen scheme. Used for the race
 // screen and for the try-it pad in the settings menu.
 export function bindTouch(el) {
-  const side = (e) => (e.clientX < innerWidth / 2 ? -1 : 1);
   el.addEventListener('pointerdown', (e) => {
     // The jump bar owns its strip: a touch there hops and does not steer.
     const top = jumpZone ? jumpZone() : null;
     if (top !== null && e.clientY >= top) { jumpAt = performance.now(); return; }
-    pointers.set(e.pointerId, side(e));
+    // The event's own time stamp is when the finger landed, even if the page was busy.
+    if (touch.down(e.pointerId, e.clientX, (e.timeStamp || performance.now()) / 1000, innerWidth)) jumpAt = performance.now();
     el.setPointerCapture?.(e.pointerId);
     tapHandler?.();
   });
-  el.addEventListener('pointermove', (e) => { if (pointers.has(e.pointerId)) pointers.set(e.pointerId, side(e)); });
-  const up = (e) => pointers.delete(e.pointerId);
+  el.addEventListener('pointermove', (e) => touch.move(e.pointerId, e.clientX, innerWidth));
+  const up = (e) => touch.up(e.pointerId);
   el.addEventListener('pointerup', up);
   el.addEventListener('pointercancel', up);
 }
@@ -143,16 +212,22 @@ export function bindTouch(el) {
 export function setJumpZone(fn) { jumpZone = fn; }
 // True while a jump press is waiting to be used. A press slightly early still
 // counts for `buffer` seconds; usedJump() clears it once the hop has fired.
-export function jumpPressed(buffer) { return jumpAt >= 0 && performance.now() - jumpAt <= buffer * 1000; }
+// The buffer runs from the first frame that sees the press, not from the press itself,
+// so a press is never lost between two slow frames on a struggling phone.
+let jumpSeen = -1, jumpSeenAt = 0;
+export function jumpPressed(buffer) {
+  if (jumpAt < 0) return false;
+  if (jumpSeen !== jumpAt) { jumpSeen = jumpAt; jumpSeenAt = performance.now(); }
+  return performance.now() - jumpSeenAt <= buffer * 1000;
+}
 export function usedJump() { jumpAt = -1; }
 
 // Called on any press; used to switch who you spectate after a wreck.
 export function onTap(fn) { tapHandler = fn; }
 
 export function pressed() {
-  let l = keys.left, r = keys.right;
-  for (const s of pointers.values()) { if (s < 0) l = true; else r = true; }
-  return { left: l, right: r };
+  const s = touch.sides();
+  return { left: keys.left || s.left, right: keys.right || s.right };
 }
 
 // -1..1. A held side or key climbs to full lock; tilt gives anything in between.
@@ -162,5 +237,7 @@ export function steer() {
   const dir = (right ? 1 : 0) - (left ? 1 : 0);
   if (dir !== heldDir) { heldDir = dir; heldSince = performance.now(); }
   if (left || right) return dir * pressCurve((performance.now() - heldSince) / 1000);
+  // One finger on the glass steers by how far it has slid; it wins over tilt.
+  if (controls.scheme === 'finger' && touch.held()) return touch.slide();
   return tiltSteer();
 }

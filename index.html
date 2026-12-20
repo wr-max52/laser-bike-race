@@ -72,7 +72,7 @@
         Wreck everyone else and you win the whole pot on the spot; otherwise everyone
         still riding at the end splits it (5% house cut). Every machine rides the same.</p>
       <p class="controls desktop-only">Steer: <b>◀ ▶</b> keys or <b>A / D</b>. Jump: <b>Space</b>.</p>
-      <p class="controls touch-only">Steer: hold the <b>left</b> or <b>right</b> side of the screen, or turn on <b>tilt steer</b> in settings. Jump: the bar along the bottom.</p>
+      <p class="controls touch-only" id="controls-touch"></p>
     </div>
   </section>
 
@@ -91,6 +91,21 @@
     <div class="panel settings">
       <div class="panel-bar"><span><i class="blink"></i>SETTINGS</span></div>
       <div id="set-steer-rows">
+        <div class="set-row col touch-only" id="set-scheme-row">
+          <div class="set-name">Touch steering<small id="set-scheme-note"></small></div>
+          <div class="seg" role="radiogroup" aria-label="Touch steering">
+            <button id="set-scheme-sides" role="radio">Hold a side</button>
+            <button id="set-scheme-finger" role="radio">One finger</button>
+          </div>
+        </div>
+        <div class="set-row touch-only" id="set-both-row">
+          <div class="set-name">Both sides to jump<small>Press the second side while holding the first</small></div>
+          <button id="set-both" class="switch" role="switch"></button>
+        </div>
+        <div class="set-row touch-only" id="set-jumpbtn-row">
+          <div class="set-name">Jump button<small id="set-jumpbtn-note"></small></div>
+          <button id="set-jumpbtn" class="switch" role="switch"></button>
+        </div>
         <div class="set-row hidden" id="set-tilt-row">
           <div class="set-name">Tilt steer<small id="set-tilt-note"></small></div>
           <button id="set-tilt" class="switch" role="switch"></button>
@@ -98,7 +113,7 @@
         <div class="set-row col" id="set-sens-row">
           <div class="set-name">Steering sensitivity<small id="set-sens-note"></small></div>
           <div class="slider"><span>LOW</span><input id="set-sens" type="range" min="0" max="1" step="0.02" aria-label="Steering sensitivity" /><span>HIGH</span></div>
-          <div class="tilt-meter" id="try-pad" aria-hidden="true"><span class="touch-only">HOLD LEFT</span><span class="touch-only">HOLD RIGHT</span><i id="tilt-meter-dot"></i></div>
+          <div class="tilt-meter" id="try-pad" aria-hidden="true"><span class="touch-only" id="try-left">HOLD LEFT</span><span class="touch-only" id="try-right">HOLD RIGHT</span><i id="tilt-meter-dot"></i></div>
         </div>
       </div>
       <div class="set-row">

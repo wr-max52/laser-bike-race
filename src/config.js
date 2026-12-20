@@ -136,6 +136,16 @@ export const INPUT = {
   PRESS_RAMP_LOW: 0.3,
   HINT_RACES: 3,            // show the steering hint during the countdown of a player's first races
   HINT_TOUCH: 'HOLD THE LEFT OR RIGHT SIDE TO STEER',
+  HINT_FINGER: 'SLIDE ONE FINGER LEFT OR RIGHT TO STEER',
+  HINT_BOTH: 'PRESS BOTH SIDES TO JUMP',
+  HINT_DOUBLE: 'DOUBLE TAP TO JUMP',
+  // One finger steering: slide this many pixels from where the finger landed for full
+  // lock (at the lowest and highest sensitivity), with a small dead zone around the start.
+  FINGER_FULL_LOW: 110,
+  FINGER_FULL_HIGH: 45,
+  FINGER_DEAD: 6,
+  DOUBLE_TAP: 0.32,         // seconds between two taps that count as a double tap
+  DOUBLE_TAP_PX: 90,        // and how far apart on screen they may land
   HINT_TILT: 'TILT STEER IS IN SETTINGS',
 };
 
@@ -147,7 +157,7 @@ export const HOP = {
   COOLDOWN: 4,             // seconds before the next hop
   COYOTE: 0.15,            // seconds after riding off the lip that a hop still fires, adding to the jump
   BUFFER: 0.12,            // a press this early still fires once the hop is ready (player input only)
-  BAR_PX: 54,              // height of the jump bar along the bottom of a phone screen
+  BAR_PX: 88,              // height of the jump bar along the bottom of a phone screen
   BOT_USE: 0.45,           // how often the least skilled bot spots a hop; the best always does
 };
 

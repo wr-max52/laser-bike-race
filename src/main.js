@@ -18,7 +18,7 @@ import { THEMES, themeById } from './render/themes.js';
 import { Actors } from './render/actors.js';
 import { ChaseCam } from './render/camera.js';
 import { BikePreview } from './render/preview.js';
-import { initInput, onTap, steer, tiltSupported, tiltWanted, tiltActive, enableTilt, disableTilt, recenterTilt, tiltSensitivity, setTiltSensitivity, bindTouch, setJumpZone, jumpPressed, usedJump } from './input.js';
+import { initInput, onTap, steer, tiltSupported, tiltWanted, tiltActive, enableTilt, disableTilt, recenterTilt, tiltSensitivity, setTiltSensitivity, bindTouch, setJumpZone, jumpPressed, usedJump, touchScheme, setTouchScheme, bothSidesJump, setBothSidesJump, jumpButton, setJumpButton } from './input.js';
 import { HopFx } from './render/hopfx.js';
 import { SlipFx } from './render/slipfx.js';
 import { FloatFx } from './render/floatfx.js';
@@ -148,6 +148,25 @@ function renderSettings() {
   const ramp = INPUT.PRESS_RAMP_LOW * (1 - tiltSensitivity());
   const press = `${PHONE ? 'Holding a side' : 'Holding a key'} ${ramp < 0.02 ? 'is full steering at once' : `reaches full steering in ${ramp.toFixed(2)}s`}`;
   $('set-sens-note').textContent = tilt ? `Full lock at about ${deg}° of tilt. ${press}. Try it here.` : `${press}. Try it here.`;
+  // Touch scheme and how to jump with it.
+  const finger = touchScheme() === 'finger';
+  for (const [id, on] of [['set-scheme-sides', !finger], ['set-scheme-finger', finger]]) {
+    $(id).classList.toggle('on', on);
+    $(id).setAttribute('aria-checked', on);
+  }
+  $('set-scheme-note').textContent = finger
+    ? 'Rest one finger low on the screen and slide it left or right. Double tap to jump.'
+    : 'Hold the left or right half of the screen.';
+  $('set-both-row').classList.toggle('gone', finger);
+  setSwitch('set-both', bothSidesJump());
+  setSwitch('set-jumpbtn', jumpButton());
+  $('set-jumpbtn-note').textContent = finger ? 'Keep the jump bar as well as the double tap' : 'The bar along the bottom of the screen';
+  $('try-left').textContent = finger ? 'SLIDE' : 'HOLD LEFT';
+  $('try-right').textContent = finger ? 'HERE' : 'HOLD RIGHT';
+  if (finger && !tilt) $('set-sens-note').textContent = 'Higher means a shorter slide for full steering. Try it here.';
+  document.body.classList.toggle('no-jump-bar', PHONE && !jumpButton());
+  const jumps = [jumpButton() && 'the bar along the bottom', !finger && bothSidesJump() && 'press both sides', finger && 'double tap'].filter(Boolean);
+  $('controls-touch').innerHTML = `Steer: ${finger ? 'slide <b>one finger</b> left or right' : 'hold the <b>left</b> or <b>right</b> side of the screen'}, or turn on <b>tilt steer</b> in settings. Jump: ${jumps.join(', or ') || 'turn one on in settings'}. More ways to play are in <b>settings</b>.`;
   setSwitch('set-music', sfx.isMusicOn());
   setSwitch('set-sfx', !sfx.isMuted());
 }
@@ -171,6 +190,10 @@ $('settings-back').onclick = () => show('menu');
 $('set-music').onclick = () => { sfx.initAudio(); sfx.toggleMusic(); renderSettings(); };
 $('set-sfx').onclick = () => { sfx.initAudio(); sfx.toggleMute(); renderSettings(); };
 $('set-sens').oninput = (e) => { setTiltSensitivity(e.target.value); renderSettings(); };
+$('set-scheme-sides').onclick = () => { setTouchScheme('sides'); renderSettings(); };
+$('set-scheme-finger').onclick = () => { setTouchScheme('finger'); renderSettings(); };
+$('set-both').onclick = () => { setBothSidesJump(!bothSidesJump()); renderSettings(); };
+$('set-jumpbtn').onclick = () => { setJumpButton(!jumpButton()); renderSettings(); };
 if (tiltSupported()) {
   $('set-tilt-row').classList.remove('hidden');
   $('tilt-bar').classList.remove('hidden');
@@ -186,11 +209,12 @@ initInput($('touch-layer'));
 // Phones: the jump bar owns the bottom strip of the screen while you are riding.
 document.documentElement.style.setProperty('--jump-h', `${HOP.BAR_PX}px`);
 setJumpZone(() => {
-  if (!PHONE || mode !== 'race' || !race) return null;
+  if (!PHONE || mode !== 'race' || !race || !jumpButton()) return null;
   const me = race.bikes.find((b) => b.id === PLAYER);
   return me && me.alive ? $('jump-bar').getBoundingClientRect().top : null;
 });
 bindTouch($('try-pad'));
+renderSettings();
 
 // ---------- Game state ----------
 let mode = 'menu';     // menu | race | results
@@ -286,7 +310,11 @@ function startRace(choice = lastChoice) {
   const raced = Number(localStorage.getItem('lbr.races')) || 0;
   localStorage.setItem('lbr.races', String(raced + 1));
   const hint = PHONE && raced < INPUT.HINT_RACES;
-  if (hint) $('hint').innerHTML = `${INPUT.HINT_TOUCH}${tiltSupported() && !tiltActive() ? `<small>${INPUT.HINT_TILT}</small>` : ''}`;
+  if (hint) {
+    const finger = touchScheme() === 'finger';
+    const extra = finger ? INPUT.HINT_DOUBLE : bothSidesJump() ? INPUT.HINT_BOTH : tiltSupported() && !tiltActive() ? INPUT.HINT_TILT : '';
+    $('hint').innerHTML = `${finger ? INPUT.HINT_FINGER : INPUT.HINT_TOUCH}${extra ? `<small>${extra}</small>` : ''}`;
+  }
   $('hint').classList.toggle('hidden', !hint);
   // Until their first lip jump, a player is told the lip is safe.
   jumpHint = !localStorage.getItem('lbr.jumped') && raced < PICKUPS.JUMP_HINT_RACES;

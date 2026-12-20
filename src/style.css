@@ -311,6 +311,18 @@ body.tilt .hud-top { top: calc(max(8px, env(safe-area-inset-top)) + 46px); }
 .set-row.col { flex-direction: column; align-items: stretch; gap: 10px; }
 .set-name { font-family: var(--display); font-weight: 700; font-size: 14px; letter-spacing: 2px; text-transform: uppercase; color: #fff; }
 .set-name small { display: block; margin-top: 3px; font-family: var(--mono); font-weight: normal; font-size: 11px; letter-spacing: 1px; text-transform: none; color: #8f86c9; }
+/* A two-way choice in settings. */
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.seg button {
+  padding: 10px 6px; font-family: var(--display); font-weight: 700; font-size: 12px; letter-spacing: 2px; text-transform: uppercase;
+  color: #c9c0f2; background: rgba(5, 1, 13, 0.6); border: 1px solid rgba(143, 134, 198, 0.5); clip-path: var(--cut-sm); cursor: pointer;
+}
+.seg button.on { color: var(--bg); background: var(--cyan); border-color: var(--cyan); box-shadow: 0 0 12px rgba(41, 230, 255, 0.5); }
+body.touch .set-row.touch-only { display: flex; }
+.set-row.gone, body.touch .set-row.gone { display: none; }
+/* With the jump button off, nothing is reserved along the bottom of the screen. */
+body.no-jump-bar { --jump-h: 0px !important; }
+body.no-jump-bar #jump-bar { display: none; }
 button.switch {
   width: 92px; flex: none; min-height: 40px; padding: 8px 0; font-family: var(--display); font-weight: 700; font-size: 13px; letter-spacing: 2px;
   color: #8f86c9; background: rgba(5, 1, 13, 0.5); border: 1px solid var(--mute); clip-path: var(--cut-sm);

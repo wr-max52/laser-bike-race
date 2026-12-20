@@ -269,3 +269,53 @@ export const SHOP_KINDS = [
   { kind: 'finish', title: 'Paint finish' },
   { kind: 'wreck', title: 'Wreck effect' },
 ];
+
+// Wrecks: how the bike and its rider are thrown (src/render/tumble.js and
+// src/render/wreckage.js) and the short film of your own wreck. Looks only.
+export const WRECKS = {
+  GRAVITY: 24,          // meters per second squared toward the deck
+  SLOPE: 0.6,           // share of gravity that pulls a piece down the wall toward the bottom
+  BOUNCE: 0.42,         // share of its speed a piece keeps when it bounces
+  BOUNCE_MIN: 1.6,      // slower than this into the deck and it stays down
+  SCRUB: 0.22,          // share of its travelling speed each bounce takes off
+  KICK: 0.9,            // how much a bounce knocks the spin about
+  FRICTION: 7,          // meters per second lost each second while sliding
+  DRAG: 0.5,            // and this share more, each second
+  SPIN_DAMP: 5,         // how fast the spin dies on the deck
+  SETTLE: 5,            // how fast a sliding piece rolls onto its side
+  LIP_MARGIN: 0.6,      // meters short of the lip where pieces turn back
+
+  KEEP: 0.55,           // share of the bike's speed its pieces keep
+  BIKE_UP: [5, 9],      // meters per second the bike is thrown off the deck
+  RIDER_UP: [9, 14],    // the rider goes higher
+  RIDER_AHEAD: 1.06,    // and this many times the bike's forward speed
+  SIDE: 5,              // sideways throw, up to this many meters per second each way
+  TUMBLE: [5, 10],      // end-over-end spin, radians per second
+  TWIST: 4,             // spin about the other two directions, up to this each way
+  FLAIL: 11,            // how fast the limbs swing in the air
+  FLAIL_SWING: 1.1,     // how far, radians
+  LINGER: 7,            // seconds the wreckage lies there before it fades
+  BUMP_MIN: 4,          // a bounce harder than this throws sparks
+
+  // Your own wreck, in seconds of real time.
+  CINE: {
+    SLOW: 0.28,         // how fast the race runs during the slow motion
+    SLOW_END: 2.1,      // slow motion until here...
+    SLOW_EASE: 0.7,     // ...then back to full speed over this long
+    ORBIT_AT: 1.3,      // shot 1 (low, ahead of the crash) runs until here
+    PULL_AT: 2.6,       // shot 2 (orbit) until here, then shot 3 pulls back and up
+    END: 3.9,           // then on to spectating
+    LOW_AHEAD: 16,      // shot 1 sits this far up the track
+    LOW_HEIGHT: 1.0,
+    LOW_SIDE: 4.5,      // meters to one side of the line the bike was on
+    ZOOM: 1.5,          // the film is shot on a longer lens than the race
+    ORBIT_RADIUS: 6,
+    ORBIT_HEIGHT: 2.2,
+    ORBIT_TURN: 1.1,    // radians per second
+    PULL_BACK: 11,
+    PULL_SIDE: 3.5,     // meters to one side of the wreckage
+    PULL_HEIGHT: [2.5, 7],
+    SHAKE: 0.35,        // meters the view jolts on a hard bounce
+  },
+  WATCH: 1.8,           // seconds the camera stays on a rival's wreck while spectating
+};

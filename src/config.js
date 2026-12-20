@@ -186,6 +186,22 @@ export const SLIP = {
 // only; nothing here changes how the game plays. Each kind's shape and colours are
 // in POWERUP_LOOKS (src/render/powerups.js); the sizes and timings are here.
 export const FX = {
+  // The garage and shop turntable.
+  PREVIEW: {
+    CAMERA: 6.2,           // how far back the camera sits
+    WALL_FROM: 1.0,        // meters behind the bike's middle where its wall starts
+    WALL_LENGTH: 3.2,      // meters of wall drawn behind the bike
+    WALL_SCALE: 0.8,       // the wall's height against a real one, so it fits the picture
+    WALL_METERS: 22,       // meters of real wall pattern squeezed into that length
+    WALL_SPEED: 10,        // how fast the pattern streams back, meters per second
+    WALL_STEPS: 28,
+    POSE_ANGLE: -2.1,      // in the shop the bike stands at this angle: side on, nose toward you
+    POSE_SWAY: 0.22,       // and sways this far each way, radians
+    POSE_SHIFT: 0.25,      // and stands this far right of centre, so the wall behind it fits
+    BLAST_SCALE: 0.11,     // a wreck effect's size on the pad against the real thing
+    BLAST_EVERY: 2.8,      // seconds between replays
+    BLAST_GONE: 1.6,       // seconds the bike stays gone after each one
+  },
   PICKUP: {
     SIZE: 1.15,            // scale of the model; the unit models are about 2 m tall
     HOVER: 2.0,            // meters above the deck

@@ -330,6 +330,7 @@ function show(which) {
 
 const preview = new BikePreview($('preview'));
 let previewColor = null;
+let trying = {};        // looks being tried on in the shop, by kind; never saved, never raced
 const modelOf = (hex) => COLORS.find((c) => c.hex === hex)?.model || '';
 
 function pickColor(i) {
@@ -403,8 +404,11 @@ function renderMenu() {
   const bal = wallet.balance;
   $('menu-balance').textContent = fmt(bal);
   const mine = COLORS[colorIndex];
-  const previewKey = mine.hex + shop.looks().finish;
-  if (previewColor !== previewKey) { previewColor = previewKey; preview.set(mine.hex, shop.looks().finish); }
+  // The turntable wears what is being tried in the shop, or else what is equipped.
+  const worn = { ...shop.looks(), ...trying };
+  const previewKey = mine.hex + worn.finish;
+  if (previewColor !== previewKey) { previewColor = previewKey; preview.set(mine.hex, worn.finish); }
+  preview.setTrail(worn.trail);
   $('bike-model').textContent = mine.model;
   $('bike-tag').textContent = `${mine.name} // ${mine.tag}`;
   $('menu').style.setProperty('--pick', mine.hex);
@@ -470,19 +474,35 @@ function renderShop(note = '') {
     h.textContent = title;
     list.appendChild(h);
     for (const it of SHOP.filter((i) => i.kind === kind)) {
-      const row = document.createElement('button');
       const owned = shop.owns(it.id), on = shop.equippedId(kind) === it.id;
       const short = !owned && it.price > bal;
-      row.className = 'shop-item' + (on ? ' on' : '') + (owned ? ' owned' : '') + (short ? ' short' : '');
-      row.disabled = on || short;
-      const state = on ? 'EQUIPPED' : owned ? 'EQUIP' : shopConfirm === it.id ? 'TAP AGAIN' : `CR ${fmt(it.price)}`;
-      row.innerHTML = `<span><b>${it.name}</b><small>${it.blurb}</small></span><span class="shop-state">${state}</span>`;
-      row.onclick = () => {
+      const shown = (trying[kind] ?? shop.looks()[kind]) === it.look;
+      const row = document.createElement('div');
+      row.className = 'shop-item' + (on ? ' on' : '') + (owned ? ' owned' : '') + (short ? ' short' : '') + (shown ? ' shown' : '');
+      // Tapping the item tries it on the turntable. Only the button on the right spends anything.
+      const tryIt = document.createElement('button');
+      tryIt.className = 'shop-try';
+      tryIt.innerHTML = `<b>${it.name}</b><small>${it.blurb}</small>`;
+      tryIt.onclick = () => {
+        sfx.uiMove();
+        trying[kind] = it.look;
+        shopConfirm = null;
+        if (kind === 'wreck') preview.setWreck(it.look);
+        renderMenu();
+        renderShop(on ? `${it.name}: what you are wearing now.` : owned ? `Trying ${it.name}. You own it: tap EQUIP to wear it.` : `Trying ${it.name}. Not bought: it goes back when you leave the shop.`);
+      };
+      const buy = document.createElement('button');
+      buy.className = 'shop-state';
+      buy.disabled = on || short;
+      buy.textContent = on ? 'EQUIPPED' : owned ? 'EQUIP' : shopConfirm === it.id ? 'TAP AGAIN' : `CR ${fmt(it.price)}`;
+      buy.onclick = () => {
         sfx.uiClick();
+        trying[kind] = it.look;
         if (owned) { shop.equip(it.id); shopConfirm = null; renderMenu(); renderShop(`${it.name} equipped.`); return; }
         // Never strand the player below the bet without saying so first.
         if (bal - it.price < ECONOMY.ANTE && shopConfirm !== it.id) {
           shopConfirm = it.id;
+          renderMenu();
           renderShop(`Buying ${it.name} leaves ${fmt(bal - it.price)} credits, less than the ${fmt(ECONOMY.ANTE)} bet. Tap again to buy anyway.`);
           return;
         }
@@ -491,16 +511,22 @@ function renderShop(note = '') {
         if (res.ok) { wallet.balance = res.balance; sfx.coins(4); renderMenu(); renderShop(`${it.name} bought and equipped.`); }
         else renderShop(res.why === 'short' ? 'Not enough credits.' : 'You already own that.');
       };
+      row.append(tryIt, buy);
       list.appendChild(row);
     }
   }
   $('shop-note').textContent = note || (kindHint());
 }
-const kindHint = () => 'Walls and wreck effects show in the race. Finishes show here on the turntable.';
+const kindHint = () => 'Tap anything to try it on the turntable. Nothing is bought until you tap its price.';
 function showShop(open) {
   shopConfirm = null;
+  // Whatever was being tried goes back: the turntable shows what is really worn.
+  trying = {};
+  preview.setWreck(null);
+  preview.pose(open);
   $('garage-side').classList.toggle('hidden', open);
   $('shop').classList.toggle('hidden', !open);
+  renderMenu();
   if (open) renderShop();
 }
 $('open-shop').onclick = () => { sfx.uiClick(); showShop(true); };
@@ -586,7 +612,7 @@ onTap(() => {
 });
 
 // Dev server only: lets a test script reach the running race. Left out of the build.
-if (import.meta.env.DEV) { window.__race = () => race; window.__world = () => world; }
+if (import.meta.env.DEV) { window.__race = () => race; window.__world = () => world; window.__preview = () => preview; }
 
 // One bot's steering and whether it hops this tick.
 function botTurn(b) {

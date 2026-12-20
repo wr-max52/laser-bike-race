@@ -2,7 +2,7 @@
 // look-ahead and keeps the one that survives longest, with a pull toward pickups.
 // Skill (0..1) sets how far ahead it looks, how fast it reacts and how often it slips.
 import { BIKE, PICKUPS, HOP, SLIP } from '../config.js';
-import { hitsSomething, nearestWall, slipGain, lateralPush } from './race.js';
+import { hitsSomething, nearestWall, slipGain, lateralPush, keepSide, slopeAt } from './race.js';
 
 const PLANS = [
   [-1, -1], [0, 0], [1, 1],
@@ -23,6 +23,8 @@ function nearPredictedWall(o, t, s, x) {
   return Math.abs(x - (o.x + (ex - o.x) * u)) < 1.1;
 }
 
+const at = { th: 0 };
+
 function simulatePlan(race, b, plan, horizon, dt, others, slipWant = 0) {
   const R = race.R;
   const thMax = race.track.thMax;
@@ -35,7 +37,7 @@ function simulatePlan(race, b, plan, horizon, dt, others, slipWant = 0) {
   const shotWant = 10 + (PICKUPS.SHOT_BOT_WANT - 10) * (alive > 1 ? ahead / (alive - 1) : 0);
   for (let t = dt; t <= horizon; t += dt) {
     const input = t < half ? plan[0] : plan[1];
-    om += lateralPush(th, om, input, R) * dt;
+    om += lateralPush(slopeAt(race.track, s, th), om, input, R) * dt;
     const s0 = s, x0 = th * R;
     th += om * dt;
     if (Math.abs(th) > thMax) {
@@ -48,6 +50,7 @@ function simulatePlan(race, b, plan, horizon, dt, others, slipWant = 0) {
       th = sg * thMax; om = 0;
     }
     s += b.v * dt;
+    at.th = th; om = keepSide(race.track, s, at, om); th = at.th;
     if (hitsSomething(race, b, s0, x0, s, th * R, 0, race.t + t)) return -1000 + t * 100;
     for (const o of others) if (nearPredictedWall(o, t, s, th * R)) return -600 + t * 100;
     // Slipstream is worth riding beside, from a safe distance.
@@ -71,11 +74,12 @@ function hopSurvives(race, b, dt) {
   const thMax = race.track.thMax;
   let s = b.s, th = b.th, om = b.om, h = 0, hv = HOP.SPEED, air = true;
   for (let t = dt; t <= 2 * HOP.SPEED / BIKE.GRAVITY + 0.35; t += dt) {
-    if (!air) om += lateralPush(th, om, 0, R) * dt;
+    if (!air) om += lateralPush(slopeAt(race.track, s, th), om, 0, R) * dt;
     const s0 = s, x0 = th * R;
     th += om * dt;
     if (Math.abs(th) > thMax) { th = Math.sign(th) * thMax; om = 0; }
     s += b.v * dt;
+    at.th = th; om = keepSide(race.track, s, at, om); th = at.th;
     if (air) { hv -= BIKE.GRAVITY * dt; h += hv * dt; if (h <= 0) { h = 0; air = false; } }
     if (hitsSomething(race, b, s0, x0, s, th * R, h, race.t + t)) return false;
   }

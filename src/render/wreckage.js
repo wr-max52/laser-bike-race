@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { WRECKS } from '../config.js';
 import { basisAt } from './world.js';
+import { splitAt } from '../sim/track.js';
 import { newPiece, stepPiece } from './tumble.js';
 import { spinWheels } from './bike.js';
 
@@ -87,7 +88,10 @@ export class Wreckage {
       let moving = false;
       for (const part of wreck.parts) {
         const { piece } = part;
+        const side = piece.x >= 0 ? 1 : -1;
         const hit = stepPiece(piece, dt, race.R, thMax, c);
+        // In a split, wreckage stays on the route it fell on: it bounces back off the ridge.
+        if (piece.x * side < 0 && splitAt(race.track, piece.s) > 0) { piece.x = side * 0.05; piece.vx *= -c.BOUNCE; }
         if (!piece.rest) moving = true;
         if (hit > c.BUMP_MIN) this.bumps.push({ id: wreck.id, hit, at: part.holder.position.clone(), color: wreck.color });
         if (!part.limbs) continue;

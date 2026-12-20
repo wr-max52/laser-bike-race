@@ -8,7 +8,7 @@
 // A point on the pipe is addressed by (s, th): distance along the path, and the
 // angle from the bottom of the pipe (negative = left wall, positive = right wall).
 
-import { TRACK } from '../config.js';
+import { TRACK, SPLIT, RACE, FINISH } from '../config.js';
 import { mulberry32, range } from './rng.js';
 
 function rotate(v, k, a) {
@@ -81,7 +81,86 @@ export function buildTrack(seed) {
     if (!best || t.overlaps < best.overlaps) best = t;
     if (t.overlaps === 0) break;
   }
+  best.splits = placeSplits(best, seed);
   return best;
+}
+
+// Splits: stretches where the pipe parts into two half-width pipes side by side, each
+// the mirror image of the other, and then joins up again. They go in plain stretches
+// between the set pieces, one in each part of the race, and only where the wider
+// pair stays clear of the rest of the track. A random stream of their own places
+// them, so the path of the track for a seed is what it was without them.
+function placeSplits(track, seed) {
+  const rand = mulberry32((seed ^ 0x5b117a3d) >>> 0);
+  const first = SPLIT.FIRST, end = RACE.START_S + FINISH.DISTANCE - SPLIT.BEFORE_FINISH;
+  const band = (end - first) / SPLIT.COUNT;
+  const plain = (s) => !track.features.some((f) => s + SPLIT.LENGTH > f.start - SPLIT.CLEAR && s < f.start + f.len + SPLIT.CLEAR);
+  // The pair is wider than the pipe, so keep it away from track that passes nearby.
+  const reach = splitShape(track, 1);
+  const need = 2 * (reach.x + reach.rho) + 12;
+  const { pos, n } = track;
+  const roomy = (s) => {
+    const i0 = Math.floor(s / TRACK.STEP), i1 = Math.ceil((s + SPLIT.LENGTH) / TRACK.STEP);
+    const skip = Math.ceil(200 / TRACK.STEP);
+    for (let i = i0; i <= i1; i += 4) {
+      for (let j = 0; j < n; j += 3) {
+        if (j > i0 - skip && j < i1 + skip) continue;
+        if (Math.hypot(pos[i * 3] - pos[j * 3], pos[i * 3 + 1] - pos[j * 3 + 1], pos[i * 3 + 2] - pos[j * 3 + 2]) < need) return false;
+      }
+    }
+    return true;
+  };
+  const spots = [];
+  for (let s = first; s + SPLIT.LENGTH <= end; s += 20) if (plain(s) && roomy(s)) spots.push(s);
+  const splits = [];
+  const free = (s) => splits.every((o) => Math.abs(o.start - s) >= SPLIT.LENGTH + SPLIT.APART);
+  // One in each part of the race where there is room for it, then anywhere left.
+  for (let b = 0; b <= SPLIT.COUNT && splits.length < SPLIT.COUNT; b++) {
+    const lo = first + b * band;
+    const open = spots.filter((s) => free(s) && (b === SPLIT.COUNT || (s >= lo && s < lo + band)));
+    const pick = rand();
+    if (open.length) { splits.push({ start: open[Math.floor(pick * open.length)], len: SPLIT.LENGTH }); if (b === SPLIT.COUNT) b--; }
+  }
+  splits.sort((x, y) => x.start - y.start);
+  return splits;
+}
+
+// How far apart the pipe is at distance s: 0 where it is whole, 1 where the two
+// halves are fully apart, in between on the way in and out of a split.
+export function splitAt(track, s) {
+  const list = track.splits;
+  if (!list) return 0;
+  for (let i = 0; i < list.length; i++) {
+    const a = list[i].start, b = a + list[i].len;
+    if (s <= a || s >= b) continue;
+    return smooth(a, a + SPLIT.RAMP, s) * (1 - smooth(b - SPLIT.RAMP, b, s));
+  }
+  return 0;
+}
+
+// The closest a bike may come to the middle of the deck, in radians around the pipe,
+// when the pipe is `k` apart. This is the ridge between the two routes.
+export function splitMargin(track, k) {
+  return k > 0 ? (SPLIT.MARGIN / track.radius) * smooth(0, SPLIT.MARGIN_BY, k) : 0;
+}
+
+// The shape of each half when the pipe is `k` apart: its radius, and how far its own
+// axis sits to the side of the track's. The radius shrinks exactly as the angle each
+// half sweeps grows, so a meter across the deck is still a meter and nothing in the
+// race needs to know the shape changed.
+const shapeOut = { rho: 0, x: 0 };
+export function splitShape(track, k) {
+  const rho = track.radius / (1 + k);
+  shapeOut.rho = rho;
+  shapeOut.x = rho * Math.sin(k * track.thMax) + SPLIT.GAP * smooth(SPLIT.GAP_FROM, 1, k);
+  return shapeOut;
+}
+
+// The angle around its own half of the pipe for a point at `th` on the deck.
+export function wallAngle(track, k, th) {
+  if (!k) return th;
+  const sg = th >= 0 ? 1 : -1;
+  return sg * (Math.abs(th) * (1 + k) - k * track.thMax);
 }
 
 function generate(seed) {
@@ -213,6 +292,7 @@ export function frameAt(track, s, out) {
   lerp3(track.fwd, j1, a, out.t);
   lerp3(track.up, j1, a, out.u);
   lerp3(track.right, j1, a, out.r);
+  out.split = splitAt(track, s);
   return out;
 }
 
@@ -225,22 +305,27 @@ function lerp3(arr, j, a, o) {
   o[0] = x / l; o[1] = y / l; o[2] = z / l;
 }
 
-export const newFrame = () => ({ p: [0, 0, 0], t: [0, 0, 0], u: [0, 0, 0], r: [0, 0, 0] });
+export const newFrame = () => ({ p: [0, 0, 0], t: [0, 0, 0], u: [0, 0, 0], r: [0, 0, 0], split: 0 });
 
 // World position on the pipe surface at angle th, lifted by h along the wall
 // (h is only non-zero for a bike flying off the lip). Also returns the inward normal.
+// In a split (frame.split > 0) the point is on the left or right half by the sign of th.
 export function surfacePoint(track, frame, th, h, outPos, outNormal) {
-  const R = track.radius;
-  const c = Math.cos(th), sn = Math.sin(th);
+  const k = frame.split || 0;
+  const sg = th >= 0 ? 1 : -1;
+  let rho = track.radius, side = 0, drop = 0, a = th;
+  if (k) {
+    const shape = splitShape(track, k);
+    rho = shape.rho; side = sg * shape.x; drop = track.radius - rho;
+    a = wallAngle(track, k, th);
+  }
+  const c = Math.cos(a), sn = Math.sin(a);
   const { p, u, r } = frame;
-  for (let k = 0; k < 3; k++) {
-    // Pipe axis sits R above the bottom; surface = axis + R*(-cos*U + sin*R)
-    outPos[k] = p[k] + R * (-c * u[k] + sn * r[k]);
-    if (h) {
-      // Direction up the wall at this angle.
-      const sg = th >= 0 ? 1 : -1;
-      outPos[k] += h * (Math.abs(sn) * u[k] + c * sg * r[k]);
-    }
-    if (outNormal) outNormal[k] = c * u[k] - sn * r[k];
+  for (let i = 0; i < 3; i++) {
+    // The half's axis sits rho above the bottom; surface = axis + rho*(-cos*U + sin*R)
+    outPos[i] = p[i] - drop * u[i] + side * r[i] + rho * (-c * u[i] + sn * r[i]);
+    // Direction up the wall at this angle.
+    if (h) outPos[i] += h * sg * (sn * u[i] + c * r[i]);
+    if (outNormal) outNormal[i] = c * u[i] - sn * r[i];
   }
 }

@@ -3,7 +3,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TRACK } from '../config.js';
-import { frameAt, newFrame } from '../sim/track.js';
+import { frameAt, newFrame, splitAt } from '../sim/track.js';
+
+const SPLIT_ROOM = 10;
 import { mulberry32, range } from '../sim/rng.js';
 import { hullTexture, sunTexture, planetTexture, moonTexture, glowTexture } from './textures.js';
 import { windowTexture, basaltTexture } from './themes.js';
@@ -186,7 +188,9 @@ function scatter(track, rand, { gap, reach, column }, spec, place) {
     const c2 = clear * clear;
     for (let i = 0; i < n; i += 2) {
       const dx = pos[i * 3] - x, dz = pos[i * 3 + 2] - z, dy = column ? 0 : pos[i * 3 + 1] - y;
-      if (dx * dx + dy * dy + dz * dz < c2) return false;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      // A split is two pipes side by side, so it needs more room than the one pipe.
+      if (d2 < c2 || (d2 < (clear + SPLIT_ROOM) ** 2 && splitAt(track, i * TRACK.STEP) > 0)) return false;
     }
     return true;
   };

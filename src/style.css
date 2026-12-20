@@ -221,39 +221,52 @@ button.track-card {
 #skip small { display: block; font-family: var(--mono); font-weight: normal; font-size: 10px; letter-spacing: 1px; margin-top: 2px; }
 #skip:active { transform: translateX(-50%) translateY(2px); }
 
-/* Touch pads: show where to press and light up while held. Hidden while tilt steers. */
-#touch-pads {
-  position: absolute; left: 0; right: 0; bottom: max(70px, calc(env(safe-area-inset-bottom) + 56px));
-  display: none; justify-content: space-between; padding: 0 max(14px, env(safe-area-inset-left));
+/* Steering hint during the countdown of a player's first races (touch screens). */
+#hint {
+  position: absolute; left: 50%; bottom: max(120px, calc(env(safe-area-inset-bottom) + 110px)); transform: translateX(-50%);
+  width: max-content; max-width: 92vw; padding: 8px 14px; text-align: center; font-size: 13px; letter-spacing: 2px; color: var(--cyan);
+  background: rgba(5, 1, 13, 0.72); border: 1px solid rgba(41, 230, 255, 0.5); clip-path: var(--cut-sm); transition: opacity 0.4s;
 }
-body.touch #touch-pads { display: flex; }
-body.tilt #touch-pads { display: none; }
-#touch-pads > div {
-  width: 64px; height: 64px; display: flex; align-items: center; justify-content: center; clip-path: var(--cut-sm);
-  font-size: 24px; color: rgba(255, 255, 255, 0.5); border: 1px solid rgba(41, 230, 255, 0.4);
-  background: rgba(13, 5, 38, 0.3); transition: background 60ms, color 60ms;
-}
-#touch-pads > div.on { color: var(--bg); background: rgba(41, 230, 255, 0.8); border-color: var(--cyan); }
+#hint small { display: block; margin-top: 4px; font-size: 11px; color: #c9c0f2; }
+#hint.gone { opacity: 0; }
 
-/* Tilt toggle pinned to the top of the screen (phones only). */
+/* Re-center button for tilt steer: top of the screen, only during a race with tilt on. */
 #tilt-bar {
   position: fixed; top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
-  display: flex; gap: 6px; z-index: 10;
+  display: none; gap: 6px; z-index: 10;
 }
+body.tilt.racing #tilt-bar { display: flex; }
 #tilt-bar button {
-  width: auto; padding: 7px 12px; font-size: 12px; letter-spacing: 2px; color: #c9c0f2; white-space: nowrap;
-  background: rgba(13, 5, 38, 0.88); border: 1px solid var(--mute); display: flex; align-items: center; gap: 8px;
+  width: auto; padding: 7px 12px; font-size: 12px; letter-spacing: 2px; color: var(--lime); white-space: nowrap;
+  background: rgba(13, 5, 38, 0.88); border: 1px solid var(--lime); display: flex; align-items: center; gap: 8px;
   min-height: 36px; clip-path: var(--cut-sm);
 }
-#tilt-bar .dot { width: 10px; height: 10px; background: #444; display: inline-block; }
-body.tilt #tilt-toggle { color: var(--lime); border-color: var(--lime); }
-body.tilt #tilt-toggle .dot { background: var(--lime); box-shadow: 0 0 8px var(--lime); }
 .touch-only { display: none; }
 body.touch .touch-only { display: block; }
 body.touch .desktop-only { display: none; }
-/* On phones the HUD sits under the tilt toggle. */
-body.touch .hud-top { top: calc(max(8px, env(safe-area-inset-top)) + 46px); }
-body.touch .screen { padding-top: calc(max(16px, env(safe-area-inset-top)) + 46px); }
+/* With tilt on, the race HUD sits under the re-center button. */
+body.tilt .hud-top { top: calc(max(8px, env(safe-area-inset-top)) + 46px); }
+
+/* ---------- Settings ---------- */
+.panel.settings { width: min(460px, 100%); text-align: left; }
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 2px; border-bottom: 1px solid rgba(143, 134, 198, 0.22); }
+.set-row.col { flex-direction: column; align-items: stretch; gap: 10px; }
+.set-row.off { opacity: 0.45; }
+.set-name { font-family: var(--display); font-weight: 700; font-size: 14px; letter-spacing: 2px; text-transform: uppercase; color: #fff; }
+.set-name small { display: block; margin-top: 3px; font-family: var(--mono); font-weight: normal; font-size: 11px; letter-spacing: 1px; text-transform: none; color: #8f86c9; }
+button.switch {
+  width: 92px; flex: none; min-height: 40px; padding: 8px 0; font-family: var(--display); font-weight: 700; font-size: 13px; letter-spacing: 2px;
+  color: #8f86c9; background: rgba(5, 1, 13, 0.5); border: 1px solid var(--mute); clip-path: var(--cut-sm);
+}
+button.switch.on { color: var(--bg); background: var(--lime); border-color: var(--lime); box-shadow: 0 0 12px rgba(57, 255, 20, 0.5); }
+.slider { display: flex; align-items: center; gap: 10px; font-size: 10px; letter-spacing: 2px; color: #8f86c9; }
+.slider input { flex: 1; min-width: 0; height: 32px; margin: 0; accent-color: var(--cyan); }
+/* The dot follows the phone: centre is straight, either end is full lock. */
+.tilt-meter { position: relative; height: 10px; background: rgba(41, 230, 255, 0.12); border: 1px solid rgba(41, 230, 255, 0.35); }
+.tilt-meter::before { content: ''; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: rgba(255, 255, 255, 0.4); }
+.tilt-meter i { position: absolute; inset: 0; display: block; }
+.tilt-meter i::after { content: ''; position: absolute; left: 50%; top: -4px; width: 12px; height: 16px; margin-left: -6px; background: var(--cyan); box-shadow: 0 0 10px var(--cyan); }
+.set-row.off .tilt-meter { visibility: hidden; }
 
 /* ---------- Results ---------- */
 #res-racers { margin: 8px 0 12px; text-align: left; }
@@ -292,7 +305,7 @@ body.touch .screen { padding-top: calc(max(16px, env(safe-area-inset-top)) + 46p
   button.big { padding: 8px; font-size: 18px; }
   .rules { display: none; }
   .controls { margin-top: 6px; }
-  #pick-track { margin-top: 6px; padding: 6px; }
+  #pick-track, #open-settings { margin-top: 6px; padding: 6px; }
   .panel.tracks { width: min(760px, 100%); }
   #track-list { grid-template-columns: repeat(5, 1fr); gap: 6px; }
   .track-card b { font-size: 10px; letter-spacing: 0; padding: 4px 6px 0; }
@@ -300,6 +313,13 @@ body.touch .screen { padding-top: calc(max(16px, env(safe-area-inset-top)) + 46p
   .track-card b { padding-bottom: 5px; }
   .panel.tracks .rules { display: block; margin-top: 8px; }
   #countdown { top: 22%; font-size: 64px; }
+  .panel.settings { width: min(640px, 100%); display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; }
+  .panel.settings > .panel-bar, .panel.settings > #settings-back { grid-column: 1 / -1; }
+  .panel.settings > #set-tilt-rows { grid-row: 2 / span 2; }
+  .set-row { padding: 7px 2px; }
+  .set-row.col { gap: 6px; }
+  .slider input { height: 26px; }
+  #settings-back { margin-top: 6px; padding: 6px; }
   #res-racers { display: grid; grid-template-columns: 1fr 1fr; column-gap: 12px; margin: 4px 0 8px; }
   #res-net { font-size: 24px; margin: 2px 0 4px; }
 }

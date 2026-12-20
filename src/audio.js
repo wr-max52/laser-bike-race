@@ -9,12 +9,14 @@ let ctx = null;
 let master = null;
 let sfxBus = null;
 let reverbIn = null;
+let sfxWet = null;      // effects' send to the hall, so Sound FX: off silences their echo too
 let noiseBuf = null;
 let engine = null;
 let muted = localStorage.getItem('lbr.muted') === '1';
 let musicOff = localStorage.getItem('lbr.music') === '0';
 
 const MASTER = 0.85;
+const SFX_VOL = 0.9;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const rnd = (lo, hi) => lo + Math.random() * (hi - lo);
 const hz = (midi) => 440 * 2 ** ((midi - 69) / 12);
@@ -30,10 +32,10 @@ export function initAudio() {
   comp.attack.value = 0.004; comp.release.value = 0.22;
   comp.connect(ctx.destination);
   master = ctx.createGain();
-  master.gain.value = muted ? 0 : MASTER;
+  master.gain.value = MASTER;
   master.connect(comp);
   sfxBus = ctx.createGain();
-  sfxBus.gain.value = 0.9;
+  sfxBus.gain.value = muted ? 0 : SFX_VOL;
   sfxBus.connect(master);
 
   // Two seconds of white noise, shared by everything that hisses, roars or cracks.
@@ -54,6 +56,9 @@ export function initAudio() {
   const hallOut = ctx.createGain();
   hallOut.gain.value = 0.55;
   reverbIn.connect(hall).connect(hallOut).connect(master);
+  sfxWet = ctx.createGain();
+  sfxWet.gain.value = muted ? 0 : 1;
+  sfxWet.connect(reverbIn);
 
   initMusic();
   // A tab in the background shouldn't keep playing (and its timers get throttled).
@@ -66,7 +71,11 @@ export function isMuted() { return muted; }
 export function toggleMute() {
   muted = !muted;
   localStorage.setItem('lbr.muted', muted ? '1' : '0');
-  if (master) master.gain.setTargetAtTime(muted ? 0 : MASTER, ctx.currentTime, 0.02);
+  // Sound FX only: the music has its own switch.
+  if (sfxBus) {
+    sfxBus.gain.setTargetAtTime(muted ? 0 : SFX_VOL, ctx.currentTime, 0.02);
+    sfxWet.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.02);
+  }
   return muted;
 }
 
@@ -84,7 +93,7 @@ function out(pan = 0, wet = 0) {
   const send = ctx.createGain();
   send.gain.value = wet;
   split.connect(node);
-  split.connect(send).connect(reverbIn);
+  split.connect(send).connect(sfxWet);
   return split;
 }
 

@@ -31,7 +31,9 @@ export const BIKE = {
   SPEED_START: 48,         // m/s, everyone the same
   SPEED_END: 64,           // base speed ramps up over the race
   SPEED_RESPONSE: 2.5,     // how fast speed moves toward its target
-  GRAVITY: 24,             // track-relative gravity, always toward the bottom of the pipe
+  GRAVITY: 24,             // pulls a hopping or jumping bike back onto the deck; it no longer pulls along the deck
+  SLOPE: 0.63,             // how much the wall's slope weakens steering up it and strengthens steering down it
+  GRIP: 6,                 // extra sideways friction with the controls let go, so a bike holds its line
   STEER: 38,               // lateral acceleration from holding left or right
   LATERAL_DAMP: 1.3,       // lateral friction
   LAUNCH_KEEP: 0.85,       // share of lateral speed kept when flying off the lip

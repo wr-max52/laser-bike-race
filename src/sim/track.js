@@ -2,7 +2,7 @@
 //
 // The path is built like a turtle: a frame (forward T, up U, right R = T x U) is
 // stepped forward and gently turned, pitched and rolled. Loops and corkscrews come
-// from pitching or rolling a full turn. Gravity in the game is always toward the
+// from pitching or rolling a full turn. "Down" in the game is always toward the
 // bottom of the pipe (-U), so the track can go upside down.
 //
 // A point on the pipe is addressed by (s, th): distance along the path, and the

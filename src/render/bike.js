@@ -230,41 +230,101 @@ function helmet(k, head, style) {
   }
 }
 
-function rider(k, lean, { y = 0, z = 0, pitch = -1.05, style = 'visor', bulk = 1 } = {}) {
+// A box stretched between two points, for arms and legs.
+function limb(parent, mat, a, b, w, t = w) {
+  const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A);
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, d.length(), t), mat);
+  m.position.copy(A).addScaledVector(d, 0.5);
+  m.quaternion.setFromUnitVectors(UP, d.normalize());
+  parent.add(m);
+  return m;
+}
+
+// How a rider sits on the machine. Each joint is [height, distance back from the
+// bike's centre]. `toe` is where the boot points from the ankle, `reach` is how far
+// out to the side the hands are, and `bars` picks the control they hold.
+const PRONE = {
+  hip: [0.95, 0.42], chest: [0.86, -0.22], head: [1.0, -0.5], look: -0.2,
+  knee: [0.5, 0.3], foot: [0.53, 0.86], toe: [-0.1, 0.17],
+  hand: [0.52, -0.84], reach: 0.3, bars: 'low',
+};
+const POSTURES = {
+  // Lying forward on hands and knees, feet back by the rear wheel, grips low beside the front wheel.
+  prone: PRONE,
+  // The same crouch with both hands on one centre joystick.
+  stick: { ...PRONE, hand: [0.74, -0.74], reach: 0.06, bars: 'stick' },
+  // Upright in the saddle behind wide high bars.
+  seated: {
+    hip: [0.94, 0.46], chest: [1.36, 0.04], head: [1.58, -0.1], look: -0.2,
+    knee: [0.9, -0.06], foot: [0.48, 0.02], toe: [0, -0.2],
+    hand: [1.14, -0.52], reach: 0.36, bars: 'high',
+  },
+  // Lying back feet first, a lever in each hand.
+  recline: {
+    hip: [0.78, 0.2], chest: [1.04, 0.74], head: [1.25, 0.8], look: -0.1,
+    knee: [0.98, -0.3], foot: [0.72, -0.76], toe: [0.16, -0.1],
+    hand: [0.8, -0.14], reach: 0.36, bars: 'levers',
+  },
+};
+
+function rider(k, lean, { posture = 'prone', y = 0, z = 0, style = 'visor', bulk = 1 } = {}) {
+  const p = POSTURES[posture];
   const r = new THREE.Group();
   r.position.set(0, y, z);
   r.scale.set(bulk, 1, 1);
   lean.add(r);
-  // Legs tucked along the body, boots on the pegs
+  const at = (joint, x = 0) => [x, joint[0], joint[1]];
+  // Legs
   mirror((sx) => {
-    box(r, k.suit, 0.14, 0.16, 0.62, sx * 0.25, 0.92, -0.02);
-    box(r, k.neon, 0.02, 0.05, 0.5, sx * 0.325, 0.92, -0.02);
-    box(r, k.suit, 0.13, 0.36, 0.14, sx * 0.26, 0.72, -0.34);
-    box(r, k.dark, 0.14, 0.1, 0.26, sx * 0.26, 0.52, -0.38);
+    const x = sx * 0.31;
+    limb(r, k.suit, at(p.hip, x), at(p.knee, x), 0.15, 0.17);
+    limb(r, k.suit, at(p.knee, x), at(p.foot, x), 0.13, 0.14);
+    limb(r, k.neon, at(p.knee, x + sx * 0.07), at(p.foot, x + sx * 0.07), 0.02, 0.05);
+    limb(r, k.dark, at(p.foot, x), [x, p.foot[0] + p.toe[0], p.foot[1] + p.toe[1]], 0.15, 0.12);
   });
-  // Torso pitched forward over the tank
+  // Torso runs from the hips to the shoulders, its back facing away from the bike.
+  const dy = p.chest[0] - p.hip[0], dz = p.chest[1] - p.hip[1], len = Math.hypot(dy, dz);
   const torso = new THREE.Group();
-  torso.position.set(0, 1.02, 0.45);
-  torso.rotation.x = pitch;
-  outline(box(torso, k.suit, 0.44, 0.66, 0.3, 0, 0.33, 0), k);
-  box(torso, k.neon, 0.06, 0.56, 0.04, 0, 0.33, 0.17);              // glowing spine
-  box(torso, k.dark, 0.3, 0.3, 0.1, 0, 0.36, 0.2);                  // power pack
-  mirror((sx) => {
-    box(torso, k.paint, 0.2, 0.14, 0.34, sx * 0.29, 0.6, 0);        // shoulder pads
-    box(torso, k.neon, 0.2, 0.025, 0.36, sx * 0.29, 0.68, 0);
-  });
-  // Arms reach from the shoulders to the bars.
-  const sy = 1.02 + 0.6 * Math.cos(pitch), sz = 0.45 + 0.6 * Math.sin(pitch);
-  mirror((sx) => {
-    tube(r, k.suit, [sx * 0.3, sy, sz], [sx * 0.3, 1.1, -0.62], 0.06, 4);
-    box(r, k.dark, 0.1, 0.1, 0.12, sx * 0.3, 1.1, -0.64);
-  });
-  box(r, k.metal, 0.72, 0.04, 0.04, 0, 1.08, -0.66);                // handlebars
+  torso.position.set(0, p.hip[0], p.hip[1]);
+  torso.rotation.x = Math.atan2(dz, dy);
   r.add(torso);
+  outline(box(torso, k.suit, 0.44, len + 0.12, 0.3, 0, len / 2, 0), k);
+  box(torso, k.neon, 0.06, len * 0.85, 0.04, 0, len / 2, 0.17);          // glowing spine
+  box(torso, k.dark, 0.3, 0.3, 0.1, 0, len * 0.55, 0.2);                 // power pack
+  mirror((sx) => {
+    box(torso, k.paint, 0.2, 0.16, 0.24, sx * 0.29, len - 0.06, 0.03);    // shoulder pads
+    box(torso, k.neon, 0.2, 0.025, 0.26, sx * 0.29, len + 0.03, 0.03);
+  });
+  // Arms reach from the shoulders to the controls.
+  const [hy, hz] = p.hand;
+  mirror((sx) => {
+    limb(r, k.suit, at(p.chest, sx * 0.3), [sx * p.reach, hy, hz], 0.11);
+    box(r, k.dark, 0.11, 0.12, 0.13, sx * p.reach, hy, hz - 0.01);
+  });
+  if (p.bars === 'low') {
+    // A short grip each side of the front wheel.
+    mirror((sx) => {
+      box(r, k.metal, 0.3, 0.04, 0.04, sx * 0.26, hy, hz - 0.03);
+      box(r, k.neon, 0.03, 0.06, 0.06, sx * 0.42, hy, hz - 0.03);
+    });
+  } else if (p.bars === 'high') {
+    box(r, k.metal, 0.84, 0.04, 0.04, 0, hy, hz - 0.03);
+    mirror((sx) => tube(r, k.metal, [sx * 0.12, hy, hz - 0.03], [sx * 0.12, hy - 0.26, hz - 0.2], 0.025, 4));
+  } else if (p.bars === 'stick') {
+    tube(r, k.metal, [0, hy - 0.2, hz + 0.04], [0, hy + 0.12, hz - 0.03], 0.028);
+    box(r, k.hot, 0.08, 0.08, 0.08, 0, hy + 0.15, hz - 0.04);
+    box(r, k.neon, 0.16, 0.03, 0.16, 0, hy - 0.2, hz + 0.04);
+  } else {
+    mirror((sx) => {
+      tube(r, k.metal, [sx * p.reach, hy - 0.2, hz + 0.06], [sx * p.reach, hy + 0.1, hz - 0.02], 0.022, 4);
+      box(r, k.neon, 0.05, 0.05, 0.05, sx * p.reach, hy + 0.12, hz - 0.02);
+    });
+  }
+  limb(r, k.dark, at(p.chest), at(p.head), 0.16);                        // neck
   const head = new THREE.Group();
-  head.position.set(0, 0.84, -0.06);
-  head.rotation.x = -pitch - 0.25; // eyes on the road whatever the crouch
-  torso.add(head);
+  head.position.set(0, p.head[0], p.head[1]);
+  head.rotation.x = p.look; // eyes on the road whatever the crouch
+  r.add(head);
   helmet(k, head, style);
   return r;
 }
@@ -280,167 +340,170 @@ function lights(k, lean, noseY, noseZ, tailY, tailZ) {
 const DESIGNS = {
   // Sleek enclosed light-runner on hubless hoops.
   spectre(k, lean) {
-    outline(slab(lean, k.hull, [[-1.3, 0.5], [-1.22, 0.86], [-0.7, 1.0], [-0.2, 0.9], [0.3, 1.08], [0.85, 0.98], [1.3, 0.66], [1.42, 0.46], [1.0, 0.36], [0.45, 0.5], [-0.45, 0.5], [-0.95, 0.38]], 0.4), k);
-    slab(lean, k.paint, [[0.25, 1.1], [0.85, 1.0], [1.2, 0.76], [0.6, 0.9]], 0.3, { bevel: 0.02 });
-    box(lean, k.neon, 0.5, 0.045, 2.0, 0, 0.64, 0.02);
-    box(lean, k.glass, 0.3, 0.26, 0.5, 0, 1.17, -0.56, 0.5);
-    mirror((sx) => box(lean, k.dim, 0.03, 0.03, 0.9, sx * 0.21, 0.82, 0.45, 0.1));
-    lights(k, lean, 0.56, -1.42, 0.82, 1.3);
-    const wheels = [ringWheel(k, lean, 0.44, -0.9), ringWheel(k, lean, 0.44, 0.92)];
+    outline(slab(lean, k.hull, [[-1.5, 0.5], [-1.46, 0.74], [-0.95, 0.86], [-0.55, 0.72], [0.3, 0.72], [0.72, 0.9], [1.15, 0.8], [1.5, 0.56], [1.64, 0.42], [1.2, 0.3], [0.55, 0.4], [-0.55, 0.4], [-1.1, 0.32]], 0.4), k);
+    slab(lean, k.paint, [[0.3, 0.74], [0.72, 0.92], [1.15, 0.82], [1.45, 0.62], [0.8, 0.76]], 0.3, { bevel: 0.02 });
+    box(lean, k.neon, 0.5, 0.045, 2.4, 0, 0.56, 0);
+    box(lean, k.glass, 0.3, 0.22, 0.4, 0, 0.99, -0.82, 0.5);
+    mirror((sx) => box(lean, k.dim, 0.03, 0.03, 0.8, sx * 0.21, 0.76, 0.98, 0.12));
+    lights(k, lean, 0.5, -1.64, 0.7, 1.5);
+    const wheels = [ringWheel(k, lean, 0.44, -1.1), ringWheel(k, lean, 0.44, 1.08)];
     rider(k, lean, { style: 'visor' });
-    return { wheels, exhausts: [[0, 0.7, 1.3]] };
+    return { wheels, exhausts: [[0, 0.6, 1.5]] };
   },
 
   // Long, low dragster: tiny front wheel, huge turbine at the back, fangs up front.
+  // The rider steers it with a joystick on the spine.
   viper(k, lean) {
-    outline(slab(lean, k.hull, [[-0.3, 0.46], [-0.3, 1.0], [0.2, 0.88], [0.9, 0.68], [1.42, 0.42], [1.2, 0.3], [0.3, 0.32]], 0.36), k);
-    outline(slab(lean, k.paint, [[-1.38, 0.92], [-1.3, 1.16], [-0.8, 1.24], [-0.26, 1.04], [-0.26, 0.94], [-0.8, 1.13], [-1.24, 1.06], [-1.32, 0.92]], 0.42, { bevel: 0.02 }), k);
-    box(lean, k.neon, 0.4, 0.04, 1.5, 0, 0.56, -0.5);
+    outline(slab(lean, k.hull, [[-0.5, 0.4], [-0.5, 0.74], [0.3, 0.7], [1.0, 0.56], [1.66, 0.36], [1.4, 0.24], [0.3, 0.26]], 0.36), k);
+    outline(slab(lean, k.paint, [[-1.52, 0.86], [-1.44, 1.1], [-0.95, 1.19], [-0.46, 0.98], [-0.46, 0.88], [-0.95, 1.08], [-1.38, 1.0], [-1.46, 0.86]], 0.42, { bevel: 0.02 }), k);
+    box(lean, k.neon, 0.4, 0.04, 1.7, 0, 0.5, -0.6);
     mirror((sx) => {
       const fang = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.36, 4), k.neon);
       fang.rotation.x = -Math.PI / 2 - 0.25;
-      fang.position.set(sx * 0.12, 0.36, -1.3);
+      fang.position.set(sx * 0.12, 0.3, -1.54);
       lean.add(fang);
-      tube(lean, k.metal, [sx * 0.25, 0.46, -0.5], [sx * 0.25, 0.56, 0.95], 0.065, 6);   // side pipes
-      tube(lean, k.neon, [sx * 0.25, 0.555, 0.9], [sx * 0.25, 0.565, 1.0], 0.075, 6);
-      tube(lean, k.metal, [sx * 0.13, 0.34, -1.08], [sx * 0.13, 0.74, -0.74], 0.03);     // fork
+      tube(lean, k.metal, [sx * 0.29, 0.3, -0.7], [sx * 0.29, 0.38, 1.1], 0.065, 6);    // side pipes
+      tube(lean, k.neon, [sx * 0.29, 0.378, 1.05], [sx * 0.29, 0.384, 1.15], 0.075, 6);
+      tube(lean, k.metal, [sx * 0.13, 0.34, -1.3], [sx * 0.13, 0.62, -0.98], 0.03);     // fork
     });
-    lights(k, lean, 0.5, -1.4, 1.1, 1.34);
-    const wheels = [discWheel(k, lean, 0.34, -1.08, 0.2, 'blade'), discWheel(k, lean, 0.54, 0.82, 0.34, 'turbine')];
-    rider(k, lean, { y: 0.2, z: 0.12, pitch: -1.15, style: 'mohawk' });
-    return { wheels, exhausts: [[-0.25, 0.56, 1.05], [0.25, 0.56, 1.05]] };
+    lights(k, lean, 0.44, -1.64, 1.04, 1.48);
+    const wheels = [discWheel(k, lean, 0.34, -1.3, 0.2, 'blade'), discWheel(k, lean, 0.54, 0.95, 0.34, 'turbine')];
+    rider(k, lean, { posture: 'stick', z: -0.1, style: 'mohawk' });
+    return { wheels, exhausts: [[-0.29, 0.38, 1.2], [0.29, 0.38, 1.2]] };
   },
 
   // Sport bike with a raised stinger tail, nose winglets and warning stripes.
   hornet(k, lean) {
-    outline(slab(lean, k.paint, [[-1.0, 0.5], [-1.4, 1.14], [-0.9, 1.0], [-0.4, 0.9], [0.1, 1.1], [0.6, 1.06], [1.05, 0.8], [1.38, 0.56], [1.1, 0.4], [0.4, 0.46], [-0.5, 0.46]], 0.4), k);
-    for (const [z, y, h] of [[-0.85, 0.67, 0.42], [0.7, 0.71, 0.42], [1.0, 0.76, 0.46]]) box(lean, k.dark, 0.5, h, 0.13, 0, y, z);   // wasp bands
+    outline(slab(lean, k.paint, [[-1.0, 0.42], [-1.5, 1.0], [-1.0, 0.84], [-0.6, 0.72], [0.3, 0.72], [0.72, 0.92], [1.2, 0.74], [1.62, 0.5], [1.3, 0.34], [0.5, 0.38], [-0.5, 0.38]], 0.4), k);
+    for (const [z, y, h] of [[-1.02, 0.6, 0.4], [0.82, 0.58, 0.4], [1.1, 0.66, 0.44]]) box(lean, k.dark, 0.5, h, 0.13, 0, y, z);   // wasp bands
     mirror((sx) => {
-      outline(box(lean, k.paint, 0.46, 0.03, 0.3, sx * 0.4, 0.74, -0.92, 0, sx * -0.35, sx * -0.3), k);
-      box(lean, k.neon, 0.04, 0.12, 0.3, sx * 0.62, 0.84, -0.86, 0, sx * -0.35, 0);
-      tube(lean, k.neon, [sx * 0.12, 1.08, 1.2], [sx * 0.2, 1.5, 1.44], 0.014, 4);
+      outline(box(lean, k.paint, 0.46, 0.03, 0.3, sx * 0.4, 0.64, -1.16, 0, sx * -0.35, sx * -0.3), k);
+      box(lean, k.neon, 0.04, 0.12, 0.3, sx * 0.62, 0.74, -1.1, 0, sx * -0.35, 0);
+      tube(lean, k.neon, [sx * 0.12, 0.94, 1.3], [sx * 0.2, 1.34, 1.54], 0.014, 4);
     });
     const sting = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.42, 4), k.neon);
     sting.rotation.x = Math.PI / 2 + 0.5;
-    sting.position.set(0, 1.2, 1.5);
+    sting.position.set(0, 1.06, 1.6);
     lean.add(sting);
-    box(lean, k.neon, 0.46, 0.04, 1.3, 0, 0.6, -0.1);
-    lights(k, lean, 0.62, -1.38, 0.98, 1.2);
-    const wheels = [spokeWheel(k, lean, 0.42, -0.88, 0.2), spokeWheel(k, lean, 0.42, 0.8, 0.24)];
+    box(lean, k.neon, 0.46, 0.04, 1.5, 0, 0.52, -0.1);
+    lights(k, lean, 0.56, -1.62, 0.84, 1.32);
+    const wheels = [spokeWheel(k, lean, 0.42, -1.08, 0.2), spokeWheel(k, lean, 0.42, 1.0, 0.24)];
     rider(k, lean, { style: 'dome' });
-    return { wheels, exhausts: [[-0.12, 0.62, 1.06], [0.12, 0.62, 1.06]] };
+    return { wheels, exhausts: [[-0.12, 0.54, 1.26], [0.12, 0.54, 1.26]] };
   },
 
   // Skeletal insect: open tube frame, bare reactor core, mandibles past the front wheel.
   mantis(k, lean) {
-    outline(slab(lean, k.hull, [[-0.2, 0.86], [0, 1.06], [0.6, 1.02], [0.8, 0.84], [0.3, 0.78]], 0.3), k);
-    outline(slab(lean, k.hull, [[-1.34, 1.04], [-0.5, 0.92], [-0.5, 0.82], [-1.2, 0.9]], 0.22, { bevel: 0.02 }), k);
+    outline(slab(lean, k.hull, [[-0.5, 0.62], [-0.42, 0.74], [0.35, 0.74], [0.78, 0.88], [0.98, 0.7], [0.4, 0.6]], 0.3), k);
+    outline(slab(lean, k.hull, [[-1.52, 1.12], [-0.9, 1.04], [-0.5, 0.74], [-0.5, 0.64], [-0.86, 0.92], [-1.4, 1.0]], 0.22, { bevel: 0.02 }), k);
     mirror((sx) => {
       const x = sx * 0.15;
-      tube(lean, k.metal, [x, 0.84, -0.7], [x, 0.46, 0.92]);
-      tube(lean, k.metal, [x, 0.84, -0.7], [x, 0.46, -0.9]);
-      tube(lean, k.metal, [x, 0.86, 0.5], [x, 0.46, 0.92]);
-      tube(lean, k.metal, [x, 0.86, 0.5], [x, 0.4, 0.05]);
-      tube(lean, k.metal, [x, 0.4, 0.05], [x, 0.8, -0.5]);
-      tube(lean, k.neon, [x, 0.4, 0.05], [x, 0.46, 0.92], 0.015, 4);
-      outline(slab(lean, k.paint, [[0.6, 0.62], [1.2, 0.9], [1.46, 0.6], [1.36, 0.56], [1.16, 0.76], [0.62, 0.52]], 0.05, { bevel: 0, x: sx * 0.24 }), k);
+      tube(lean, k.metal, [x, 0.72, -0.86], [x, 0.44, 1.08]);
+      tube(lean, k.metal, [x, 0.72, -0.86], [x, 0.44, -1.1]);
+      tube(lean, k.metal, [x, 0.9, 0.84], [x, 0.44, 1.08]);
+      tube(lean, k.metal, [x, 0.66, 0.4], [x, 0.3, 0.05]);
+      tube(lean, k.metal, [x, 0.3, 0.05], [x, 0.66, -0.6]);
+      tube(lean, k.neon, [x, 0.3, 0.05], [x, 0.44, 1.08], 0.015, 4);
+      outline(slab(lean, k.paint, [[0.8, 0.56], [1.4, 0.84], [1.68, 0.54], [1.58, 0.5], [1.36, 0.7], [0.82, 0.46]], 0.05, { bevel: 0, x: sx * 0.24 }), k);
     });
-    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), k.neon);
-    core.position.set(0, 0.62, 0.08);
-    core.scale.set(0.8, 1, 1.3);
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), k.neon);
+    core.position.set(0, 0.5, 0.02);
+    core.scale.set(0.8, 1, 1.5);
     lean.add(core);
-    const cage = new THREE.Mesh(new THREE.OctahedronGeometry(0.3, 0), new THREE.MeshBasicMaterial({ color: '#ffffff', wireframe: true }));
+    const cage = new THREE.Mesh(new THREE.OctahedronGeometry(0.27, 0), new THREE.MeshBasicMaterial({ color: '#ffffff', wireframe: true }));
     cage.position.copy(core.position);
     cage.scale.copy(core.scale);
     lean.add(cage);
-    glow(lean, k.color, 1.0, 0, 0.62, 0.08, 0.5);
-    lights(k, lean, 1.0, -0.8, 1.0, 1.34);
-    const wheels = [spokeWheel(k, lean, 0.46, -0.9, 0.1), spokeWheel(k, lean, 0.46, 0.92, 0.1)];
-    rider(k, lean, { y: 0.02, pitch: -0.85, style: 'antenna' });
-    return { wheels, exhausts: [[0, 0.94, 1.3]] };
+    glow(lean, k.color, 1.0, 0, 0.5, 0.02, 0.5);
+    lights(k, lean, 0.84, -1.0, 1.06, 1.52);
+    const wheels = [spokeWheel(k, lean, 0.44, -1.1, 0.1), spokeWheel(k, lean, 0.44, 1.08, 0.1)];
+    rider(k, lean, { y: 0.02, style: 'antenna' });
+    return { wheels, exhausts: [[0, 1.02, 1.5]] };
   },
 
-  // Armored bruiser: fat tyres, a plow, plating and twin thrusters.
+  // Armored bruiser: fat tyres, a plow, plating and twin thrusters. Its rider sits
+  // upright in the saddle behind high bars.
   juggernaut(k, lean) {
-    outline(slab(lean, k.hull, [[-1.26, 0.5], [-1.32, 1.0], [-0.6, 1.04], [-0.3, 0.9], [0.1, 1.12], [0.7, 1.12], [1.14, 0.86], [1.2, 0.5], [0.5, 0.4], [-0.5, 0.4]], 0.46, { bevel: 0.02 }), k);
-    outline(slab(lean, k.paint, [[1.18, 0.16], [1.18, 0.78], [1.44, 0.42], [1.44, 0.16]], 0.72, { bevel: 0.02 }), k);
+    outline(slab(lean, k.hull, [[-1.4, 0.46], [-1.46, 0.92], [-0.7, 0.96], [-0.36, 0.82], [0.08, 1.0], [0.86, 1.0], [1.3, 0.78], [1.36, 0.46], [0.5, 0.36], [-0.5, 0.36]], 0.46, { bevel: 0.02 }), k);
+    outline(slab(lean, k.paint, [[1.34, 0.14], [1.34, 0.72], [1.62, 0.4], [1.62, 0.14]], 0.72, { bevel: 0.02 }), k);
     mirror((sx) => {
-      outline(box(lean, k.paint, 0.07, 0.42, 0.66, sx * 0.3, 0.7, 0.04), k);
-      for (const z of [-0.2, 0.04, 0.28]) box(lean, k.metal, 0.03, 0.05, 0.05, sx * 0.34, 0.84, z);
-      box(lean, k.neon, 0.02, 0.05, 0.6, sx * 0.34, 0.56, 0.04);
-      const th = tube(lean, k.metal, [sx * 0.2, 0.92, 0.84], [sx * 0.2, 0.92, 1.36], 0.14, 8);
+      outline(box(lean, k.paint, 0.07, 0.4, 0.76, sx * 0.3, 0.64, 0.06), k);
+      for (const z of [-0.22, 0.06, 0.34]) box(lean, k.metal, 0.03, 0.05, 0.05, sx * 0.34, 0.78, z);
+      box(lean, k.neon, 0.02, 0.05, 0.7, sx * 0.34, 0.5, 0.06);
+      const th = tube(lean, k.metal, [sx * 0.2, 0.84, 0.96], [sx * 0.2, 0.84, 1.5], 0.14, 8);
       outline(th, k, 50);
-      tube(lean, k.neon, [sx * 0.2, 0.92, 1.33], [sx * 0.2, 0.92, 1.38], 0.11, 8);
-      tube(lean, k.metal, [sx * 0.24, 0.98, 0.7], [sx * 0.2, 1.62, 0.86], 0.035);   // roll bar
+      tube(lean, k.neon, [sx * 0.2, 0.84, 1.47], [sx * 0.2, 0.84, 1.52], 0.11, 8);
+      tube(lean, k.metal, [sx * 0.24, 0.92, 0.84], [sx * 0.2, 1.56, 1.0], 0.035);   // roll bar
     });
-    tube(lean, k.metal, [-0.2, 1.62, 0.86], [0.2, 1.62, 0.86], 0.035);
-    box(lean, k.neon, 0.3, 0.03, 0.03, 0, 1.62, 0.83);
-    lights(k, lean, 0.62, -1.46, 1.06, 1.3);
-    const wheels = [discWheel(k, lean, 0.46, -0.72, 0.62, 'sun'), discWheel(k, lean, 0.46, 0.86, 0.62, 'sun')];
-    rider(k, lean, { y: 0.02, style: 'heavy', bulk: 1.22 });
-    return { wheels, exhausts: [[-0.2, 0.92, 1.42], [0.2, 0.92, 1.42]] };
+    tube(lean, k.metal, [-0.2, 1.56, 1.0], [0.2, 1.56, 1.0], 0.035);
+    box(lean, k.neon, 0.3, 0.03, 0.03, 0, 1.56, 0.97);
+    lights(k, lean, 0.58, -1.64, 0.98, 1.44);
+    const wheels = [discWheel(k, lean, 0.46, -0.88, 0.62, 'sun'), discWheel(k, lean, 0.46, 1.0, 0.62, 'sun')];
+    rider(k, lean, { posture: 'seated', style: 'heavy', bulk: 1.22 });
+    return { wheels, exhausts: [[-0.2, 0.84, 1.56], [0.2, 0.84, 1.56]] };
   },
 
   // Cafe racer with sheathed blades on its flanks and a war banner on its back.
   ronin(k, lean) {
-    outline(slab(lean, k.hull, [[-1.25, 0.78], [-1.25, 0.96], [-0.3, 0.96], [-0.1, 1.08], [0.6, 1.08], [0.9, 0.9], [1.1, 0.9], [1.1, 0.6], [0.6, 0.4], [-0.5, 0.42], [-0.9, 0.6]], 0.36), k);
-    slab(lean, k.paint, [[-0.12, 1.1], [0.6, 1.1], [0.84, 0.94], [-0.2, 0.98]], 0.38, { bevel: 0.02 });
-    const lamp = tube(lean, k.metal, [0, 0.82, -1.08], [0, 0.82, -1.28], 0.17, 10);
+    outline(slab(lean, k.hull, [[-1.46, 0.66], [-1.46, 0.82], [-0.55, 0.72], [0.3, 0.72], [0.62, 0.9], [1.0, 0.86], [1.24, 0.72], [1.24, 0.5], [0.7, 0.34], [-0.6, 0.36], [-1.05, 0.52]], 0.36), k);
+    slab(lean, k.paint, [[0.3, 0.74], [0.62, 0.92], [1.0, 0.88], [1.2, 0.76]], 0.38, { bevel: 0.02 });
+    const lamp = tube(lean, k.metal, [0, 0.66, -1.24], [0, 0.66, -1.46], 0.17, 10);
     outline(lamp, k, 50);
-    tube(lean, k.hot, [0, 0.82, -1.27], [0, 0.82, -1.3], 0.13, 10);
-    glow(lean, '#ffffff', 0.9, 0, 0.82, -1.36, 0.7);
+    tube(lean, k.hot, [0, 0.66, -1.45], [0, 0.66, -1.48], 0.13, 10);
+    glow(lean, '#ffffff', 0.9, 0, 0.66, -1.54, 0.7);
     mirror((sx) => {
-      outline(box(lean, k.paint, 0.04, 0.09, 1.3, sx * 0.25, 0.8, 0.5, 0.22), k);    // blade sheaths
-      box(lean, k.hot, 0.05, 0.05, 0.22, sx * 0.25, 0.94, -0.18, 0.22);               // hilts
+      outline(box(lean, k.paint, 0.04, 0.09, 1.5, sx * 0.25, 0.62, 0.62, 0.14), k);   // blade sheaths
+      box(lean, k.hot, 0.05, 0.05, 0.22, sx * 0.25, 0.73, -0.2, 0.14);                // hilts
     });
-    tube(lean, k.metal, [0, 0.96, 1.1], [0, 2.15, 1.24], 0.022, 4);
+    tube(lean, k.metal, [0, 0.8, 1.3], [0, 1.95, 1.46], 0.022, 4);
     const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.84), new THREE.MeshBasicMaterial({ color: k.color, side: THREE.DoubleSide }));
-    flag.position.set(0.22, 1.7, 1.2);
-    flag.rotation.x = -0.12;
+    flag.position.set(0.22, 1.5, 1.42);
+    flag.rotation.x = -0.14;
     lean.add(flag);
     for (const y of [0.22, 0.02]) box(flag, k.dark, 0.3, 0.07, 0.012, 0, y, 0);
     box(flag, k.dark, 0.1, 0.24, 0.012, 0, -0.24, 0);
-    box(lean, k.red, 0.3, 0.07, 0.05, 0, 0.88, 1.27);
-    const wheels = [discWheel(k, lean, 0.42, -0.88, 0.24, 'blade'), discWheel(k, lean, 0.42, 0.9, 0.3, 'blade')];
-    rider(k, lean, { pitch: -0.95, style: 'kabuto' });
-    return { wheels, exhausts: [[0.2, 0.52, 1.2]] };
+    box(lean, k.red, 0.3, 0.07, 0.05, 0, 0.74, 1.48);
+    const wheels = [discWheel(k, lean, 0.42, -1.08, 0.24, 'blade'), discWheel(k, lean, 0.42, 1.04, 0.3, 'blade')];
+    rider(k, lean, { style: 'kabuto' });
+    return { wheels, exhausts: [[0.2, 0.46, 1.4]] };
   },
 
-  // No wheels at all: a manta-shaped hover bike on two anti-grav pods.
+  // No wheels at all: a manta-shaped hover bike on two anti-grav pods. Its pilot
+  // lies back feet first and flies it with a lever in each hand.
   phantom(k, lean) {
-    outline(slab(lean, k.hull, [[-1.3, 0.62], [-1.1, 0.9], [-0.5, 0.96], [-0.2, 0.9], [0.3, 1.04], [0.9, 0.9], [1.42, 0.6], [0.9, 0.5], [-0.6, 0.5]], 0.36), k);
+    outline(slab(lean, k.hull, [[-1.5, 0.52], [-1.38, 0.84], [-0.86, 0.96], [-0.4, 0.62], [0.5, 0.62], [1.0, 0.7], [1.66, 0.46], [1.0, 0.38], [-0.7, 0.38]], 0.36), k);
     mirror((sx) => {
-      outline(box(lean, k.paint, 0.7, 0.035, 0.34, sx * 0.48, 0.68, -0.62, 0, sx * -0.55, sx * 0.12), k);  // canards
-      box(lean, k.neon, 0.05, 0.05, 0.4, sx * 0.84, 0.72, -0.44, 0, sx * -0.3, 0);
-      outline(box(lean, k.paint, 0.5, 0.035, 0.4, sx * 0.36, 0.62, 0.98, 0, sx * 0.4, sx * 0.55), k);     // drooped tail fins
-      tube(lean, k.metal, [sx * 0.1, 0.5, -0.9], [sx * 0.1, 0.42, -0.9], 0.05);
-      tube(lean, k.metal, [sx * 0.1, 0.5, 0.9], [sx * 0.1, 0.42, 0.9], 0.05);
+      outline(box(lean, k.paint, 0.7, 0.035, 0.34, sx * 0.48, 0.56, -0.9, 0, sx * -0.55, sx * 0.12), k);   // canards
+      box(lean, k.neon, 0.05, 0.05, 0.4, sx * 0.84, 0.6, -0.72, 0, sx * -0.3, 0);
+      outline(box(lean, k.paint, 0.5, 0.035, 0.4, sx * 0.36, 0.56, 1.2, 0, sx * 0.4, sx * 0.55), k);      // drooped tail fins
+      tube(lean, k.metal, [sx * 0.1, 0.4, -1.06], [sx * 0.1, 0.42, -1.06], 0.05);
+      tube(lean, k.metal, [sx * 0.1, 0.4, 1.02], [sx * 0.1, 0.42, 1.02], 0.05);
     });
-    box(lean, k.neon, 0.06, 0.04, 2.2, 0, 0.5, 0);                    // keel light
-    box(lean, k.glass, 0.3, 0.24, 0.46, 0, 1.1, -0.5, 0.5);
-    lights(k, lean, 0.66, -1.42, 0.86, 1.2);
-    const wheels = [hoverPod(k, lean, -0.9), hoverPod(k, lean, 0.9)];
-    rider(k, lean, { style: 'hood' });
-    return { wheels, exhausts: [[0, 0.74, 1.32]], hover: true };
+    box(lean, k.neon, 0.06, 0.04, 2.5, 0, 0.38, 0);                   // keel light
+    box(lean, k.glass, 0.3, 0.24, 0.46, 0, 0.84, -1.0, 0.5);
+    lights(k, lean, 0.52, -1.64, 0.8, 1.46);
+    const wheels = [hoverPod(k, lean, -1.06), hoverPod(k, lean, 1.02)];
+    rider(k, lean, { posture: 'recline', style: 'hood' });
+    return { wheels, exhausts: [[0, 0.66, 1.52]], hover: true };
   },
 
   // Pearl and gold, with feathered wings sweeping off the tail and a halo.
   seraph(k, lean) {
-    outline(slab(lean, k.hull, [[-1.2, 0.5], [-1.3, 0.8], [-0.9, 0.98], [-0.3, 0.9], [0.3, 1.06], [0.9, 0.96], [1.36, 0.62], [1.42, 0.48], [1.0, 0.38], [0.4, 0.5], [-0.5, 0.5]], 0.38), k);
-    slab(lean, k.paint, [[0.3, 1.08], [0.9, 0.98], [1.3, 0.66], [0.7, 0.86]], 0.3, { bevel: 0.02 });
-    box(lean, k.paint, 0.44, 0.05, 1.9, 0, 0.6, 0.02);
+    outline(slab(lean, k.hull, [[-1.4, 0.46], [-1.52, 0.7], [-1.05, 0.84], [-0.55, 0.72], [0.3, 0.72], [0.72, 0.9], [1.2, 0.8], [1.56, 0.54], [1.64, 0.42], [1.2, 0.32], [0.5, 0.42], [-0.6, 0.42]], 0.38), k);
+    slab(lean, k.paint, [[0.3, 0.74], [0.72, 0.92], [1.2, 0.82], [1.5, 0.6], [0.85, 0.74]], 0.3, { bevel: 0.02 });
+    box(lean, k.paint, 0.44, 0.05, 2.3, 0, 0.54, 0);
     mirror((sx) => {
       for (let i = 0; i < 3; i++) {
         const len = 1.0 - i * 0.16;
-        const feather = box(lean, k.hull, 0.035, 0.13, len, sx * (0.26 + i * 0.1), 1.0 + i * 0.2, 0.86 + i * 0.03, 0.42 + i * 0.2, sx * 0.16, 0);
+        const feather = box(lean, k.hull, 0.035, 0.13, len, sx * (0.28 + i * 0.1), 0.86 + i * 0.17, 0.98 + i * 0.03, 0.3 + i * 0.17, sx * 0.16, 0);
         outline(feather, k);
         box(feather, k.neon, 0.04, 0.05, 0.2, 0, 0, len / 2);
       }
     });
-    lights(k, lean, 0.56, -1.42, 0.8, 1.28);
-    const wheels = [ringWheel(k, lean, 0.46, -0.9), ringWheel(k, lean, 0.46, 0.9)];
+    lights(k, lean, 0.5, -1.64, 0.7, 1.5);
+    const wheels = [ringWheel(k, lean, 0.46, -1.1), ringWheel(k, lean, 0.46, 1.06)];
     rider(k, lean, { style: 'halo' });
-    return { wheels, exhausts: [[0, 0.7, 1.3]] };
+    return { wheels, exhausts: [[0, 0.62, 1.52]] };
   },
 };
 

@@ -37,8 +37,8 @@ export const BIKE = {
   LAND_KEEP: 0.6,          // share of vertical speed kept when landing back on the wall
   BUMP: 4,                 // lateral push when two bikes touch
   // The bike's body for roadblock hits, so you crash when the model visibly touches one.
-  NOSE: 1.35,              // meters ahead of the bike's center
-  TAIL: 1.25,              // meters behind it
+  NOSE: 1.55,              // meters ahead of the bike's center
+  TAIL: 1.45,              // meters behind it
   HALF_WIDTH: 0.28,
 };
 

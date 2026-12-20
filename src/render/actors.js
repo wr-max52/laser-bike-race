@@ -5,6 +5,7 @@ import { frameAt, newFrame, surfacePoint } from '../sim/track.js';
 import { basisAt } from './world.js';
 
 import { makeBike, spinWheels } from './bike.js';
+import { TRAIL_STYLES, WRECK_STYLES, applyFinish } from './looks.js';
 import { PowerupFx } from './powerups.js';
 
 const head = { s: 0, x: 0, t: 0 };
@@ -31,18 +32,23 @@ function endsOf(track, R, p) {
   return e;
 }
 
+const styled = new THREE.Color();
+
 export class Actors {
   constructor(scene) {
     this.scene = scene;
     this.group = null;
   }
 
-  build(race) {
+  // `looks` maps a racer's id to the shop looks they wear: { trail, finish, wreck }.
+  build(race, looks = {}) {
     this.dispose();
     this.group = new THREE.Group();
     this.bikes = new Map();
     for (const b of race.bikes) {
       const model = makeBike(b.color);
+      const look = looks[b.id] || {};
+      applyFinish(model, look.finish);
       this.group.add(model.root);
 
       const cap = 400;
@@ -56,11 +62,12 @@ export class Actors {
       wall.visible = false;
       geo.setDrawRange(0, 0);
       this.group.add(wall);
-      this.bikes.set(b.id, { model, wall, cap, wasAlive: true, lean: null, pitch: 0 });
+      this.bikes.set(b.id, { model, wall, cap, wasAlive: true, lean: null, pitch: 0, trail: TRAIL_STYLES[look.trail] || null, wreck: look.wreck });
     }
     // Pickups, and what a bike wears while a power-up is working.
     this.powerups = new PowerupFx(this.group, race, this.bikes, this.scene);
     this.explosions = [];
+    this.pending = [];
     this.scene.add(this.group);
   }
 
@@ -94,7 +101,7 @@ export class Actors {
         model.flame.visible = b.boost > 0;
         if (model.flame.visible) for (const fl of model.flame.children) fl.scale.z = 0.7 + Math.random() * 0.6;
       }
-      if (a.wasAlive && !b.alive) this.explode(model.root.position.clone(), model.color, model.root.quaternion);
+      if (a.wasAlive && !b.alive) this.explode(model.root.position.clone(), model.color, model.root.quaternion, a.wreck);
       model.root.visible = b.alive;
       a.wasAlive = b.alive;
       this.updateWall(race, b, a, R, at);
@@ -108,7 +115,8 @@ export class Actors {
   updateWall(race, b, a, R, at = b) {
     const posArr = a.wall.geometry.attributes.position.array;
     const colArr = a.wall.geometry.attributes.color.array;
-    const c = a.model.color;
+    const base = a.model.color, style = a.trail;
+    let c = base;
     let v = 0;
     const pts = b.trail;
     const put = (e, s, age, top) => {
@@ -118,6 +126,7 @@ export class Actors {
       // of the chase camera doesn't fill the screen.
       const head = b.alive ? Math.min(1, Math.max(0, (at.s - s - 1.5) / 10)) : 1;
       const fade = Math.pow(Math.max(0, 1 - age / TRAIL.LIFE), 0.6) * (top ? 0.8 : 0.13) * head;
+      if (style) { style(styled, base, s, race.t, top); c = styled; }
       colArr[k] = c.r * fade + (top ? 0.25 * fade : 0);
       colArr[k + 1] = c.g * fade + (top ? 0.25 * fade : 0);
       colArr[k + 2] = c.b * fade + (top ? 0.25 * fade : 0);
@@ -150,22 +159,26 @@ export class Actors {
     }
   }
 
-  explode(at, color, quat) {
-    const count = 160;
+  explode(at, color, quat, look) {
+    const st = WRECK_STYLES[look] || WRECK_STYLES.standard;
+    const count = st.count;
     const pos = new Float32Array(count * 3);
     const col = new Float32Array(count * 3);
     const vel = [];
-    const palette = [color, new THREE.Color('#ffffff'), new THREE.Color('#ff9a2a'), new THREE.Color('#ffe14d')];
+    const palette = st.palette ? [color, ...st.palette.map((h) => new THREE.Color(h))] : [color, new THREE.Color('#ffffff'), new THREE.Color('#ff9a2a'), new THREE.Color('#ffe14d')];
     for (let i = 0; i < count; i++) {
       pos.set([at.x, at.y, at.z], i * 3);
-      vel.push(new THREE.Vector3().randomDirection().multiplyScalar(4 + Math.random() * 18));
+      const v = new THREE.Vector3().randomDirection().multiplyScalar((4 + Math.random() * 18) * st.speed);
+      // Blocks: sparks only fly along a coarse grid of directions, in a few set speeds.
+      if (st.blocks) v.set(Math.round(v.x / 7) * 7, Math.round(v.y / 7) * 7, Math.round(v.z / 7) * 7).multiplyScalar(st.blocks);
+      vel.push(v);
       const pc = palette[i % palette.length];
       col.set([pc.r, pc.g, pc.b], i * 3);
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    const mat = new THREE.PointsMaterial({ size: 0.7, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+    const mat = new THREE.PointsMaterial({ size: st.size, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
     const pts = new THREE.Points(geo, mat);
     pts.frustumCulled = false;
     const flash = new THREE.Mesh(
@@ -182,10 +195,22 @@ export class Actors {
     ring.quaternion.copy(quat);
     ring.rotateX(Math.PI / 2);
     this.group.add(pts, flash, ring);
-    this.explosions.push({ pts, flash, ring, vel, life: 0 });
+    this.explosions.push({ pts, flash, ring, vel, life: 0, flashSize: st.flash, twin: st.rings > 1 });
+    // Shells: smaller bursts go off around the wreck a moment later.
+    for (let i = 0; i < (st.shells || 0); i++) {
+      const where = at.clone().add(new THREE.Vector3().randomDirection().multiplyScalar(5 + Math.random() * 5));
+      const shellColor = new THREE.Color(st.palette[i % st.palette.length]);
+      this.pending.push({ at: where, color: shellColor, quat: quat.clone(), wait: 0.25 + i * 0.16 });
+    }
   }
 
   updateExplosions(dt) {
+    for (let i = this.pending.length - 1; i >= 0; i--) {
+      const p = this.pending[i];
+      if ((p.wait -= dt) > 0) continue;
+      this.pending.splice(i, 1);
+      this.explode(p.at, p.color, p.quat, 'shell');
+    }
     for (let i = this.explosions.length - 1; i >= 0; i--) {
       const e = this.explosions[i];
       e.life += dt;
@@ -197,9 +222,10 @@ export class Actors {
       }
       e.pts.geometry.attributes.position.needsUpdate = true;
       e.pts.material.opacity = Math.max(0, 1 - e.life / 2);
-      e.flash.scale.setScalar(1 + e.life * 14);
+      e.flash.scale.setScalar(1 + e.life * 14 * (e.flashSize || 1));
       e.flash.material.opacity = Math.max(0, 1 - e.life * 4);
-      e.ring.scale.setScalar(1 + e.life * 22);
+      // A twin shockwave: the ring runs out, then a second one follows it.
+      e.ring.scale.setScalar(1 + (e.twin ? ((e.life * 1.6) % 0.9) / 1.6 * 44 : e.life * 22));
       e.ring.material.opacity = Math.max(0, 1 - e.life * 1.4);
       if (e.life > 2) {
         this.group.remove(e.pts, e.flash, e.ring);

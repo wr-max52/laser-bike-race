@@ -52,13 +52,21 @@
           <button id="next-bike" class="nav" aria-label="Next bike">▶</button>
           <div class="bay-info"><div id="bike-model"></div><div id="bike-tag"></div></div>
         </div>
-        <div class="side">
+        <div class="side" id="garage-side">
           <h2>Select your machine</h2>
           <div id="swatches"></div>
           <button id="start" class="big">RANDOM TRACK <small>BET <span class="ante"></span></small></button>
           <button id="pick-track" class="ghost">Select track</button>
+          <button id="open-shop" class="ghost">Shop <small>looks only</small></button>
           <button id="open-settings" class="ghost">Settings</button>
           <button id="refill" class="ghost hidden">Out of credits: refill</button>
+        </div>
+        <!-- The shop takes the place of the column above, so the turntable stays in view. -->
+        <div class="side hidden" id="shop">
+          <h2>Shop <small>looks only: every machine still rides the same</small></h2>
+          <div id="shop-list"></div>
+          <p id="shop-note" class="shop-note"></p>
+          <button id="shop-back" class="ghost">Back to the garage</button>
         </div>
       </div>
       <p class="rules">Survive 60 seconds. Hit a laser wall or a roadblock and you explode.

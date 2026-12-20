@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { makeBike, disposeBike, spinWheels } from './bike.js';
 import { deckTexture } from './textures.js';
+import { applyFinish } from './looks.js';
 
 export class BikePreview {
   constructor(canvas) {
@@ -43,9 +44,10 @@ export class BikePreview {
     this.w = this.h = 0;
   }
 
-  set(hex) {
+  set(hex, finish) {
     if (this.model) { this.turn.remove(this.model.root); disposeBike(this.model); }
     this.model = makeBike(hex);
+    applyFinish(this.model, finish);
     this.model.flame.visible = false;
     this.turn.add(this.model.root);
     this.ringMat.color.set(hex);

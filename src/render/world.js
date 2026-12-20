@@ -9,12 +9,15 @@ import { COMMON_SIGNS } from './themes.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildSky, buildProps, roadblockParts, mergeParts } from './scenery.js';
 import { mulberry32 } from '../sim/rng.js';
+import { blockShift } from '../sim/race.js';
 
 const ACROSS = 40;
 const tmpF = newFrame();
 const tmpP = [0, 0, 0], tmpN = [0, 0, 0];
 
 // Orientation at (s, th): x = across the pipe, y = inward normal, z = backwards.
+const tmpM = new THREE.Matrix4(), tmpM2 = new THREE.Matrix4();
+
 export function basisAt(track, s, th, h, outPos, outQuat) {
   const f = frameAt(track, s, tmpF);
   surfacePoint(track, f, th, h, tmpP, tmpN);
@@ -337,7 +340,32 @@ export class World {
     const blockCols = { glow: new THREE.Color(block.glow || block.edge), base: new THREE.Color(block.base || '#000000') };
     const edgeMat = new THREE.LineBasicMaterial({ color: block.edge });
     const pos = new THREE.Vector3();
+    // One group per moving roadblock, pivoting on the pipe's axis beside it.
+    const moverOf = new Map();
+    const mover = (o, c) => {
+      let grp = moverOf.get(o);
+      if (grp) return grp;
+      grp = new THREE.Group();
+      grp.matrixAutoUpdate = false;
+      const fr = frameAt(track, o.s + o.len / 2, f);
+      const axis = new THREE.Vector3(fr.p[0], fr.p[1], fr.p[2]);
+      const mid = (o.th0 + o.th1) / 2;
+      // Where the block's middle sits, and where it would sit a little further round:
+      // the turn between those two is the turn for any slide, scaled.
+      const at = (th) => { basisAt(track, o.s + o.len / 2, th, 0, pos, null); return pos.clone().sub(axis).normalize(); };
+      const v0 = at(mid), v1 = at(mid + 0.2);
+      const spin = new THREE.Vector3().crossVectors(v0, v1).normalize();
+      this.movers.push({ o, grp, axis, spin });
+      moverOf.set(o, grp);
+      c.group.add(grp);
+      return grp;
+    };
     const rand = mulberry32((race.seed ^ 0xb10c5) >>> 0);
+    // Moving roadblocks are kept as their own meshes and swung around the pipe each frame.
+    this.movers = [];
+    const warnCol = new THREE.Color(block.glow || block.edge);
+    const lampGeo2 = new THREE.BoxGeometry(0.5, 0.5, 0.5);
+    const lampMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
     for (const o of race.obstacles) {
       const mid = (o.th0 + o.th1) / 2;
       const w = (o.th1 - o.th0) * track.radius;
@@ -356,8 +384,29 @@ export class World {
         if (key === 'main') {
           const mesh = new THREE.Mesh(geo, blockMat);
           mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 20), edgeMat));
-          c.group.add(mesh);
-        } else c.glow.push(painted(geo, blockCols[key]));
+          (o.move ? mover(o, c) : c.group).add(mesh);
+        } else if (o.move) mover(o, c).add(new THREE.Mesh(painted(geo, blockCols[key]), glowMat));
+        else c.glow.push(painted(geo, blockCols[key]));
+      }
+      if (o.move && c) {
+        // Fair warning: a lit rail across the deck along its whole path, and a lamp on
+        // top that flashes as it slides.
+        const sm = o.s + o.len / 2, reach = o.move.amp + (o.th1 - o.th0) / 2;
+        for (const ds of [-o.len / 2 - 0.5, o.len / 2 + 0.5]) {
+          const rail = new THREE.PlaneGeometry(1, 1, 16, 1);
+          const rp = rail.attributes.position;
+          for (let i = 0; i < rp.count; i++) {
+            const nn = basisAt(track, sm + ds + rp.getY(i) * 0.5, mid + rp.getX(i) * 2 * reach, 0, pos, null);
+            rp.setXYZ(i, pos.x + nn[0] * 0.06, pos.y + nn[1] * 0.06, pos.z + nn[2] * 0.06);
+          }
+          c.glow.push(painted(rail, warnCol));
+        }
+        const nn = basisAt(track, sm, mid, 0, pos, null);
+        const lamp = new THREE.Mesh(lampGeo2, lampMat);
+        lamp.position.set(pos.x + nn[0] * (o.height + 0.4), pos.y + nn[1] * (o.height + 0.4), pos.z + nn[2] * (o.height + 0.4));
+        const m0 = mover(o, c);
+        m0.add(lamp);
+        m0.userData.lamp = lamp;
       }
     }
 
@@ -378,6 +427,20 @@ export class World {
     if (props) g.add(props);
 
     this.scene.add(g);
+  }
+
+  // Slide the moving roadblocks to where the race says they are at race time t.
+  moveBlocks(t) {
+    for (const mv of this.movers || []) {
+      if (!mv.grp.parent.visible) continue;
+      const shift = blockShift(mv.o, t);
+      mv.grp.matrix.makeTranslation(mv.axis.x, mv.axis.y, mv.axis.z)
+        .multiply(tmpM.makeRotationAxis(mv.spin, shift))
+        .multiply(tmpM2.makeTranslation(-mv.axis.x, -mv.axis.y, -mv.axis.z));
+      // The lamp is brightest mid-slide, when the block is moving fastest.
+      const lamp = mv.grp.userData.lamp;
+      if (lamp) lamp.scale.setScalar(0.6 + 1.2 * Math.abs(Math.cos(mv.o.move.phase + mv.o.move.rate * t)));
+    }
   }
 
   update(camera, time = 0) {

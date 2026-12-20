@@ -37,7 +37,7 @@ function simulatePlan(race, b, plan, horizon, dt, others, slipWant = 0) {
     th += om * dt;
     if (Math.abs(th) > thMax) { th = Math.sign(th) * thMax; om = 0; }
     s += b.v * dt;
-    if (hitsSomething(race, b, s0, x0, s, th * R, 0)) return -1000 + t * 100;
+    if (hitsSomething(race, b, s0, x0, s, th * R, 0, race.t + t)) return -1000 + t * 100;
     for (const o of others) if (nearPredictedWall(o, t, s, th * R)) return -600 + t * 100;
     // Slipstream is worth riding beside, from a safe distance.
     if (slipWant > 0) {
@@ -67,7 +67,7 @@ function hopSurvives(race, b, dt) {
     if (Math.abs(th) > thMax) { th = Math.sign(th) * thMax; om = 0; }
     s += b.v * dt;
     if (air) { hv -= BIKE.GRAVITY * dt; h += hv * dt; if (h <= 0) { h = 0; air = false; } }
-    if (hitsSomething(race, b, s0, x0, s, th * R, h)) return false;
+    if (hitsSomething(race, b, s0, x0, s, th * R, h, race.t + t)) return false;
   }
   return true;
 }

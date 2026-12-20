@@ -47,6 +47,21 @@ export function createRace({ seed, racers }) {
     }
   }
   obstacles.sort((a, b) => a.s - b.s);
+  // Some of them slide across the pipe. A separate random stream decides which, so the
+  // layout above stays what it was for a given seed.
+  const moveRand = mulberry32(seed ^ 0x51ed270b);
+  const edge = track.thMax - 0.06;
+  for (const o of obstacles) {
+    const pick = moveRand(), reach = range(moveRand, OBSTACLES.MOVE_REACH_MIN, OBSTACLES.MOVE_REACH_MAX) / R;
+    const period = range(moveRand, OBSTACLES.MOVE_PERIOD_MIN, OBSTACLES.MOVE_PERIOD_MAX), phase = moveRand() * Math.PI * 2;
+    if (o.s < OBSTACLES.MOVE_FIRST || pick >= OBSTACLES.MOVE_SHARE) continue;
+    // Keep the whole trip on the deck: pull the middle in from a lip if it needs the room.
+    const half = (o.th1 - o.th0) / 2, room = edge - half;
+    const amp = Math.min(reach, room);
+    const mid = Math.max(-room + amp, Math.min(room - amp, (o.th0 + o.th1) / 2));
+    o.th0 = mid - half; o.th1 = mid + half;
+    o.move = { amp, rate: (Math.PI * 2) / period, phase };
+  }
 
   const race = {
     seed, track, rand, R,
@@ -73,7 +88,8 @@ function spawnPickup(race, minS) {
     // Boosts come as a pair side by side across the pipe, too far apart to take both.
     const spread = PICKUPS.PAIR_SPREAD / 2;
     const ths = shield ? [range(rand, -1.2, 1.2)] : [range(rand, -1.2 + spread, 1.2 - spread)].map((c) => [c - spread, c + spread])[0];
-    const blocked = ths.some((th) => race.obstacles.some((o) => Math.abs(o.s - s) < 18 && th > o.th0 - 0.25 && th < o.th1 + 0.25));
+    // A moving roadblock keeps its whole path clear of pickups.
+    const blocked = ths.some((th) => race.obstacles.some((o) => { const m = o.move ? o.move.amp : 0; return Math.abs(o.s - s) < 18 && th > o.th0 - m - 0.25 && th < o.th1 + m + 0.25; }));
     const crowded = race.pickups.some((p) => Math.abs(p.s - s) < 15);
     if (blocked || crowded) continue;
     const pair = shield ? null : race.pickupId;
@@ -330,15 +346,23 @@ export function nearestWall(race, self, s, x, range) {
   return nearOut;
 }
 
-// Shared hit test used by both the race and the bots' look-ahead.
-export function hitsSomething(race, self, s0, x0, s1, x1, h) {
+// How far a roadblock has slid from its middle at race time t, in radians around the pipe.
+export function blockShift(o, t) {
+  return o.move ? o.move.amp * Math.sin(o.move.phase + o.move.rate * t) : 0;
+}
+
+// Shared hit test used by both the race and the bots' look-ahead. `t` is the race
+// time being tested, so a bot looking ahead sees where a moving roadblock will be.
+export function hitsSomething(race, self, s0, x0, s1, x1, h, t = race.t) {
   const R = race.R;
   const th = x1 / R;
   // Roadblocks hit the bike's whole body (nose to tail, side to side), not just its center.
   const front = s1 + BIKE.NOSE, back = Math.min(s0, s1) - BIKE.TAIL;
   for (const o of race.obstacles) {
     if (o.s > front + 1) break;
-    if (front >= o.s && back <= o.s + o.len && x1 + BIKE.HALF_WIDTH >= o.th0 * R && x1 - BIKE.HALF_WIDTH <= o.th1 * R && h < o.height) return 'barrier';
+    if (front < o.s || back > o.s + o.len || h >= o.height) continue;
+    const shift = blockShift(o, t);
+    if (x1 + BIKE.HALF_WIDTH >= (o.th0 + shift) * R && x1 - BIKE.HALF_WIDTH <= (o.th1 + shift) * R) return 'barrier';
   }
   if (h > TRAIL.HEIGHT) return null;
   let hit = null;

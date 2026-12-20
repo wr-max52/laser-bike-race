@@ -139,9 +139,10 @@ export class Actors {
       const head = b.alive ? Math.min(1, Math.max(0, (at.s - s - 1.5) / 10)) : 1;
       const fade = Math.pow(Math.max(0, 1 - age / TRAIL.LIFE), 0.6) * (top ? 0.8 : 0.13) * head;
       if (style) { style(styled, base, s, race.t, top); c = styled; }
-      colArr[k] = c.r * fade + (top ? 0.25 * fade : 0);
-      colArr[k + 1] = c.g * fade + (top ? 0.25 * fade : 0);
-      colArr[k + 2] = c.b * fade + (top ? 0.25 * fade : 0);
+      const white = top && !(style && style.pure) ? 0.25 * fade : 0;
+      colArr[k] = c.r * fade + white;
+      colArr[k + 1] = c.g * fade + white;
+      colArr[k + 2] = c.b * fade + white;
       v++;
     };
     const quad = (p, q, ep, eq) => {

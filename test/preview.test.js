@@ -26,3 +26,19 @@ test('every wall style gives a color bright enough to see, all along the wall', 
     }
   }
 });
+
+test('the Ember wall is fire: red and orange all along it, never white or blue', () => {
+  const out = new THREE.Color(), seen = { r: 0, g: 0, b: 0 };
+  for (const base of ['#00f0ff', '#39ff14', '#f2f2ff']) for (const top of [false, true]) {
+    for (let s = 0; s < 60; s += 0.25) for (const t of [0, 0.37, 1.9, 4.2]) {
+      TRAIL_STYLES.ember(out, new THREE.Color(base), s, t, top);
+      // As it looks on screen, with its brightness taken out.
+      out.getRGB(seen, THREE.SRGBColorSpace);
+      const k = Math.max(seen.r, seen.g, seen.b), r = seen.r / k, g = seen.g / k, b = seen.b / k;
+      const where = `${top ? 'top' : 'foot'} at ${s} m: ${r.toFixed(2)}, ${g.toFixed(2)}, ${b.toFixed(2)}`;
+      assert.ok(r === 1 && g > b, `red leads, then green, then blue (${where})`);
+      assert.ok(b < 0.25, `hardly any blue (${where})`);
+      assert.ok(g < 0.75, `orange at the brightest, never yellow-white (${where})`);
+    }
+  }
+});

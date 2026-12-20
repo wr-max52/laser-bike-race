@@ -8,21 +8,30 @@ const tmp = new THREE.Color();
 // clock and whether this is the wall's top edge, and writes the color to use into
 // `out`. Brightness never drops below about half, so a styled wall is as easy to see
 // (and to hit) as a standard one.
+// A style marked `pure` keeps its own color along the top edge, where other walls get
+// a little white mixed in.
 export const TRAIL_STYLES = {
   standard: null,
   pulse(out, c, s, t) {
     const band = Math.max(0, Math.sin(s * 0.42 - t * 11)) ** 3;
     out.copy(c).multiplyScalar(0.6 + 1.1 * band).lerp(tmp.set('#ffffff'), band * 0.45);
   },
+  // Fire, whatever the bike's color: deep red at the foot, orange in the body and a
+  // yellow-orange top edge, with tongues of flame that lick along it and flicker.
   ember(out, c, s, t, top) {
-    const flick = 0.75 + 0.25 * Math.sin(s * 1.9 + t * 23) * Math.sin(s * 0.7 - t * 9);
-    if (top) out.set('#fff1c4').multiplyScalar(flick * 1.15);
-    else out.set('#ff3a08').lerp(c, 0.35).multiplyScalar(1.5 * flick);
+    const tongue = 0.5 + 0.5 * Math.sin(s * 1.3 - t * 14) * Math.sin(s * 0.47 + t * 6.5);
+    const flick = 0.8 + 0.2 * Math.sin(s * 2.9 + t * 31);
+    // Colors are given as they look on screen. The foot is pushed past full strength
+    // because a wall's foot is drawn faint, and red is a dim color to begin with.
+    if (top) out.setRGB(1, 0.4 + 0.28 * tongue, 0.04, THREE.SRGBColorSpace).multiplyScalar(0.85 + 0.15 * flick);
+    else out.setRGB(1, 0.1 + 0.3 * tongue, 0.01, THREE.SRGBColorSpace).multiplyScalar((1.3 + 0.9 * tongue) * flick);
   },
   prism(out, c, s, t, top) {
     out.setHSL((s * 0.011 + t * 0.22) % 1, 1, top ? 0.62 : 0.5);
   },
 };
+
+TRAIL_STYLES.ember.pure = true;
 
 // Paint finishes repaint the lit bodywork of a finished bike model. A bike's lit
 // parts are welded into a few meshes with the colour stored per vertex, and each

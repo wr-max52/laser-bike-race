@@ -83,15 +83,15 @@
   <section id="settings" class="screen hidden">
     <div class="panel settings">
       <div class="panel-bar"><span><i class="blink"></i>SETTINGS</span></div>
-      <div id="set-tilt-rows" class="hidden">
-        <div class="set-row">
-          <div class="set-name">Tilt steer<small>Tip the phone like a steering wheel</small></div>
+      <div id="set-steer-rows">
+        <div class="set-row hidden" id="set-tilt-row">
+          <div class="set-name">Tilt steer<small id="set-tilt-note"></small></div>
           <button id="set-tilt" class="switch" role="switch"></button>
         </div>
         <div class="set-row col" id="set-sens-row">
-          <div class="set-name">Tilt sensitivity<small id="set-sens-note"></small></div>
-          <div class="slider"><span>LOW</span><input id="set-sens" type="range" min="0" max="1" step="0.02" aria-label="Tilt sensitivity" /><span>HIGH</span></div>
-          <div class="tilt-meter" aria-hidden="true"><i id="tilt-meter-dot"></i></div>
+          <div class="set-name">Steering sensitivity<small id="set-sens-note"></small></div>
+          <div class="slider"><span>LOW</span><input id="set-sens" type="range" min="0" max="1" step="0.02" aria-label="Steering sensitivity" /><span>HIGH</span></div>
+          <div class="tilt-meter" id="try-pad" aria-hidden="true"><span class="touch-only">HOLD LEFT</span><span class="touch-only">HOLD RIGHT</span><i id="tilt-meter-dot"></i></div>
         </div>
       </div>
       <div class="set-row">

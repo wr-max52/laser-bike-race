@@ -17,7 +17,7 @@ import { THEMES, themeById } from './render/themes.js';
 import { Actors } from './render/actors.js';
 import { ChaseCam } from './render/camera.js';
 import { BikePreview } from './render/preview.js';
-import { initInput, onTap, steer, tiltSupported, tiltWanted, tiltActive, enableTilt, disableTilt, recenterTilt, tiltSensitivity, setTiltSensitivity, tiltValue } from './input.js';
+import { initInput, onTap, steer, tiltSupported, tiltWanted, tiltActive, enableTilt, disableTilt, recenterTilt, tiltSensitivity, setTiltSensitivity, bindTouch } from './input.js';
 import * as sfx from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -120,16 +120,22 @@ function setSwitch(id, on, label = on ? 'ON' : 'OFF') {
   b.setAttribute('aria-checked', on);
   b.textContent = label;
 }
+let tiltBlocked = false; // the phone refused motion access on the last try
 function renderSettings() {
   const tilt = tiltActive();
   setSwitch('set-tilt', tilt);
+  const note = $('set-tilt-note');
+  note.classList.toggle('warn', tiltBlocked && !tilt);
+  note.textContent = tiltBlocked && !tilt
+    ? 'Your phone blocked motion access. Tap ON to ask again. If no question appears, close this tab, reopen the game and choose Allow.'
+    : 'Tip the phone like a steering wheel';
   $('set-sens').value = tiltSensitivity();
-  $('set-sens-row').classList.toggle('off', !tilt);
-  $('set-sens').disabled = !tilt;
   // The slider moves the point of full lock; say where that is in degrees.
   const full = INPUT.TILT_FULL_LOW + (INPUT.TILT_FULL_HIGH - INPUT.TILT_FULL_LOW) * tiltSensitivity();
   const deg = Math.round((Math.asin(full) * 180) / Math.PI);
-  $('set-sens-note').textContent = tilt ? `Full lock at about ${deg}°. Tilt the phone to try it.` : 'Turn tilt steer on to change this';
+  const ramp = INPUT.PRESS_RAMP_LOW * (1 - tiltSensitivity());
+  const press = `${PHONE ? 'Holding a side' : 'Holding a key'} ${ramp < 0.02 ? 'is full steering at once' : `reaches full steering in ${ramp.toFixed(2)}s`}`;
+  $('set-sens-note').textContent = tilt ? `Full lock at about ${deg}° of tilt. ${press}. Try it here.` : `${press}. Try it here.`;
   setSwitch('set-music', sfx.isMusicOn());
   setSwitch('set-sfx', !sfx.isMuted());
 }
@@ -137,7 +143,7 @@ const settingsOpen = () => !$('settings').classList.contains('hidden');
 // While the menu is open the dot follows the phone, so the slider can be felt before racing.
 function tiltMeter() {
   if (!settingsOpen()) return;
-  $('tilt-meter-dot').style.transform = `translateX(${(tiltValue() * 50).toFixed(1)}%)`;
+  $('tilt-meter-dot').style.transform = `translateX(${(steer() * 50).toFixed(1)}%)`;
   requestAnimationFrame(tiltMeter);
 }
 function openSettings() {
@@ -145,7 +151,8 @@ function openSettings() {
   if (tiltSupported() && tiltWanted() && !tiltActive()) enableTilt().then(renderTilt);
   renderSettings();
   show('settings');
-  if (tiltSupported()) { recenterTilt(); requestAnimationFrame(tiltMeter); }
+  if (tiltSupported()) recenterTilt();
+  requestAnimationFrame(tiltMeter);
 }
 $('open-settings').onclick = openSettings;
 $('settings-back').onclick = () => show('menu');
@@ -153,20 +160,18 @@ $('set-music').onclick = () => { sfx.initAudio(); sfx.toggleMusic(); renderSetti
 $('set-sfx').onclick = () => { sfx.initAudio(); sfx.toggleMute(); renderSettings(); };
 $('set-sens').oninput = (e) => { setTiltSensitivity(e.target.value); renderSettings(); };
 if (tiltSupported()) {
-  $('set-tilt-rows').classList.remove('hidden');
+  $('set-tilt-row').classList.remove('hidden');
   $('tilt-bar').classList.remove('hidden');
   $('set-tilt').onclick = async () => {
+    // Every tap on OFF asks the phone again; a refusal is explained, never a dead end.
     if (tiltActive()) disableTilt();
-    else if (!(await enableTilt())) {
-      setSwitch('set-tilt', false, 'NOT ALLOWED');
-      setTimeout(renderSettings, 1500);
-      return;
-    }
+    else tiltBlocked = !(await enableTilt());
     renderTilt();
   };
   $('tilt-center').onclick = () => { recenterTilt(); banner('TILT CENTERED', 0.8); };
 }
 initInput($('touch-layer'));
+bindTouch($('try-pad'));
 
 // ---------- Game state ----------
 let mode = 'menu';     // menu | race | results

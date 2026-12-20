@@ -470,7 +470,7 @@ onTap(() => {
 });
 
 // Dev server only: lets a test script reach the running race. Left out of the build.
-if (import.meta.env.DEV) window.__race = () => race;
+if (import.meta.env.DEV) { window.__race = () => race; window.__world = () => world; }
 
 // One bot's steering and whether it hops this tick.
 function botTurn(b) {
@@ -771,6 +771,7 @@ function frame(now) {
   actors.update(race, now / 1000, dt, view);
   hopFx.update(race, dt, view);
   slipFx.update(race, dt, view, wreckAt ? null : follow);
+  world.moveBlocks(Math.max(0, race.t));
   world.update(camera, now / 1000);
   if (mode === 'menu') preview.render(now / 1000, dt);
 

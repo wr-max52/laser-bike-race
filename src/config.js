@@ -78,6 +78,14 @@ export const OBSTACLES = {
   HALF_ANGLE_MAX: 0.25,
   LEN_MIN: 2.5,            // meters along the track
   LEN_MAX: 4.5,
+  // Some roadblocks slide from side to side across the pipe, at a steady pace that
+  // depends only on the seed and the race clock.
+  MOVE_SHARE: 0.3,         // share of roadblocks that move
+  MOVE_FIRST: 900,         // none before this distance, so the first ones a rider meets stand still
+  MOVE_REACH_MIN: 2.5,     // meters it travels to each side of its middle
+  MOVE_REACH_MAX: 5,
+  MOVE_PERIOD_MIN: 2.4,    // seconds for one full trip there and back
+  MOVE_PERIOD_MAX: 3.8,
 };
 
 // Each color is its own machine. They all ride the same; only the look differs.

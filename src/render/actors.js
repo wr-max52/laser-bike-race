@@ -7,8 +7,29 @@ import { basisAt } from './world.js';
 import { makeBike, spinWheels } from './bike.js';
 import { glowTexture } from './textures.js';
 
+const head = { s: 0, x: 0, t: 0 };
+
 const fr = newFrame();
 const P = [0, 0, 0], N = [0, 0, 0];
+
+// Where a laser wall's foot and top sit in the world at one trail point. A trail point
+// never moves, so this is worked out once per point instead of every frame.
+const wallEnds = new WeakMap();
+const headEnds = new Float32Array(6);
+function endsAt(track, R, p, out) {
+  frameAt(track, p.s, fr);
+  surfacePoint(track, fr, p.x / R, 0, P, N);
+  for (let k = 0; k < 3; k++) {
+    out[k] = P[k] + N[k] * 0.02;
+    out[k + 3] = P[k] + N[k] * TRAIL.HEIGHT;
+  }
+  return out;
+}
+function endsOf(track, R, p) {
+  let e = wallEnds.get(p);
+  if (!e) wallEnds.set(p, (e = endsAt(track, R, p, new Float32Array(6))));
+  return e;
+}
 
 export class Actors {
   constructor(scene) {
@@ -32,6 +53,8 @@ export class Actors {
         vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
       }));
       wall.frustumCulled = false;
+      wall.visible = false;
+      geo.setDrawRange(0, 0);
       this.group.add(wall);
       this.bikes.set(b.id, { model, wall, cap, wasAlive: true, lean: null, pitch: 0 });
     }
@@ -80,7 +103,7 @@ export class Actors {
         if (model.hover) model.lean.position.y = 0.06 + Math.sin(time * 5 + model.root.id) * 0.05;
         spinWheels(model, b.v * dtFrame);
         model.flame.visible = b.boost > 0;
-        for (const fl of model.flame.children) fl.scale.z = 0.7 + Math.random() * 0.6;
+        if (model.flame.visible) for (const fl of model.flame.children) fl.scale.z = 0.7 + Math.random() * 0.6;
         model.shield.visible = b.shield || b.invuln > 0;
         model.shield.rotation.y = time * 2;
         model.shield.material.opacity = b.invuln > 0 ? 0.2 + 0.3 * Math.abs(Math.sin(time * 30)) : 0.4;
@@ -128,14 +151,10 @@ export class Actors {
     const colArr = a.wall.geometry.attributes.color.array;
     const c = a.model.color;
     let v = 0;
-    const H = TRAIL.HEIGHT;
     const pts = b.trail;
-    const put = (s, x, age, top) => {
-      frameAt(race.track, s, fr);
-      surfacePoint(race.track, fr, x / R, 0, P, N);
-      const k = v * 3;
-      const lift = top ? H : 0.02;
-      posArr[k] = P[0] + N[0] * lift; posArr[k + 1] = P[1] + N[1] * lift; posArr[k + 2] = P[2] + N[2] * lift;
+    const put = (e, s, age, top) => {
+      const k = v * 3, j = top ? 3 : 0;
+      posArr[k] = e[j]; posArr[k + 1] = e[j + 1]; posArr[k + 2] = e[j + 2];
       // Walls fade in over the first ~10 m behind the bike, so the one right in front
       // of the chase camera doesn't fill the screen.
       const head = b.alive ? Math.min(1, Math.max(0, (at.s - s - 1.5) / 10)) : 1;
@@ -145,22 +164,31 @@ export class Actors {
       colArr[k + 2] = c.b * fade + (top ? 0.25 * fade : 0);
       v++;
     };
-    const quad = (p, q) => {
+    const quad = (p, q, ep, eq) => {
       if (v + 6 > a.cap * 6) return;
       const ap = race.t - p.t, aq = race.t - q.t;
-      put(p.s, p.x, ap, false); put(q.s, q.x, aq, false); put(p.s, p.x, ap, true);
-      put(p.s, p.x, ap, true); put(q.s, q.x, aq, false); put(q.s, q.x, aq, true);
+      put(ep, p.s, ap, false); put(eq, q.s, aq, false); put(ep, p.s, ap, true);
+      put(ep, p.s, ap, true); put(eq, q.s, aq, false); put(eq, q.s, aq, true);
     };
     for (let i = 1; i < pts.length; i++) {
       if (pts[i - 1].gap || pts[i].gap) continue;
-      quad(pts[i - 1], pts[i]);
+      quad(pts[i - 1], pts[i], endsOf(race.track, R, pts[i - 1]), endsOf(race.track, R, pts[i]));
     }
     if (b.alive && !b.air && pts.length && !pts[pts.length - 1].gap) {
-      quad(pts[pts.length - 1], { s: at.s - 1.0, x: at.th * R, t: race.t });
+      const tip = pts[pts.length - 1];
+      head.s = at.s - 1.0; head.x = at.th * R; head.t = race.t;
+      quad(tip, head, endsOf(race.track, R, tip), endsAt(race.track, R, head, headEnds));
     }
+    // Nothing to send to the graphics card while a wall is empty and stays empty.
+    if (!v && !a.drawn) return;
+    a.drawn = v;
+    a.wall.visible = v > 0;
     a.wall.geometry.setDrawRange(0, v);
-    a.wall.geometry.attributes.position.needsUpdate = true;
-    a.wall.geometry.attributes.color.needsUpdate = true;
+    for (const attr of [a.wall.geometry.attributes.position, a.wall.geometry.attributes.color]) {
+      attr.clearUpdateRanges();
+      attr.addUpdateRange(0, Math.max(3, v * 3)); // only the part in use
+      attr.needsUpdate = true;
+    }
   }
 
   explode(at, color, quat) {

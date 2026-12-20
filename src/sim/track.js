@@ -201,12 +201,6 @@ function generate(seed) {
 export function frameAt(track, s, out) {
   const f = Math.min(Math.max(s / TRACK.STEP, 0), track.n - 1.0001);
   const i = Math.floor(f), a = f - i;
-  const lerp = (arr, o) => {
-    const j = i * 3, k = j + 3;
-    o[0] = arr[j] + (arr[k] - arr[j]) * a;
-    o[1] = arr[j + 1] + (arr[k + 1] - arr[j + 1]) * a;
-    o[2] = arr[j + 2] + (arr[k + 2] - arr[j + 2]) * a;
-  };
   // Position follows a smooth curve through the samples (Catmull-Rom). Straight
   // segments put a small kink every STEP meters, which shows up as a vibration
   // between the bike and the camera riding a few meters behind it.
@@ -216,10 +210,19 @@ export function frameAt(track, s, out) {
     const p0 = track.pos[j0 + k], p1 = track.pos[j1 + k], p2 = track.pos[j2 + k], p3 = track.pos[j3 + k];
     out.p[k] = 0.5 * (2 * p1 + (p2 - p0) * a + (2 * p0 - 5 * p1 + 4 * p2 - p3) * a2 + (3 * p1 - p0 - 3 * p2 + p3) * a3);
   }
-  lerp(track.fwd, out.t); norm(out.t);
-  lerp(track.up, out.u); norm(out.u);
-  lerp(track.right, out.r); norm(out.r);
+  lerp3(track.fwd, j1, a, out.t);
+  lerp3(track.up, j1, a, out.u);
+  lerp3(track.right, j1, a, out.r);
   return out;
+}
+
+// Blend of two neighbouring samples, normalized.
+function lerp3(arr, j, a, o) {
+  const x = arr[j] + (arr[j + 3] - arr[j]) * a;
+  const y = arr[j + 1] + (arr[j + 4] - arr[j + 1]) * a;
+  const z = arr[j + 2] + (arr[j + 5] - arr[j + 2]) * a;
+  const l = Math.hypot(x, y, z) || 1;
+  o[0] = x / l; o[1] = y / l; o[2] = z / l;
 }
 
 export const newFrame = () => ({ p: [0, 0, 0], t: [0, 0, 0], u: [0, 0, 0], r: [0, 0, 0] });

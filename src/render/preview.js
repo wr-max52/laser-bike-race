@@ -8,7 +8,7 @@ export class BikePreview {
   constructor(canvas) {
     this.canvas = canvas;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, matchMedia('(pointer: coarse)').matches ? 1.5 : 2));
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(30, 2, 0.1, 60);
     this.camera.position.set(0, 1.7, 5.0);

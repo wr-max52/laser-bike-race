@@ -7,6 +7,7 @@ import { basisAt } from './world.js';
 import { makeBike, spinWheels } from './bike.js';
 import { TRAIL_STYLES, WRECK_STYLES, applyFinish } from './looks.js';
 import { PowerupFx } from './powerups.js';
+import { Wreckage } from './wreckage.js';
 
 const head = { s: 0, x: 0, t: 0 };
 
@@ -50,6 +51,9 @@ export class Actors {
       const look = looks[b.id] || {};
       applyFinish(model, look.finish);
       this.group.add(model.root);
+      // A second copy with loose limbs waits off stage: it is what gets thrown in a wreck.
+      const spare = makeBike(b.color, { loose: true });
+      applyFinish(spare, look.finish);
 
       const cap = 400;
       const geo = new THREE.BufferGeometry();
@@ -62,12 +66,13 @@ export class Actors {
       wall.visible = false;
       geo.setDrawRange(0, 0);
       this.group.add(wall);
-      this.bikes.set(b.id, { model, wall, cap, wasAlive: true, lean: null, pitch: 0, trail: TRAIL_STYLES[look.trail] || null, wreck: look.wreck });
+      this.bikes.set(b.id, { model, wall, cap, spare, wasAlive: true, lean: null, pitch: 0, trail: TRAIL_STYLES[look.trail] || null, wreck: look.wreck });
     }
     // Pickups, and what a bike wears while a power-up is working.
     this.powerups = new PowerupFx(this.group, race, this.bikes, this.scene);
     this.explosions = [];
     this.pending = [];
+    this.wreckage = new Wreckage(this.group);
     this.scene.add(this.group);
   }
 
@@ -101,13 +106,20 @@ export class Actors {
         model.flame.visible = b.boost > 0;
         if (model.flame.visible) for (const fl of model.flame.children) fl.scale.z = 0.7 + Math.random() * 0.6;
       }
-      if (a.wasAlive && !b.alive) this.explode(model.root.position.clone(), model.color, model.root.quaternion, a.wreck);
+      if (a.wasAlive && !b.alive) {
+        this.explode(model.root.position.clone(), model.color, model.root.quaternion, a.wreck);
+        // The bike and its rider come out of the blast and tumble on down the pipe.
+        this.wreckage.throw(race, b, at, a.spare);
+      }
       model.root.visible = b.alive;
       a.wasAlive = b.alive;
       this.updateWall(race, b, a, R, at);
     }
 
     this.powerups.update(race, time, dtFrame);
+
+    this.wreckage.update(race, dtFrame);
+    for (const bump of this.wreckage.bumps) this.explode(bump.at, bump.color, quat, 'bump');
 
     this.updateExplosions(dtFrame);
   }
@@ -194,6 +206,7 @@ export class Actors {
     ring.position.copy(at);
     ring.quaternion.copy(quat);
     ring.rotateX(Math.PI / 2);
+    ring.visible = st.rings > 0;
     this.group.add(pts, flash, ring);
     this.explosions.push({ pts, flash, ring, vel, life: 0, flashSize: st.flash, twin: st.rings > 1 });
     // Shells: smaller bursts go off around the wreck a moment later.
@@ -233,6 +246,11 @@ export class Actors {
         this.explosions.splice(i, 1);
       }
     }
+  }
+
+  // Where a wrecked bike's pieces are now, for the camera: { pos, s, x }, or null.
+  wreckOf(id) {
+    return this.wreckage ? this.wreckage.focus(id) : null;
   }
 
   dispose() {

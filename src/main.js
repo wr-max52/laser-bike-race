@@ -8,7 +8,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { ECONOMY, RACE, COLORS, BOT_NAMES, INPUT, HOP, FINISH, PICKUPS, SHOP, SHOP_KINDS } from './config.js';
+import { ECONOMY, RACE, COLORS, BOT_NAMES, INPUT, HOP, FINISH, PICKUPS, SHOP, SHOP_KINDS, WRECKS } from './config.js';
 import { createRace, step, aliveCount } from './sim/race.js';
 import { createBrain, botInput } from './sim/bot.js';
 import { mulberry32 } from './sim/rng.js';
@@ -725,14 +725,18 @@ function handleEvents() {
       const dist = Math.abs(b.s - (race.bikes.find((x) => x.id === follow)?.s ?? b.s));
       if (heardBike) sfx.crash({ vol: 1, laser: !!e.cause.laser, mine });
       else if (dist < 220) sfx.crash({ vol: 0.75 / (1 + dist / 45), pan: panOf(b), laser: !!e.cause.laser });
+      let say = null;
       if (mine) {
         sfx.musicScene('wrecked');
         const by = e.cause.laser ? race.bikes.find((x) => x.id === e.cause.laser)?.name : null;
-        banner(`WRECKED<small>${by ? `hit ${by}'s laser wall` : 'hit a roadblock'}</small>`, 2.2);
+        // The banner waits for the last shot of the wreck film.
+        say = `WRECKED<small>${by ? `hit ${by}'s laser wall` : 'hit a roadblock'}</small>`;
       } else if (mode === 'race' && me.alive) {
         banner(`${b.name} WRECKED`, 1.2);
       }
-      if (e.id === follow) wreckAt = { t: race.t, pos: actors.bikes.get(e.id).model.root.position.clone() };
+      // Your own wreck gets the film: slow motion and three camera shots.
+      if (e.id === follow) wreckAt = { real: 0, own: mine, say, pos: actors.bikes.get(e.id).model.root.position.clone() };
+      else if (say) banner(say, 2.2);
     } else if (heardBike && e.type === 'pickup') {
       if (e.kind === 'boost') { sfx.boost(); if (mine) banner('BOOST!', 0.9); }
       else if (e.kind === 'shot') { /* the shot event that follows speaks for it */ }
@@ -837,9 +841,17 @@ function frame(now) {
   last = now;
   keepPace(raw, now);
   if (!race) return;
+  // Your own wreck plays in slow motion, then eases back to full speed.
+  let slow = 1;
+  if (wreckAt) {
+    wreckAt.real += dt;
+    const c = WRECKS.CINE;
+    if (wreckAt.own) slow = c.SLOW + (1 - c.SLOW) * Math.max(0, Math.min(1, (wreckAt.real - c.SLOW_END) / c.SLOW_EASE));
+  }
+  const sdt = dt * slow;
 
   if (mode === 'race' || mode === 'menu') {
-    acc += dt;
+    acc += sdt;
     while (acc >= RACE.TICK) {
       acc -= RACE.TICK;
       const inputs = {};
@@ -885,8 +897,13 @@ function frame(now) {
   // Camera: follow, pause on a wreck, then move on to a bike that is still riding.
   const fb = race.bikes.find((b) => b.id === follow);
   if (wreckAt) {
-    chase.watch(wreckAt.pos, dt);
-    if (race.t - wreckAt.t > 1.8 || race.phase === 'finished') {
+    const w = actors.wreckOf(follow);
+    if (wreckAt.own && w) chase.wreckShot(race.track, race.R, w, wreckAt.real, dt);
+    else chase.watch(w ? w.pos : wreckAt.pos, dt);
+    if (wreckAt.own && wreckAt.say && wreckAt.real > WRECKS.CINE.PULL_AT) { banner(wreckAt.say, 2.2); wreckAt.say = null; }
+    // A rival's wreck is cut short when the race ends; your own film always plays out.
+    if (wreckAt.own ? wreckAt.real > WRECKS.CINE.END : wreckAt.real > WRECKS.WATCH || race.phase === 'finished') {
+      if (wreckAt.say) banner(wreckAt.say, 2.2);
       wreckAt = null;
       const n = nextAlive(follow);
       if (n) { follow = n; followSince = race.t; chase.ready = false; }
@@ -897,11 +914,17 @@ function frame(now) {
     chase.target(race.track, fv.s, fv.th, fv.h, dt);
   }
 
-  actors.update(race, now / 1000, dt, view);
-  hopFx.update(race, dt, view);
-  slipFx.update(race, dt, view, wreckAt ? null : follow);
+  actors.update(race, now / 1000, sdt, view);
+  // The pieces you are watching thud and jolt the camera when they hit the deck.
+  for (const bump of actors.wreckage.bumps) {
+    if (bump.id !== follow || !wreckAt) continue;
+    sfx.bump();
+    chase.shake(WRECKS.CINE.SHAKE * Math.min(1, bump.hit / 10));
+  }
+  hopFx.update(race, sdt, view);
+  slipFx.update(race, sdt, view, wreckAt ? null : follow);
   floatFx.update(race, now / 1000);
-  shotFx.update(race, dt, now / 1000);
+  shotFx.update(race, sdt, now / 1000);
   world.moveBlocks(Math.max(0, race.t));
   world.update(camera, now / 1000);
   if (mode === 'menu') preview.render(now / 1000, dt);
@@ -920,7 +943,7 @@ function frame(now) {
     } else { sfx.engineSet({ level: 0 }); sfx.slipSet(0); }
     if (race.phase === 'finished') {
       resultsTimer += dt;
-      if (resultsTimer > 1.5) { resultsTimer = 0; showResults(); }
+      if (resultsTimer > 1.5 && !wreckAt) { resultsTimer = 0; showResults(); }
     }
   }
 

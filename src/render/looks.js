@@ -59,6 +59,8 @@ export const WRECK_STYLES = {
   supernova: { count: 320, speed: 1.7, size: 0.85, rings: 2, flash: 2.2, palette: ['#ffffff', '#fff1a8', '#ffc93a', '#9fd8ff'] },
   glitch: { count: 220, speed: 1.1, size: 1.25, rings: 1, flash: 0.8, blocks: 1.1, palette: ['#00f0ff', '#ff2bd6', '#ffffff', '#39ff14'] },
   // One of a firework's late bursts: small, one color.
+  // Sparks where a tumbling piece hits the deck.
+  bump: { count: 18, speed: 0.4, size: 0.5, rings: 0, flash: 0.3 },
   shell: { count: 70, speed: 0.7, size: 0.7, rings: 1, flash: 0.6 },
   fireworks: { count: 150, speed: 1.2, size: 0.8, rings: 1, flash: 1, shells: 4, palette: ['#ff2a3a', '#ffe600', '#39ff14', '#00f0ff', '#a35cff', '#ffffff'] },
 };

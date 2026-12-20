@@ -410,7 +410,7 @@ const GEAR = {
     box(t, k.neon, 0.2, 0.03, 0.02, 0, len * 0.45, 0.165);
   },
   // Wedge head with eyes out on the corners, long feelers, blades on the forearms.
-  mantis(k, { t, head, len, r, p }) {
+  mantis(k, { t, head, len, p, arm }) {
     slab(head, k.suit, [[-0.3, -0.12], [-0.1, 0.14], [0.2, 0.16], [0.2, -0.1]], 0.2, { bevel: 0.02 });
     mirror((sx) => {
       const eye = part(head, new THREE.IcosahedronGeometry(0.085, 0), k.neon);
@@ -418,7 +418,7 @@ const GEAR = {
       eye.scale.set(0.7, 1, 1.3);
       tube(head, k.dim, [sx * 0.07, 0.14, -0.08], [sx * 0.2, 0.34, 0.5], 0.01, 3);
       const [hy, hz] = p.hand;
-      limb(r, k.paint, [sx * (p.reach + 0.08), hy + 0.06, hz + 0.02], [sx * (p.reach + 0.1), hy + 0.24, hz + 0.44], 0.02, 0.1);
+      limb(arm(sx), k.paint, [sx * (p.reach + 0.08), hy + 0.06, hz + 0.02], [sx * (p.reach + 0.1), hy + 0.24, hz + 0.44], 0.02, 0.1);
     });
     for (let i = 0; i < 3; i++) box(t, k.paint, 0.3 - i * 0.05, len * 0.26, 0.06, 0, len * (0.2 + i * 0.3), 0.17, 0.18);
     box(t, k.neon, 0.03, len * 0.8, 0.02, 0, len * 0.5, 0.215);
@@ -491,19 +491,34 @@ const BUILD = {
   phantom: { torso: 0.4, limb: 0.9 },
 };
 
-function makeRider(k, design) {
+// `loose` hangs each arm, each leg and the head on its own joint (listed in
+// `userData.limbs`), so a thrown rider can flail. A riding rider is one welded piece.
+function makeRider(k, design, loose = false) {
   const p = POSES[design];
   const { torso: tw = 0.44, limb: lw = 1 } = BUILD[design] || {};
   const r = new THREE.Group();
+  const limbs = [];
+  // A group that turns about `joint`; parts go in it at their usual coordinates.
+  const hang = (joint, kind, side) => {
+    if (!loose) return r;
+    const pivot = new THREE.Group(), inner = new THREE.Group();
+    pivot.position.set(...joint);
+    inner.position.set(-joint[0], -joint[1], -joint[2]);
+    pivot.add(inner);
+    r.add(pivot);
+    limbs.push({ pivot, kind, side });
+    return inner;
+  };
   const at = (joint, x = 0) => [x, joint[0], joint[1]];
   // Legs
   mirror((sx) => {
     const x = sx * 0.3;
-    limb(r, k.suit, at(p.hip, sx * 0.2), at(p.knee, x), 0.15 * lw, 0.17 * lw);
-    limb(r, k.suit, at(p.knee, x), at(p.foot, x), 0.13 * lw, 0.14 * lw);
-    box(r, k.paint, 0.16 * lw, 0.14, 0.18 * lw, x, p.knee[0], p.knee[1]);                           // knee guard
-    limb(r, k.dim, at(p.knee, x + sx * 0.07 * lw), at(p.foot, x + sx * 0.07 * lw), 0.02, 0.04);      // trim
-    limb(r, k.dark, at(p.foot, x), [x, p.foot[0] + p.toe[0], p.foot[1] + p.toe[1]], 0.15 * lw, 0.12); // boot
+    const leg = hang(at(p.hip, sx * 0.2), 'leg', sx);
+    limb(leg, k.suit, at(p.hip, sx * 0.2), at(p.knee, x), 0.15 * lw, 0.17 * lw);
+    limb(leg, k.suit, at(p.knee, x), at(p.foot, x), 0.13 * lw, 0.14 * lw);
+    box(leg, k.paint, 0.16 * lw, 0.14, 0.18 * lw, x, p.knee[0], p.knee[1]);                           // knee guard
+    limb(leg, k.dim, at(p.knee, x + sx * 0.07 * lw), at(p.foot, x + sx * 0.07 * lw), 0.02, 0.04);      // trim
+    limb(leg, k.dark, at(p.foot, x), [x, p.foot[0] + p.toe[0], p.foot[1] + p.toe[1]], 0.15 * lw, 0.12); // boot
   });
   // Torso runs from the hips to the shoulders, its back facing away from the bike.
   const dy = p.chest[0] - p.hip[0], dz = p.chest[1] - p.hip[1], len = Math.hypot(dy, dz);
@@ -515,19 +530,23 @@ function makeRider(k, design) {
   box(t, k.dark, tw * 0.8, 0.14, 0.32, 0, 0.02, 0);                                                  // belt
   // Arms bend at the elbow on the way to the controls.
   const [hy, hz] = p.hand;
+  const arms = {};
   mirror((sx) => {
     const sh = [sx * (tw / 2 + 0.05), p.chest[0], p.chest[1]], hand = [sx * p.reach, hy, hz];
     const el = [(sh[0] + hand[0]) / 2 + sx * 0.07, (sh[1] + hand[1]) / 2 - 0.07, (sh[2] + hand[2]) / 2 + 0.07];
-    limb(r, k.suit, sh, el, 0.12 * lw);
-    limb(r, k.suit, el, hand, 0.1 * lw);
-    box(r, k.paint, 0.12 * lw, 0.12, 0.14, hand[0], hy, hz + 0.01);                                  // gauntlet
+    const arm = arms[sx] = hang(sh, 'arm', sx);
+    limb(arm, k.suit, sh, el, 0.12 * lw);
+    limb(arm, k.suit, el, hand, 0.1 * lw);
+    box(arm, k.paint, 0.12 * lw, 0.12, 0.14, hand[0], hy, hz + 0.01);                                  // gauntlet
   });
   limb(r, k.dark, at(p.chest), at(p.head), 0.14);                                                    // neck
   const head = new THREE.Group();
   head.position.set(0, p.head[0], p.head[1]);
   head.rotation.x = p.look; // eyes on the road whatever the crouch
   r.add(head);
-  GEAR[design](k, { r, t, head, len, p });
+  if (loose) limbs.push({ pivot: head, kind: 'head', side: 0, base: p.look });
+  GEAR[design](k, { r, t, head, len, p, arm: (sx) => arms[sx] });
+  r.userData.limbs = limbs;
   return r;
 }
 
@@ -996,7 +1015,7 @@ export function designFor(hex) {
 }
 
 // Build the model for a color. `rider: false` leaves the saddle empty.
-export function makeBike(hex, { rider: withRider = true } = {}) {
+export function makeBike(hex, { rider: withRider = true, loose = false } = {}) {
   const design = designFor(hex);
   const k = makeKit(hex, design);
   const mats = makeMats(k);
@@ -1013,9 +1032,11 @@ export function makeBike(hex, { rider: withRider = true } = {}) {
 
   let rider = null;
   if (withRider) {
-    rider = makeRider(k, design);
+    rider = makeRider(k, design, loose);
     rider.name = 'rider';
     lean.add(rider);
+    // Each loose limb is welded on its own first, so it can turn on its joint.
+    for (const l of rider.userData.limbs) weld(l.pivot, mats);
     weld(rider, mats);
   }
 

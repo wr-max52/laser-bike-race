@@ -3,7 +3,7 @@
 // The camera rides at the bike's exact distance along the track (no lag at speed);
 // only its sideways angle, height and up vector are smoothed.
 import * as THREE from 'three';
-import { FX } from '../config.js';
+import { FX, WRECKS } from '../config.js';
 import { frameAt, newFrame, surfacePoint } from '../sim/track.js';
 
 const f = newFrame();
@@ -25,6 +25,7 @@ export class ChaseCam {
   }
 
   target(track, s, th, h, dt, { back = 5.5, height = 2.3, ahead = 12 } = {}) {
+    this.lens(1);
     const k = this.ready ? 1 - Math.exp(-dt * 7) : 1;
     this.th += (th * 0.92 - this.th) * k;
     this.h += (h - this.h) * k;
@@ -53,9 +54,75 @@ export class ChaseCam {
 
   // Hold still and watch a point (used for a moment after a wreck).
   watch(point, dt) {
+    this.lens(1);
     this.look.lerp(point, 1 - Math.exp(-dt * 5));
     this.camera.position.copy(this.pos);
     this.camera.up.copy(this.up);
     this.camera.lookAt(this.look);
+  }
+
+  // Stand on the deck at (s, x across) and `height` above it.
+  stand(track, R, s, x, height) {
+    const th = Math.max(-track.thMax + 0.12, Math.min(track.thMax - 0.12, x / R));
+    frameAt(track, s, f);
+    surfacePoint(track, f, th, 0, P, N);
+    U.set(...f.u); n.set(...N);
+    up.copy(U).lerp(n, 0.5).normalize();
+    base.set(...P).addScaledVector(n, height);
+  }
+
+  // The film of your own wreck: a low shot from up the track as the wreckage comes at
+  // you, an orbit around it, then a pull back and up. `w` is where the wreckage is
+  // ({ pos, s, x }) and `t` the seconds since the wreck.
+  wreckShot(track, R, w, t, dt, c = WRECKS.CINE) {
+    if (!this.cine || t < this.cine.t) {
+      this.cine = { s: w.s, x: w.x, side: w.x > 0 ? -1 : 1, shot: 0 };
+      this.look.copy(w.pos);
+    }
+    const cine = this.cine;
+    cine.t = t;
+    this.lens(c.ZOOM);
+    const shot = t < c.ORBIT_AT ? 1 : t < c.PULL_AT ? 2 : 3;
+    let roll = 0;
+    if (shot === 1) {
+      this.stand(track, R, cine.s + c.LOW_AHEAD, cine.x + cine.side * c.LOW_SIDE, c.LOW_HEIGHT);
+      roll = 0.14 * cine.side;
+    } else if (shot === 2) {
+      const a = 2.4 * cine.side + (t - c.ORBIT_AT) * c.ORBIT_TURN * cine.side;
+      const r = c.ORBIT_RADIUS + (w.spread || 0) * 0.7;
+      this.stand(track, R, w.s + Math.cos(a) * r, w.x + Math.sin(a) * r, c.ORBIT_HEIGHT);
+    } else {
+      const k = Math.min(1, (t - c.PULL_AT) / (c.END - c.PULL_AT));
+      const e = k * k * (3 - 2 * k);
+      // Off to one side, clear of the laser wall the bike left on its way in.
+      this.stand(track, R, w.s - (c.PULL_BACK + (w.spread || 0)) * (0.6 + 0.4 * e), w.x + cine.side * c.PULL_SIDE, c.PULL_HEIGHT[0] + (c.PULL_HEIGHT[1] - c.PULL_HEIGHT[0]) * e);
+    }
+    // A new shot cuts; within a shot the view follows smoothly.
+    const cut = shot !== cine.shot;
+    cine.shot = shot;
+    this.pos.copy(base);
+    this.up.copy(up);
+    this.look.lerp(w.pos, cut ? 1 : 1 - Math.exp(-dt * 9));
+    this.jolt = (this.jolt || 0) * Math.exp(-dt * 7);
+    this.camera.position.copy(this.pos);
+    if (this.jolt > 0.01) {
+      this.camera.position.x += (Math.random() - 0.5) * this.jolt;
+      this.camera.position.y += (Math.random() - 0.5) * this.jolt;
+      this.camera.position.z += (Math.random() - 0.5) * this.jolt;
+    }
+    this.camera.up.copy(this.up);
+    this.camera.lookAt(this.look);
+    if (roll) this.camera.rotateZ(roll);
+  }
+
+  lens(zoom) {
+    if (this.camera.zoom === zoom) return;
+    this.camera.zoom = zoom;
+    this.camera.updateProjectionMatrix();
+  }
+
+  // A hard bounce jolts the view.
+  shake(amount) {
+    this.jolt = Math.max(this.jolt || 0, amount);
   }
 }

@@ -80,6 +80,17 @@ export class Actors {
     this.scene.add(this.group);
   }
 
+  // A burst of sparks where bike `b` has just rubbed a wall or a rival. It has been
+  // bounced away by now, so what it touched is on the side it is moving away from.
+  rubSparks(race, b) {
+    const side = -Math.sign(b.om) || 1, quat = new THREE.Quaternion(), at = new THREE.Vector3();
+    const up = basisAt(race.track, b.s, b.th + (side * 0.45) / race.R, b.h, at, quat);
+    upV.set(up[0], up[1], up[2]);
+    backV.set(0, 0, 1).applyQuaternion(quat);
+    // They start at the bike's own speed and fall back past it as they slow.
+    this.sparks.emit('rub', BUMP.SPARKS.COUNT, at, upV, backV, -b.v * BUMP.SPARKS.KEEP, 1, BUMP.SPARKS);
+  }
+
   // `view` maps bike id -> { s, th, h, om } blended between the last two simulation
   // ticks, so motion is smooth whatever the screen's refresh rate. Without it the
   // bikes are drawn where the simulation last left them.
@@ -99,14 +110,20 @@ export class Actors {
         model.root.quaternion.copy(quat);
         // Lean and nose-up ease toward their targets, so a bump or a landing
         // doesn't snap the bike over in one frame.
-        // An unstable bike rocks from side to side, less as it steadies.
-        const rock = b.unstable > 0 ? Math.sin(time * BUMP.WOBBLE_RATE + model.root.id) * BUMP.WOBBLE * Math.min(1, b.unstable / 0.6) : 0;
+        // An unstable bike rocks a little and its back wheel steps out from side to
+        // side, swinging about the front wheel. Both settle as it steadies.
+        const loose = b.unstable > 0 ? Math.min(1, b.unstable / 0.6) : 0;
+        const rock = loose * BUMP.WOBBLE * Math.sin(time * BUMP.WOBBLE_RATE + model.root.id);
+        const slide = loose * BUMP.SLIDE * Math.sin(time * BUMP.SLIDE_RATE + model.root.id);
         const lean = -at.om * 0.22, pitch = b.air ? Math.min(0.5, b.airTime * 1.2) : 0;
         if (a.lean === null) { a.lean = lean; a.pitch = pitch; }
         a.lean += (lean - a.lean) * ease;
         a.pitch += (pitch - a.pitch) * ease;
         model.lean.rotation.z = a.lean + rock;
         model.lean.rotation.x = a.pitch;
+        model.lean.rotation.y = slide;
+        model.lean.position.x = BUMP.SLIDE_PIVOT * Math.sin(slide);
+        model.lean.position.z = -BUMP.SLIDE_PIVOT * (1 - Math.cos(slide));
         if (model.hover) model.lean.position.y = 0.06 + Math.sin(time * 5 + model.root.id) * 0.05;
         spinWheels(model, b.v * dtFrame);
         // A burning wall throws sparks from where it is being laid, just behind the bike.

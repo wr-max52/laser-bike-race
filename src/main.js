@@ -817,11 +817,10 @@ function handleEvents() {
       if (heardBike) sfx.land();
     } else if (e.type === 'bump' && (e.a === follow || e.b === follow)) {
       sfx.bump();
-    } else if (e.type === 'rub' && heardBike) {
+    } else if (e.type === 'rub') {
+      actors.rubSparks(race, race.bikes.find((b) => b.id === e.id));
       // The bike on screen bumped a wall or a rival and is unstable now.
-      sfx.bump();
-      sfx.unstable();
-      chase.shake(BUMP.SHAKE);
+      if (heardBike) { sfx.bump(); sfx.unstable(); chase.shake(BUMP.SHAKE); }
     }
   }
 }

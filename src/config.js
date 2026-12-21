@@ -73,7 +73,8 @@ export const BUMP = {
   UNSTABLE: 2,             // seconds a bike stays unstable after a bump
   GRACE: 0.35,             // seconds after a bump in which more touches are the same bump
   SPEED_LOSS: 0.12,        // share of forward speed a bump takes
-  BOUNCE: 4,               // m/s sideways a bike leaves a wall at, at least
+  BOUNCE: 7,               // m/s sideways a bike leaves a wall at, at least
+  BIKE_BOUNCE: 4,          // m/s two bikes part at, at least
   SPRING: 0.6,             // share of a harder hit's sideways speed that comes back as bounce
   STAND_OFF: 0.08,         // meters clear of the wall's wreck distance a bumped bike is put
   BIKE_GAP: 1.4,           // meters between two bikes' centers, side to side, at which they touch
@@ -82,8 +83,13 @@ export const BUMP = {
   BOT_UNSTABLE: 1.5,       // and stay unstable this many times as long
   BOT_ROOM_S: 3.4,         // meters ahead or behind, and
   BOT_ROOM_X: 2.2,         // meters to the side, that a bot plans to keep from another bike
-  WOBBLE: 0.2,             // radians the bike rocks side to side while unstable
-  WOBBLE_RATE: 21,         // how fast it rocks
+  WOBBLE: 0.06,            // radians the bike rocks side to side while unstable
+  WOBBLE_RATE: 13,         // how fast it rocks
+  SLIDE: 0.15,             // radians the back wheel steps out to either side, swinging about the front wheel
+  SLIDE_RATE: 8,           // how fast it swings
+  SLIDE_PIVOT: 1.1,        // meters ahead of the bike's middle that it swings about
+  // Sparks thrown where a bike rubs a wall or a rival. Same fields as FX.SPARKS.
+  SPARKS: { COUNT: 46, RATE: 1, HEIGHT: 0.9, SPREAD: 1.8, RISE: [1, 7], SIDE: 9, LIFE: [0.3, 0.8], KEEP: 1, TIGHT: true },
   SHAKE: 0.35,             // camera shake when the bike on screen is bumped
 };
 

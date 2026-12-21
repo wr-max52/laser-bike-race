@@ -580,8 +580,8 @@ function collide(race) {
         if (a.invuln <= 0) sideHit(race, a, closing, { bike: c.id }, c.id);
         if (c.invuln <= 0) sideHit(race, c, closing, { bike: a.id }, a.id);
       }
-      // Part them: they leave each other at least as fast as a bounce off a wall.
-      const apart = Math.max(BUMP.BOUNCE, closing * BUMP.SPRING) / R;
+      // Part them, harder the harder they met.
+      const apart = Math.max(BUMP.BIKE_BOUNCE, closing * BUMP.SPRING) / R;
       if ((c.om - a.om) * sg < apart) {
         const mid = (a.om + c.om) / 2;
         a.om = mid - (sg * apart) / 2; c.om = mid + (sg * apart) / 2;

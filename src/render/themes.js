@@ -526,7 +526,7 @@ export const THEMES = [
     deck: asphaltDeck, deckTile: [4, 14], pipe: ['#d0d8f0', '#ffe08a'],
     hull: () => plates('city', 33, { base: '#050608', plate: [24, 26, 32], hi: 'rgba(200,210,255,0.16)', lights: ['#ffd27a', '#ffd27a', '#ff3355', '#7ff4ff'], band: '#4a4020' }),
     hullTint: '#c8ccdc', gateTint: '#d8dcec',
-    rail: '#ffe600', cap: '#fff8c0', guide: '#ff3355',
+    rail: '#f0b400', cap: '#fff8c0', guide: '#ff3355',
     beacons: ['#ffe600', '#ff3355', '#29a8ff', '#ffe600'], rings: ['#ffe600', '#29a8ff', '#ff3355'], beam: '#8a8030',
     block: { style: 'jersey', tex: concreteTexture, edge: '#ffb020', glow: '#ffb020' },
     sky: { kind: 'city', dome: citySky, stars: [260, 20], tints: ['#ffffff', '#c9d8ff'], minY: 0.35 },

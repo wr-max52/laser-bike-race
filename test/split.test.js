@@ -8,7 +8,7 @@ import { SPLIT, TRACK, RACE, FINISH } from '../src/config.js';
 const SEEDS = [1, 2, 3, 5, 9, 14, 20260, 777, 4242, 31337];
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
-test('a race has splits, the same ones every time for a seed, clear of the start, the finish and the set pieces', () => {
+test('a race has splits, the same ones every time for a seed, clear of the start, the finish and every set piece but a hairpin', () => {
   let total = 0;
   for (const seed of SEEDS) {
     const a = buildTrack(seed), b = buildTrack(seed);
@@ -19,7 +19,8 @@ test('a race has splits, the same ones every time for a seed, clear of the start
       assert.ok(sp.start >= SPLIT.FIRST, 'not before the first allowed spot');
       assert.ok(sp.start + sp.len <= RACE.START_S + FINISH.DISTANCE - SPLIT.BEFORE_FINISH, 'rejoined well before the line');
       if (i) assert.ok(sp.start - (a.splits[i - 1].start + a.splits[i - 1].len) >= SPLIT.APART, 'plain track between splits');
-      for (const f of a.features) assert.ok(sp.start + sp.len <= f.start || sp.start >= f.start + f.len, `clear of the ${f.type}`);
+      // A split may run around a hairpin, which is one big banked turn. Nothing else.
+      for (const f of a.features) assert.ok(f.type === 'hairpin' || sp.start + sp.len <= f.start || sp.start >= f.start + f.len, `clear of the ${f.type}`);
     });
   }
   assert.ok(total >= SEEDS.length * 2, `${total} splits over ${SEEDS.length} tracks`);

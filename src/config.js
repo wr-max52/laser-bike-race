@@ -26,6 +26,43 @@ export const TRACK = {
   RADIUS: 11,              // halfpipe radius
   TH_MAX: 1.5,             // angle of the lip from the bottom (radians, ~86°)
   STRAIGHT_START: 250,     // straight run-up before the track starts winding
+
+  // The track is laid out the way a plane flies: to turn or dive it first rolls so the
+  // deck faces into the bend, then bends upward into it. A bend like that lifts the
+  // road ahead into view, where a flat turn hides it behind the inside wall and a
+  // crest drops it out of sight. These set how hard each kind of bend may be, as
+  // 1 / radius in meters, so the road ahead stays in view at boosted speeds.
+  PULL: 1 / 110,           // bending up into the deck: the tightest any bend gets
+  CREST: 1 / 1600,         // bending down away from the deck (a crest): kept very gentle
+  FLAT: 1 / 350,           // bending sideways across the deck (a flat turn): kept gentle
+  LEAN: 400,               // meters; a turn of this radius banks the pipe 45°, tighter ones more
+  ROLL: 0.018,             // fastest the pipe rolls, radians per meter
+  ROLL_EASE: 40,           // meters it takes to settle onto a new bank angle
+  ROLL_LEAD: 50,           // meters ahead the bank looks, so the pipe leans before the turn arrives
+  SLOPE_EASE: 60,          // meters it takes to settle onto a new climb or dive angle
+
+  // The winding between set pieces: long sweeping turns and a gently rolling height.
+  TURN: 0.0028,            // strongest turn each of the three turn waves adds, 1 / meters
+  TURN_WAVE: [500, 1400],  // meters from one sweep to the next
+  HILL: 0.1,               // steepest slope each of the two height waves asks for, radians
+  HILL_WAVE: [900, 1800],
+
+  // Set pieces, one every GAP meters. Each is long enough to take at full boost.
+  FIRST: 700,              // where the first one starts
+  GAP: [760, 1100],        // meters from the start of one to the start of the next
+  MIX: { loop: 0.24, corkscrew: 0.24, hairpin: 0.2, climb: 0.16, dive: 0.16 }, // share of each
+  LOOP: [440, 560],        // meters around a loop
+  CORKSCREW: [380, 480],   // meters through a corkscrew: one full turn of a wide spiral
+  CORKSCREW_PITCH: [0.5, 0.8], // how open the spiral is, radians: 0 would spin on the spot
+  HAIRPIN: [440, 560],     // meters around a banked 180° turn
+  CLIMB: [420, 520],       // meters up a wall and over its top
+  CLIMB_ANGLE: [0.75, 0.95], // how steep the wall is, radians (43° to 54°)
+  CLIMB_TOP: 0.5,          // share of a climb spent going up before it rolls over the top
+  DIVE: [440, 560],        // meters down a steep drop
+  DIVE_ANGLE: [0.75, 1.0], // how steep the drop is, radians (43° to 57°)
+  DIVE_END: 0.72,          // share of a dive spent going down before it pulls out
+  OVER: 1 / 95,            // how hard a climb's top and a dive's start push over, 1 / meters
+  OVER_TURN: 0.8,          // how much they turn while pushing over, so the pipe rolls onto its side and not its back
 };
 
 // Splits: a few times a race the pipe parts into two half-width pipes that mirror
@@ -41,7 +78,7 @@ export const SPLIT = {
   FIRST: 650,              // no split starts before this distance
   BEFORE_FINISH: 300,      // or ends closer to the finish line than this
   APART: 150,              // least plain track between two splits
-  CLEAR: 20,               // least plain track between a split and a loop, corkscrew or hairpin
+  CLEAR: 20,               // least plain track between a split and a loop, corkscrew, climb or dive (a split may run around a hairpin)
   RAIL: 0.5,               // meters tall, the glowing rail along the ridge on each side
   SIGN_BEFORE: 30,         // meters before a split that its warning sign hangs
   OPEN: 0.3,               // past this the two sides do not slipstream off each other

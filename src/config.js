@@ -78,7 +78,11 @@ export const BUMP = {
   SPRING: 0.6,             // share of a harder hit's sideways speed that comes back as bounce
   STAND_OFF: 0.08,         // meters clear of the wall's wreck distance a bumped bike is put
   BIKE_GAP: 1.4,           // meters between two bikes' centers, side to side, at which they touch
-  TOUCH: 0.5,              // m/s closing; two bikes meeting slower than this only nudge apart
+  // Two bikes are far more forgiving of each other than a wall is.
+  BIKE_TOUCH: 3,           // m/s closing; two bikes meeting slower than this only rub paint and nudge apart
+  BIKE_SLAM: 16,           // m/s closing; at or above this both wreck
+  BIKE_UNSTABLE: 1,        // seconds unstable after a firmer rub on a rival
+  BIKE_SPEED_LOSS: 0.04,   // share of forward speed it takes
   BOT_SLAM: 0.7,           // bots wreck at this share of SLAM
   BOT_UNSTABLE: 1.5,       // and stay unstable this many times as long
   BOT_ROOM_S: 3.4,         // meters ahead or behind, and

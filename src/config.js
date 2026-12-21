@@ -246,9 +246,17 @@ export const SLIP = {
   RANGE: 8,                // meters to the side of a wall where the gain starts (four lanes)
   BOOST_SHARE,             // full gain is this share of a tier 1 boost: the reward for riding right on the wall
   SPEED: BOOST_SHARE * PICKUPS.BOOST_TIERS[0].speed, // m/s added at full gain: 16 m/s
-  // Above 1, the last meter is worth more than the first. At 3 the gain is about
-  // +0.3 m/s at 6 m, +2.4 at 4 m, +8 at 2 m, +12.7 at 1 m and the full +16 at the wall.
-  CURVE: 3,
+  // Above 1, the last meter is worth more than the first. At 2 the gain is about
+  // +1.1 m/s at 6 m, +4.5 at 4 m, +10.1 at 2 m, +13.8 at 1 m and the full +16 at the wall.
+  CURVE: 2,
+  // Hold a slipstream and it pays out a boost: HOLD_TIME seconds without a break at
+  // HOLD_GAIN or more (a wall within about 4 m) gives one, exactly like a boost pickup.
+  // Keep holding and the next one chains a tier higher, as does any boost picked up
+  // meanwhile. Leaving that distance for longer than HOLD_GRACE empties the charge and
+  // ends the chain.
+  HOLD_TIME: 3,
+  HOLD_GAIN: 0.25,
+  HOLD_GRACE: 0.4,         // seconds out of the slipstream that are forgiven: a hop, a gap in the wall
   MIN_BEHIND: 3.6,         // meters behind a rival before their wall gives anything: a bike length and a half
   BUILD: 3,                // how fast the gain builds, per second
   FADE: 1.5,               // how fast it fades after leaving the wall

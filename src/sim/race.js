@@ -36,7 +36,7 @@ export function createRace({ seed, racers }) {
       hop: 0, hopV: 0, lip: false, hopCd: 0,
       slip: 0, wallDist: Infinity, wallX: 0, wallOf: null,
       alive: true, wreckT: 0, cause: null,
-      boost: 0, boostTier: 0, shield: 0, invuln: 0, slow: 0, takenPairs: new Set(),
+      boost: 0, boostTier: 0, slipHold: 0, slipChain: 0, slipGap: Infinity, shield: 0, invuln: 0, slow: 0, takenPairs: new Set(),
       unstable: 0, bumpGrace: 0,
       input: 0,
       trail: [], trailClock: 0,
@@ -218,6 +218,17 @@ export function step(race, inputs) {
     const want = slipGain(b.wallDist);
     b.slip += (want - b.slip) * Math.min(1, (want > b.slip ? SLIP.BUILD : SLIP.FADE) * dt);
     if (want === 0 && b.slip < 0.002) b.slip = 0;
+    // A slipstream held without a break charges up and pays out a boost, again and again.
+    // What counts is where the bike is now, not the gain still fading from where it was.
+    // A short break (a hop, a gap in the wall) is forgiven.
+    if (want >= SLIP.HOLD_GAIN) {
+      b.slipGap = 0;
+      b.slipHold += dt;
+      if (b.slipHold >= SLIP.HOLD_TIME - 1e-9) {
+        b.slipHold = 0;
+        race.events.push({ type: 'slipboost', id: b.id, level: giveBoost(b) });
+      }
+    } else if ((b.slipGap += dt) > SLIP.HOLD_GRACE) { b.slipHold = 0; b.slipChain = 0; }
 
     const target = baseSpeed + (b.boost > 0 ? PICKUPS.BOOST_TIERS[b.boostTier - 1].speed : 0) + SLIP.SPEED * b.slip - (b.slow > 0 ? PICKUPS.SLOW_SPEED : 0);
     b.slow = Math.max(0, b.slow - dt);
@@ -302,10 +313,7 @@ export function step(race, inputs) {
         // `level` is the boost tier or the shield layers the bike has after taking it.
         let level = 0;
         if (p.type === 'boost') {
-          // Taken while still boosting, it chains: one tier up, and the burn starts over.
-          b.boostTier = b.boost > 0 ? Math.min(PICKUPS.BOOST_TIERS.length, b.boostTier + 1) : 1;
-          b.boost = PICKUPS.BOOST_TIERS[b.boostTier - 1].time;
-          level = b.boostTier;
+          level = giveBoost(b);
         } else if (p.type === 'shot') fire(race, b);
         else level = b.shield = Math.min(PICKUPS.SHIELD_MAX, b.shield + 1);
         race.events.push({ type: 'pickup', id: b.id, kind: p.type, float: !!p.h, level });
@@ -370,7 +378,7 @@ function flyShots(race, dt) {
     race.shots.splice(i, 1);
     const blocked = to.shield > 0;
     if (blocked) { to.shield--; to.invuln = PICKUPS.SHIELD_INVULN; race.events.push({ type: 'shield', id: to.id, left: to.shield }); }
-    else { to.slow = PICKUPS.SLOW_TIME; to.boost = 0; to.boostTier = 0; }
+    else { to.slow = PICKUPS.SLOW_TIME; to.boost = 0; to.boostTier = 0; to.slipHold = 0; to.slipChain = 0; to.slipGap = Infinity; }
     race.events.push({ type: 'shothit', id: to.id, from: sh.from, blocked });
   }
 }
@@ -385,7 +393,7 @@ function wreck(race, b, cause) {
   b.alive = false;
   b.wreckT = race.t;
   b.cause = cause;
-  b.boost = 0; b.boostTier = 0; b.slip = 0; b.slow = 0; b.unstable = 0;
+  b.boost = 0; b.boostTier = 0; b.slipHold = 0; b.slipChain = 0; b.slipGap = Infinity; b.slip = 0; b.slow = 0; b.unstable = 0;
   race.events.push({ type: 'wreck', id: b.id, cause });
 }
 
@@ -451,6 +459,19 @@ export function keepSide(track, s, at, om) {
   if (at.th * sg >= m) return om;
   at.th = sg * m;
   return om * sg < 0 ? 0 : om;
+}
+
+// Start a boost on `b`, from a pickup or from a held slipstream, and return its tier.
+// It chains one tier up from a boost that is still burning, and the burn starts over.
+// While a slipstream is being held the chain also outlasts the burn: the next boost
+// goes one up from the last, however it came.
+function giveBoost(b) {
+  const holding = b.slipGap <= SLIP.HOLD_GRACE;
+  const from = Math.max(b.boost > 0 ? b.boostTier : 0, holding ? b.slipChain : 0);
+  b.boostTier = Math.min(PICKUPS.BOOST_TIERS.length, from + 1);
+  b.boost = PICKUPS.BOOST_TIERS[b.boostTier - 1].time;
+  b.slipChain = holding ? b.boostTier : 0;
+  return b.boostTier;
 }
 
 // How much slipstream a wall `d` meters to the side gives, 0..1.

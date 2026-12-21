@@ -734,7 +734,9 @@ function updateHud(dt) {
   const inRange = watched.alive && !watched.air && watched.wallOf !== null && watched.wallDist < SLIP.RANGE;
   if (slipStep > 0 || inRange) {
     const plus = Math.round(SLIP.SPEED * watched.slip * 3.6);
-    pw.push(`<span class="pw slip s${slipStep}">SLIPSTREAM ${'›'.repeat(slipStep)}${plus > 0 ? ` +${plus}` : ''}</span>`);
+    // The tag fills from the left as a held slipstream charges toward its boost.
+    const charge = Math.round((watched.slipHold / SLIP.HOLD_TIME) * 20) * 5;
+    pw.push(`<span class="pw slip s${slipStep}${charge > 0 ? ' charging' : ''}" style="--charge:${charge}%">SLIPSTREAM ${'›'.repeat(slipStep)}${plus > 0 ? ` +${plus}` : ''}</span>`);
   }
   put('hud-speedbar', 'slip', slipStep > 0 && !(watched.boost > 0));
   put('hud-powers', 'html', pw.join(''));
@@ -792,6 +794,10 @@ function handleEvents() {
       if (e.kind === 'boost') { sfx.boost(e.level); if (mine) banner(e.level > 1 ? `BOOST ×${e.level}!<small>chained</small>` : 'BOOST!', 0.9); }
       else if (e.kind === 'shot') { /* the shot event that follows speaks for it */ }
       else { sfx.shieldUp(e.level); if (mine) banner(e.level > 1 ? `SHIELD ×${e.level}` : 'SHIELD', 0.9); }
+    } else if (heardBike && e.type === 'slipboost') {
+      // A held slipstream paid out a boost.
+      sfx.boost(e.level);
+      if (mine) banner(e.level > 1 ? `SLIPSTREAM BOOST ×${e.level}!<small>keep holding</small>` : 'SLIPSTREAM BOOST!<small>keep holding for more</small>', 1.1);
     } else if (e.type === 'shot') {
       const to = race.bikes.find((b) => b.id === e.to);
       shotFx.fired(race, race.bikes.find((b) => b.id === e.id), !to);

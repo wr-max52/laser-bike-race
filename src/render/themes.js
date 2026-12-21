@@ -24,10 +24,10 @@ const hexDeck = () => once('deck-hex', () => canvasTex(64, 64, (g, w, h) => {
     const lit = (r === 1 && c === 2) || (r === 3 && c === 0);
     g.fillStyle = lit ? '#22124e' : fills[(r * 3 + c * 5 + r * c) % 4];
     g.fill();
-    g.strokeStyle = '#155a66'; g.lineWidth = 0.5;
+    g.strokeStyle = '#0e3d48'; g.lineWidth = 0.5;
     g.stroke();
     // A facet highlight on the upper-left edge of each cell.
-    g.strokeStyle = 'rgba(160,255,240,0.16)'; g.lineWidth = 0.3;
+    g.strokeStyle = 'rgba(160,255,240,0.08)'; g.lineWidth = 0.3;
     g.beginPath(); g.moveTo(cx - 6.8, cy - 4.4); g.lineTo(cx, cy - 9.2); g.stroke();
     if (lit) { g.fillStyle = '#c85aae'; g.fillRect(cx - 0.6, cy - 0.6, 1.2, 1.2); }
   }
@@ -266,11 +266,11 @@ const veilSky = () => once('sky-veil', () => canvasTex(256, 128, (g, w, h) => {
   for (let i = 0; i < 90; i++) {
     const t = rand();
     const arc = i % 2 ? 44 + Math.sin(t * Math.PI * 2) * 30 : 84 - Math.sin(t * Math.PI * 2 + 1) * 26;
-    blob(t * w, arc + (rand() - 0.5) * 22, 8 + rand() * 26, cols[Math.floor(rand() * cols.length)], 0.1 + rand() * 0.2);
+    blob(t * w, arc + (rand() - 0.5) * 22, 8 + rand() * 26, cols[Math.floor(rand() * cols.length)], 0.06 + rand() * 0.12);
   }
-  for (let i = 0; i < 30; i++) blob(rand() * w, rand() * h, 10 + rand() * 30, cols[Math.floor(rand() * cols.length)], 0.05 + rand() * 0.1);
-  blob(70, 46, 26, '255,220,190', 0.3);
-  blob(190, 86, 20, '190,255,240', 0.25);
+  for (let i = 0; i < 30; i++) blob(rand() * w, rand() * h, 10 + rand() * 30, cols[Math.floor(rand() * cols.length)], 0.03 + rand() * 0.06);
+  blob(70, 46, 26, '255,220,190', 0.18);
+  blob(190, 86, 20, '190,255,240', 0.15);
   // Dark filaments.
   g.strokeStyle = 'rgba(0,4,10,0.5)';
   for (let i = 0; i < 40; i++) {
@@ -482,11 +482,11 @@ export const THEMES = [
   },
   {
     id: 'nebula', name: 'VEIL NEBULA', tag: 'Crystal drift', accent: '#19f5c1',
-    bg: '#020812', fog: ['#06202c', 60, 440], ambient: '#8fe0ff',
-    deck: hexDeck, deckTile: [4, 14], pipe: ['#b8fff0', '#ff9ad8'],
+    bg: '#020812', fog: ['#03131b', 60, 440], ambient: '#8fe0ff',
+    deck: hexDeck, deckTile: [4, 14], pipe: ['#86bfb6', '#b8709e'],
     hull: () => plates('veil', 31, { base: '#03090d', plate: [8, 24, 32], hi: 'rgba(120,230,220,0.2)', lights: ['#7ff4ff', '#ffd27a', '#ff7ad9'], band: '#0f4a55' }),
     hullTint: '#bff6ff', gateTint: '#d0fff4',
-    rail: '#19f5c1', cap: '#d6fff4', guide: '#ffd27a',
+    rail: '#10b08c', cap: '#c8f2e6', guide: '#ffd27a',
     beacons: ['#19f5c1', '#ff5ad1', '#ffd27a', '#19f5c1'], rings: ['#19f5c1', '#ffd27a', '#ff5ad1'], beam: '#2ab8a8',
     block: { style: 'crystal', tex: crystalTexture, edge: '#c8fff4', base: '#0a3a44' },
     sky: { kind: 'veil', dome: veilSky, stars: [2600, 320], tints: ['#ffffff', '#9ffff0', '#ffd9a0', '#ff9ad8', '#a8c8ff'] },

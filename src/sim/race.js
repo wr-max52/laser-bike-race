@@ -3,14 +3,15 @@
 //   s  distance along the track      th  angle around the pipe (0 = bottom)
 //   om angular speed around the pipe h   height above the lip while airborne
 //   hop height off the deck during a hop (straight out from the surface)
-import { RACE, TRACK, BIKE, TRAIL, PICKUPS, OBSTACLES, HOP, FINISH, SLIP, SPLIT, BUMP } from '../config.js';
+import { RACE, TRACK, BIKE, TRAIL, PICKUPS, OBSTACLES, HOP, FINISH, SLIP, SPLIT, BUMP, betFor } from '../config.js';
 import { buildTrack, splitAt, splitMargin, wallAngle } from './track.js';
 import { mulberry32, range } from './rng.js';
 import { settle } from './economy.js';
 
 const BIKE_LEN = 2.4;
 
-export function createRace({ seed, racers }) {
+// `bet` is the ante (10, 100 or 1,000). It decides the pickup mix and the payouts.
+export function createRace({ seed, racers, bet }) {
   const track = buildTrack(seed);
   const rand = mulberry32(seed ^ 0x9e3779b9);
   const R = track.radius;
@@ -88,6 +89,7 @@ export function createRace({ seed, racers }) {
 
   const race = {
     seed, track, rand, R,
+    bet: betFor(bet),
     t: -RACE.COUNTDOWN,
     phase: 'countdown',
     bikes, obstacles,
@@ -97,23 +99,25 @@ export function createRace({ seed, racers }) {
     finisher: null,          // id of the first rider across the finish line, if anyone made it
     events: [],
     result: null,
-    opened: 0,               // how many of PICKUPS.OPENING have been placed
+    opened: 0,               // how many of the bet's opening list have been placed
     openEnd: -Infinity,      // where the furthest of them sits
   };
   // The opening pickups sit past the point where the laser walls switch on.
   const firstPickup = RACE.START_S + BIKE.SPEED_START * (TRAIL.ARM_AFTER + PICKUPS.FIRST_AFTER_WALLS);
-  for (let i = 0; i < PICKUPS.countFor(n); i++) spawnPickup(race, firstPickup + i * 70);  // the opening set spaces itself
+  for (let i = 0; i < race.bet.slots(n); i++) spawnPickup(race, firstPickup + i * 70);  // the opening set spaces itself
   for (let i = 0; i < PICKUPS.FLOAT_COUNT; i++) spawnPickup(race, firstPickup + 100 + i * 160, true);
   return race;
 }
 
 function spawnPickup(race, minS, float = false) {
   const { rand } = race;
-  // The first deck pickups of a race are set: PICKUPS.OPENING, in order up the track.
-  // Each sits past the one before, and nothing random is placed in among them.
-  const set = float ? undefined : PICKUPS.OPENING[race.opened];
-  const shield = set ? set === 'shield' : rand() < PICKUPS.SHIELD_CHANCE;
-  const isShot = set ? set === 'shot' : !float && rand() < PICKUPS.SHOT_CHANCE;
+  // The first deck pickups of a race are set: the bet's opening list, in order up the track.
+  // Each sits past the one before, and nothing random is placed in among them. After it
+  // the bet's chances decide.
+  const { bet } = race;
+  const set = float ? undefined : bet.opening[race.opened];
+  const shield = set ? set === 'shield' : rand() < bet.shield;
+  const isShot = set ? set === 'shot' : !float && rand() < bet.shot;
   const thMax = race.track.thMax;
   if (set) minS = Math.max(minS, race.openEnd + PICKUPS.OPENING_GAP);
   else if (!float) minS = Math.max(minS, race.openEnd + 15);
@@ -323,7 +327,7 @@ export function step(race, inputs) {
   flyShots(race, dt);
 
   const lead = leader(race);
-  const want = PICKUPS.countFor(race.bikes.length);
+  const want = race.bet.slots(race.bikes.length);
   if (lead) {
     // Drop pickups the whole pack has passed, then top back up ahead of the leader.
     let last = Infinity;
@@ -636,6 +640,6 @@ function finish(race) {
   race.phase = 'finished';
   const ids = race.bikes.map((b) => b.id);
   const survivors = race.bikes.filter((b) => b.alive).map((b) => b.id);
-  race.result = settle(ids, survivors, undefined, undefined, race.finisher);
+  race.result = settle(ids, survivors, race.bet.ante, undefined, race.finisher, race.bet.bonus);
   race.events.push({ type: 'finish', line: race.finisher !== null, id: race.finisher });
 }

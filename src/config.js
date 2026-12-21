@@ -169,6 +169,7 @@ export const OBSTACLES = {
   LEN_MAX: 4.5,
   // Some roadblocks slide from side to side across the pipe, at a steady pace that
   // depends only on the seed and the race clock.
+  DOUBLE_SHARE: 0.3,       // share of roadblock spots that get a second roadblock
   MOVE_SHARE: 0.3,         // share of roadblocks that move
   MOVE_FIRST: 900,         // none before this distance, so the first ones a rider meets stand still
   MOVE_REACH_MIN: 2.5,     // meters it travels to each side of its middle
@@ -245,31 +246,43 @@ export const FINISH = {
 //   shot     chance a new deck pickup is a shot, checked before the shield
 //   opening  the set deck pickups every race opens with, in order up the track (like PICKUPS.OPENING)
 //   bonus    the finish line bonus at this bet: 2.5 times the ante
+// Lower bets are also slower and less hostile, by the nature of the race; the bots
+// ride with the same skill at every bet.
+//   pace     share of the normal base speed (BIKE.SPEED_START to SPEED_END). Boosts, slipstream
+//            and shots add and take the same m/s at every bet.
+//   finish   meters from the start grid to the finish line (FINISH.DISTANCE at 1,000)
+//   wallLife seconds a laser wall stays up (TRAIL.LIFE at 1,000)
+//   blockGap how far apart roadblocks are, times OBSTACLES.GAP_MIN to GAP_MAX
+//   doubles  share of roadblock spots with a second roadblock (OBSTACLES.DOUBLE_SHARE at 1,000)
+//   moving   share of roadblocks that slide across the pipe (OBSTACLES.MOVE_SHARE at 1,000)
 // With 5 racers that is, on average across the slots: 10 bet 3 slots, 1.8 shields and 1.2 boost pairs;
 // 100 bet 5 slots, 2.6 shields, 1.8 boost pairs and 0.6 shots; 1,000 bet 4 slots, 0.8 shields,
 // 2.4 boost pairs and 0.8 shots.
 // The 1,000 bet is the game as it was before there was a choice.
 export const BETS = [
   {
-    ante: 10, name: 'Shields', note: 'Shields and some boosts. No shots.',
+    ante: 10, name: 'Shields', note: 'Slower and calmer. Shields and some boosts, no shots.',
     slots: (racers) => Math.max(2, Math.round((racers - 2) * 0.9)),
     shield: 0.6, shot: 0,
     opening: ['shield', 'shield', 'boost', 'boost'],
     bonus: 25,
+    pace: 0.8, finish: 3375, wallLife: 3, blockGap: 1.6, doubles: 0.1, moving: 0,
   },
   {
-    ante: 100, name: 'Arsenal', note: 'More shields and boosts, plus some shots.',
+    ante: 100, name: 'Arsenal', note: 'A bit faster. More shields and boosts, plus some shots.',
     slots: (racers) => Math.max(2, Math.round((racers - 2) * 1.5)),
     shield: 0.6, shot: 0.12,
     opening: ['shield', 'shield', 'boost', 'boost', 'shot'],
     bonus: 250,
+    pace: 0.9, finish: 3930, wallLife: 4, blockGap: 1.25, doubles: 0.2, moving: 0.15,
   },
   {
-    ante: 1000, name: 'Classic', note: 'Boosts lead the mix, with shields and shots.',
+    ante: 1000, name: 'Classic', note: 'Full speed, full danger. Mostly boosts, with shields and shots.',
     slots: PICKUPS.countFor,
     shield: PICKUPS.SHIELD_CHANCE, shot: PICKUPS.SHOT_CHANCE,
     opening: PICKUPS.OPENING,
     bonus: FINISH.BONUS,
+    pace: 1, finish: FINISH.DISTANCE, wallLife: TRAIL.LIFE, blockGap: 1, doubles: OBSTACLES.DOUBLE_SHARE, moving: OBSTACLES.MOVE_SHARE,
   },
 ];
 // The bet for an ante, or the standard 1,000 bet for anything else.

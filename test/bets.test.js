@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRace, step } from '../src/sim/race.js';
-import { BETS, betFor, PICKUPS, FINISH, ECONOMY } from '../src/config.js';
+import { BETS, betFor, PICKUPS, FINISH, ECONOMY, TRAIL, OBSTACLES, BIKE, RACE, SPLIT } from '../src/config.js';
 import { mainButton } from '../src/sim/economy.js';
 
 const racers = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, name: id }));
@@ -108,6 +108,69 @@ test('every bet opens with its own list, in order', () => {
       }
       assert.equal(kinds.length, b.slots(racers.length), `${b.ante} seed ${seed}`);
       assert.deepEqual(kinds, b.opening.slice(0, kinds.length), `${b.ante} seed ${seed}`);
+    }
+  }
+});
+
+// Lower bets are slower and less hostile by nature. The bots are not touched.
+const at1000 = betFor(1000);
+
+test('the 1,000 bet keeps the speed, walls and roadblocks it had', () => {
+  assert.equal(at1000.pace, 1);
+  assert.equal(at1000.finish, FINISH.DISTANCE);
+  assert.equal(at1000.wallLife, TRAIL.LIFE);
+  assert.equal(at1000.blockGap, 1);
+  assert.equal(at1000.doubles, OBSTACLES.DOUBLE_SHARE);
+  assert.equal(at1000.moving, OBSTACLES.MOVE_SHARE);
+});
+
+test('each lower bet is slower, with shorter laser walls and fewer, calmer roadblocks', () => {
+  for (let i = 1; i < BETS.length; i++) {
+    const lo = BETS[i - 1], hi = BETS[i];
+    assert.ok(lo.pace < hi.pace && lo.wallLife < hi.wallLife && lo.finish < hi.finish, `${lo.ante} vs ${hi.ante}`);
+    assert.ok(lo.blockGap > hi.blockGap && lo.doubles < hi.doubles && lo.moving < hi.moving, `${lo.ante} vs ${hi.ante}`);
+  }
+  assert.equal(betFor(10).moving, 0, 'no moving roadblocks at the 10 bet');
+});
+
+test('a race rides at its bet\'s pace and drops its walls at its bet\'s wall life', () => {
+  for (const b of BETS) {
+    // One rider alone, so no slipstream from a rival's wall adds speed.
+    const race = createRace({ seed: 5, racers: racers.slice(0, 1), bet: b.ante });
+    race.obstacles.length = 0; race.pickups.length = 0;
+    const bike = race.bikes[0];
+    assert.equal(bike.v, BIKE.SPEED_START * b.pace);
+    for (let i = 0; i < 60 * (RACE.COUNTDOWN + 12); i++) { race.pickups.length = 0; bike.invuln = 1; step(race, {}); }
+    // No wall point is older than the bet's wall life, and the oldest is close to it.
+    const age = race.t - bike.trail[0].t;
+    assert.ok(age <= b.wallLife && age > b.wallLife - 0.2, `${b.ante}: oldest wall ${age.toFixed(2)} s`);
+    assert.ok(Math.abs(bike.v - (BIKE.SPEED_START + (BIKE.SPEED_END - BIKE.SPEED_START) * race.t / RACE.DURATION) * b.pace) < 1, `${b.ante}: speed ${bike.v}`);
+  }
+});
+
+test('lower bets lay fewer roadblocks, and the 10 bet none that move', () => {
+  const count = (ante) => {
+    let all = 0, moving = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const race = createRace({ seed, racers, bet: ante });
+      const ahead = race.obstacles.filter((o) => o.s < race.finishS);
+      all += ahead.length; moving += ahead.filter((o) => o.move).length;
+    }
+    return { all, moving };
+  };
+  const ten = count(10), hundred = count(100), thousand = count(1000);
+  assert.ok(ten.all < hundred.all && hundred.all < thousand.all, `${ten.all} < ${hundred.all} < ${thousand.all}`);
+  assert.equal(ten.moving, 0);
+  assert.ok(hundred.moving > 0 && hundred.moving < thousand.moving, `${hundred.moving} < ${thousand.moving}`);
+});
+
+test('at every bet the finish line is out of reach at base speed alone, and splits rejoin before it', () => {
+  for (const b of BETS) {
+    const base = ((BIKE.SPEED_START + BIKE.SPEED_END) / 2) * b.pace * RACE.DURATION;
+    assert.ok(b.finish > base + 300, `${b.ante}: base speed covers ${base} m of ${b.finish}`);
+    for (let seed = 1; seed <= 10; seed++) {
+      const race = createRace({ seed, racers, bet: b.ante });
+      for (const sp of race.track.splits) assert.ok(sp.start + sp.len <= race.finishS - SPLIT.BEFORE_FINISH, `${b.ante} seed ${seed}`);
     }
   }
 });

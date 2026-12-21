@@ -11,8 +11,9 @@ import { settle } from './economy.js';
 const BIKE_LEN = 2.4;
 
 // `bet` is the ante (10, 100 or 1,000). It decides the pickup mix and the payouts.
-export function createRace({ seed, racers, bet }) {
-  const track = buildTrack(seed);
+export function createRace({ seed, racers, bet: ante }) {
+  const bet = betFor(ante);
+  const track = buildTrack(seed, bet.finish);
   const rand = mulberry32(seed ^ 0x9e3779b9);
   const R = track.radius;
   const n = racers.length;
@@ -32,7 +33,7 @@ export function createRace({ seed, racers, bet }) {
       ...r,
       s: RACE.START_S, prevS: RACE.START_S,
       th, prevTh: th, om: 0,
-      v: BIKE.SPEED_START,
+      v: BIKE.SPEED_START * bet.pace,
       h: 0, hv: 0, air: false, airTime: 0,
       hop: 0, hopV: 0, lip: false, hopCd: 0,
       slip: 0, wallDist: Infinity, wallX: 0, wallOf: null,
@@ -44,10 +45,11 @@ export function createRace({ seed, racers, bet }) {
     };
   });
 
-  // Roadblocks along the whole track, decided up front from the seed.
+  // Roadblocks along the whole track, decided up front from the seed. Lower bets space
+  // them further apart and double them up less often.
   const obstacles = [];
-  for (let s = OBSTACLES.FIRST; s < track.length - 50; s += range(rand, OBSTACLES.GAP_MIN, OBSTACLES.GAP_MAX)) {
-    const count = rand() < 0.3 ? 2 : 1;
+  for (let s = OBSTACLES.FIRST; s < track.length - 50; s += range(rand, OBSTACLES.GAP_MIN * bet.blockGap, OBSTACLES.GAP_MAX * bet.blockGap)) {
+    const count = rand() < bet.doubles ? 2 : 1;
     let lastC = null;
     for (let k = 0; k < count; k++) {
       let c = range(rand, -1.25, 1.25);
@@ -66,7 +68,7 @@ export function createRace({ seed, racers, bet }) {
   for (const o of obstacles) {
     const pick = moveRand(), reach = range(moveRand, OBSTACLES.MOVE_REACH_MIN, OBSTACLES.MOVE_REACH_MAX) / R;
     const period = range(moveRand, OBSTACLES.MOVE_PERIOD_MIN, OBSTACLES.MOVE_PERIOD_MAX), phase = moveRand() * Math.PI * 2;
-    if (o.s < OBSTACLES.MOVE_FIRST || pick >= OBSTACLES.MOVE_SHARE || inSplit(o)) continue;
+    if (o.s < OBSTACLES.MOVE_FIRST || pick >= bet.moving || inSplit(o)) continue;
     // Keep the whole trip on the deck: pull the middle in from a lip if it needs the room.
     const half = (o.th1 - o.th0) / 2, room = edge - half;
     const amp = Math.min(reach, room);
@@ -89,13 +91,13 @@ export function createRace({ seed, racers, bet }) {
 
   const race = {
     seed, track, rand, R,
-    bet: betFor(bet),
+    bet,
     t: -RACE.COUNTDOWN,
     phase: 'countdown',
     bikes, obstacles,
     pickups: [], pickupId: 0,
     shots: [], shotId: 0,
-    finishS: RACE.START_S + FINISH.DISTANCE,
+    finishS: RACE.START_S + bet.finish,
     finisher: null,          // id of the first rider across the finish line, if anyone made it
     events: [],
     result: null,
@@ -103,7 +105,7 @@ export function createRace({ seed, racers, bet }) {
     openEnd: -Infinity,      // where the furthest of them sits
   };
   // The opening pickups sit past the point where the laser walls switch on.
-  const firstPickup = RACE.START_S + BIKE.SPEED_START * (TRAIL.ARM_AFTER + PICKUPS.FIRST_AFTER_WALLS);
+  const firstPickup = RACE.START_S + BIKE.SPEED_START * bet.pace * (TRAIL.ARM_AFTER + PICKUPS.FIRST_AFTER_WALLS);
   for (let i = 0; i < race.bet.slots(n); i++) spawnPickup(race, firstPickup + i * 70);  // the opening set spaces itself
   for (let i = 0; i < PICKUPS.FLOAT_COUNT; i++) spawnPickup(race, firstPickup + 100 + i * 160, true);
   return race;
@@ -191,7 +193,7 @@ export function step(race, inputs) {
   if (wallsWereOff && race.t >= TRAIL.ARM_AFTER) race.events.push({ type: 'walls' });
 
   const progress = Math.min(1, race.t / RACE.DURATION);
-  const baseSpeed = BIKE.SPEED_START + (BIKE.SPEED_END - BIKE.SPEED_START) * progress;
+  const baseSpeed = (BIKE.SPEED_START + (BIKE.SPEED_END - BIKE.SPEED_START) * progress) * race.bet.pace;
   const { R } = race;
   const thMax = race.track.thMax;
 
@@ -296,7 +298,7 @@ export function step(race, inputs) {
 
   // Fade old trail points, including those of wrecked bikes.
   for (const b of race.bikes) {
-    while (b.trail.length && race.t - b.trail[0].t > TRAIL.LIFE) b.trail.shift();
+    while (b.trail.length && race.t - b.trail[0].t > race.bet.wallLife) b.trail.shift();
   }
 
   collide(race);

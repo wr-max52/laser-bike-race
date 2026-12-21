@@ -430,6 +430,7 @@ export const WRECKS = {
   RIDER_AHEAD: 1.06,    // and this many times the bike's forward speed
   SIDE: 6,              // sideways throw, up to this many meters per second each way
   OUT: 12,              // more, toward the nearer lip, the further up the wall the wreck was (this much at the lip)
+  EDGE: 3,              // a wreck within this many meters of a lip always throws its pieces over it
   CARRY: 0.6,           // share of the bike's own sideways speed its pieces keep
   TUMBLE: [5, 10],      // end-over-end spin, radians per second
   TWIST: 4,             // spin about the other two directions, up to this each way
@@ -453,9 +454,11 @@ export const WRECKS = {
     ZOOM_DIST: 16,      // meters; further away than this the lens zooms in to keep the rider the same size
     ZOOM_MAX: 6,        // the longest the lens gets
     ZOOM_RATE: 5,       // how fast the lens follows, per second
-    PERCH_BACK: 4,      // a rider who goes over the lip is filmed from the lip, this far back down the track,
-    PERCH_UP: 2.5,      // this far above it
-    PERCH_OUT: 1.5,     // and this far out over the side
+    OFF_BACK: 7,        // a rider who goes over the lip is filmed from this far behind them,
+    OFF_UP: 2.5,        // this far above
+    OFF_OUT: 4.5,       // and this far out past the side of the pipe
+    OFF_HOLD: 1.4,      // the camera flies along with them for this long,
+    OFF_EASE: 1.0,      // then takes this long to stop and let them fall away
     ORBIT_RADIUS: 6,
     ORBIT_HEIGHT: 2.2,
     ORBIT_TURN: 1.1,    // radians per second

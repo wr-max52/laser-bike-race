@@ -72,20 +72,20 @@ export class ChaseCam {
     base.set(...P).addScaledVector(n, height);
   }
 
-  // Out over the lip the rider went over, a little back down the track, looking down
-  // the outside of the pipe.
-  perch(track, s, side, c) {
-    frameAt(track, s - c.PERCH_BACK, f);
-    surfacePoint(track, f, side * track.thMax, 0, P, N);
-    U.set(...f.u); n.set(...N);
-    up.copy(U);
-    base.set(...P).addScaledVector(U, c.PERCH_UP).addScaledVector(n, -c.PERCH_OUT);
+  // Beside a rider who has gone over the lip: behind them, above them and out past
+  // the side of the pipe, where nothing on the track gets in the way.
+  beside(track, w, c) {
+    frameAt(track, w.s, f);
+    const side = w.x > 0 ? 1 : -1;
+    up.set(...f.u);
+    base.copy(w.pos).addScaledVector(up, c.OFF_UP);
+    for (let i = 0; i < 3; i++) base.setComponent(i, base.getComponent(i) - f.t[i] * c.OFF_BACK + f.r[i] * side * c.OFF_OUT);
   }
 
   // The film of your own wreck: a low shot from up the track as the wreckage comes at
   // you, an orbit around it, then a pull back and up. The view stays on the rider: it
   // pans with them and zooms in as they get further away, and if they go over the lip
-  // it cuts to the lip and watches them fall. `w` is where the rider is
+  // it flies along beside them over the edge, then lets them fall away. `w` is where the rider is
   // ({ pos, s, x, spread, off }) and `t` the seconds since the wreck.
   wreckShot(track, R, w, t, dt, c = WRECKS.CINE) {
     if (!this.cine || t < this.cine.t) {
@@ -97,9 +97,18 @@ export class ChaseCam {
     const shot = w.off ? 4 : t < c.ORBIT_AT ? 1 : t < c.PULL_AT ? 2 : 3;
     let roll = 0;
     if (shot === 4) {
-      // Once per fall: the camera stays put and only turns and zooms.
-      if (cine.shot !== 4) this.perch(track, w.s, w.x > 0 ? 1 : -1, c);
-      else { base.copy(this.pos); up.copy(this.up); }
+      if (cine.shot !== 4) {
+        this.beside(track, w, c);
+        cine.off = t;
+        cine.last = w.pos.clone();
+      } else {
+        // The camera travels with the rider at first, then eases to a stop and
+        // watches them go: from there it only turns and zooms.
+        const k = 1 - Math.min(1, Math.max(0, (t - cine.off - c.OFF_HOLD) / c.OFF_EASE));
+        base.copy(this.pos).addScaledVector(T.copy(w.pos).sub(cine.last), k * k * (3 - 2 * k));
+        up.copy(this.up);
+        cine.last.copy(w.pos);
+      }
     } else if (shot === 1) {
       this.stand(track, R, cine.s + c.LOW_AHEAD, cine.x + cine.side * c.LOW_SIDE, c.LOW_HEIGHT);
       roll = 0.14 * cine.side;

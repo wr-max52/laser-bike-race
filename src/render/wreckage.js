@@ -44,11 +44,18 @@ export class Wreckage {
     model.flame.removeFromParent();
     const speed = Math.max(8, b.v * c.KEEP), R = race.R;
     const parts = [];
+    // A bike in the air past the lip (`at.h` meters past it) starts from where it is,
+    // with the speed it left the lip at.
+    const lip = race.track.thMax * R, edge = at.th > 0 ? 1 : -1;
     const add = (part, up, ahead, limbs) => {
       const { holder, mid: m, half } = hold(part);
+      const x = at.th * R + m.x + edge * (at.h || 0);
+      let vx = either() * c.SIDE + c.OUT * at.th / race.track.thMax + (at.om || 0) * R * c.CARRY + edge * (b.lip ? b.hv : 0) * c.CARRY;
+      // Squeezed out at the edge: over the side they go.
+      if (lip - Math.abs(x) < c.EDGE) vx = edge * Math.max(c.OUT, Math.abs(vx));
       const piece = newPiece({
-        s: at.s - m.z, x: at.th * R + m.x, y: m.y + (at.hop || 0),
-        vs: speed * ahead * (0.9 + rnd() * 0.2), vx: either() * c.SIDE + c.OUT * at.th / race.track.thMax + (at.om || 0) * R * c.CARRY, vy: between(up, rnd()),
+        s: at.s - m.z, x, y: m.y + (at.hop || 0),
+        vs: speed * ahead * (0.9 + rnd() * 0.2), vx, vy: between(up, rnd()),
         spin: [-between(c.TUMBLE, rnd()), either() * c.TWIST, either() * c.TWIST],
         half, seed: seed + parts.length * 7919,
       });
@@ -67,7 +74,9 @@ export class Wreckage {
     for (const part of wreck.parts) {
       const { holder, piece } = part;
       if (part.free) continue;
-      const n = basisAt(race.track, piece.s, piece.x / race.R, 0, pos, quat);
+      // Past the lip the wall is carried straight on, the way a jumping bike is drawn.
+      const lip = race.track.thMax, th = piece.x / race.R;
+      const n = basisAt(race.track, piece.s, Math.max(-lip, Math.min(lip, th)), Math.max(0, Math.abs(th) - lip) * race.R, pos, quat);
       holder.position.set(pos.x + n[0] * piece.y, pos.y + n[1] * piece.y, pos.z + n[2] * piece.y);
       holder.quaternion.copy(quat).multiply(local.fromArray(piece.q));
       // Over the lip: from here it falls free of the track, keeping the speed and spin

@@ -102,9 +102,82 @@ test('right on the wall is worth half of a boost, and the reach is wider than th
   assert.ok(tight.v - far.v > SLIP.SPEED * 0.8, `right on the wall: +${(tight.v - far.v).toFixed(1)} m/s of ${SLIP.SPEED}`);
 });
 
-test('close is worth the risk: 1 m from the wall gives at least five times what 4 m gives', () => {
-  assert.ok(slipGain(1) > slipGain(4) * 5, `${slipGain(1)} against ${slipGain(4)}`);
+test('close is still worth more: 1 m from the wall gives at least three times what 4 m gives', () => {
+  assert.ok(slipGain(1) > slipGain(4) * 3, `${slipGain(1)} against ${slipGain(4)}`);
   // And no distance is worse than it was at the old 4.5 m range, +14 m/s and curve 1.4.
   const old = (d) => (d < 4.5 ? 14 * Math.min(1, (4.5 - d) / (4.5 - TRAIL.HALF_WIDTH)) ** 1.4 : 0);
   for (let d = TRAIL.HALF_WIDTH; d < SLIP.RANGE; d += 0.25) assert.ok(SLIP.SPEED * slipGain(d) >= old(d), `at ${d} m`);
+});
+
+// One rider held `dist` meters from a long rival wall for `seconds`, or as `distAt(t)` says.
+// Returns the rider and every slipstream boost it was paid, with the time of each.
+function hold(distAt, seconds) {
+  const race = createRace({ seed: 5, racers: [{ id: 'w' }, { id: 'r' }] });
+  race.t = TRAIL.ARM_AFTER + 1; race.phase = 'racing';
+  race.obstacles.length = 0; race.pickups.length = 0;
+  const [w, r] = race.bikes;
+  const wallX = -3, paid = [], t0 = race.t;
+  for (let i = 0; i < seconds * 60; i++) {
+    w.s = 5000; w.th = 0.5; w.trail = [{ s: 0, x: wallX, t: race.t, gap: false }, { s: 4000, x: wallX, t: race.t, gap: false }];
+    r.th = (wallX + distAt(race.t - t0)) / race.R; r.om = 0; r.s = 300; r.trail.length = 0;
+    race.pickups.length = 0;
+    step(race, {});
+    for (const e of race.events) if (e.type === 'slipboost' && e.id === 'r') paid.push({ t: race.t - t0, level: e.level });
+  }
+  return { r, paid };
+}
+
+test('a slipstream held for 3 seconds pays out a boost, and held longer chains to tier 3', () => {
+  const { paid } = hold(() => 1.5, 13);
+  assert.deepEqual(paid.map((p) => p.level), [1, 2, 3, 3]);
+  // The first comes after 3 s beside the wall, the rest every 3 s after that.
+  assert.ok(Math.abs(paid[0].t - SLIP.HOLD_TIME) < 0.05, `first at ${paid[0].t.toFixed(2)} s`);
+  for (let i = 1; i < paid.length; i++) assert.ok(Math.abs(paid[i].t - paid[i - 1].t - SLIP.HOLD_TIME) < 0.05);
+});
+
+test('the boost it pays is a real one: the same burn and speed as a pickup', () => {
+  const { r } = hold(() => 1.5, SLIP.HOLD_TIME + 1);
+  assert.equal(r.boostTier, 1);
+  assert.ok(r.boost > 0 && r.boost <= PICKUPS.BOOST_TIERS[0].time);
+});
+
+test('too far out for the charge: in range, some gain, but no boost', () => {
+  const { r, paid } = hold(() => 6, 10);
+  assert.ok(r.slip > 0 && r.slip < SLIP.HOLD_GAIN);
+  assert.equal(paid.length, 0);
+});
+
+test('leaving the slipstream empties the charge and ends the chain', () => {
+  // 2.5 s in, 2 s out, then back in: no boost until 3 s after coming back, and it is tier 1.
+  const short = hold((t) => (t < 2.5 || t > 4.5 ? 1.5 : 20), 7);
+  assert.equal(short.paid.length, 0, 'the first 2.5 s did not count');
+  // 7 s in (tier 1 and 2), 2 s out, back in for 4: the next boost is tier 1 again.
+  const again = hold((t) => (t < 7 || t > 9 ? 1.5 : 20), 13.5);
+  assert.deepEqual(again.paid.map((p) => p.level), [1, 2, 1]);
+});
+
+test('a boost picked up while holding a chain goes one tier up, even after the last burn ended', () => {
+  const race = createRace({ seed: 5, racers: [{ id: 'w' }, { id: 'r' }] });
+  race.t = TRAIL.ARM_AFTER + 1; race.phase = 'racing';
+  race.obstacles.length = 0;
+  const [w, r] = race.bikes;
+  const wallX = -3;
+  let got = null;
+  for (let i = 0; i < 5.5 * 60; i++) {
+    w.s = 5000; w.th = 0.5; w.trail = [{ s: 0, x: wallX, t: race.t, gap: false }, { s: 4000, x: wallX, t: race.t, gap: false }];
+    r.th = (wallX + 1.5) / race.R; r.om = 0; r.s = 300; r.trail.length = 0;
+    // 5 s in: the tier 1 slipstream boost has burned out, and the chain is still held.
+    race.pickups = i === 5 * 60 ? [{ id: 990, s: r.s + 1, th: r.th, pair: null, type: 'boost' }] : [];
+    if (i === 5 * 60) assert.equal(r.boost, 0);
+    step(race, {});
+    got = race.events.find((e) => e.type === 'pickup' && e.id === 'r') || got;
+  }
+  assert.ok(got, 'the pickup was taken');
+  assert.equal(got.level, 2);
+});
+
+test('a short break is forgiven: a quarter second out of the slipstream keeps the charge', () => {
+  const { paid } = hold((t) => (t > 1 && t < 1 + SLIP.HOLD_GRACE * 0.6 ? 20 : 1.5), 4);
+  assert.equal(paid.length, 1);
+  assert.ok(paid[0].t < SLIP.HOLD_TIME + SLIP.HOLD_GRACE, `paid at ${paid[0].t.toFixed(2)} s`);
 });

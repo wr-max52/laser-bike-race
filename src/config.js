@@ -283,9 +283,17 @@ export const SLIP = {
   RANGE: 8,                // meters to the side of a wall where the gain starts (four lanes)
   BOOST_SHARE,             // full gain is this share of a tier 1 boost: the reward for riding right on the wall
   SPEED: BOOST_SHARE * PICKUPS.BOOST_TIERS[0].speed, // m/s added at full gain: 16 m/s
-  // Above 1, the last meter is worth more than the first. At 3 the gain is about
-  // +0.3 m/s at 6 m, +2.4 at 4 m, +8 at 2 m, +12.7 at 1 m and the full +16 at the wall.
-  CURVE: 3,
+  // Above 1, the last meter is worth more than the first. At 2 the gain is about
+  // +1.1 m/s at 6 m, +4.5 at 4 m, +10.1 at 2 m, +13.8 at 1 m and the full +16 at the wall.
+  CURVE: 2,
+  // Hold a slipstream and it pays out a boost: HOLD_TIME seconds without a break at
+  // HOLD_GAIN or more (a wall within about 4 m) gives one, exactly like a boost pickup.
+  // Keep holding and the next one chains a tier higher, as does any boost picked up
+  // meanwhile. Leaving that distance for longer than HOLD_GRACE empties the charge and
+  // ends the chain.
+  HOLD_TIME: 3,
+  HOLD_GAIN: 0.25,
+  HOLD_GRACE: 0.4,         // seconds out of the slipstream that are forgiven: a hop, a gap in the wall
   MIN_BEHIND: 3.6,         // meters behind a rival before their wall gives anything: a bike length and a half
   BUILD: 3,                // how fast the gain builds, per second
   FADE: 1.5,               // how fast it fades after leaving the wall
@@ -463,7 +471,7 @@ export const WRECKS = {
   SETTLE: 5,            // how fast a sliding piece rolls onto its side
   OFF_UP: 7,            // a piece going over the lip rises at least this fast, meters per second
   OFF_CLEAR: 1.5,       // and comes down at least this far outside the wall
-  FALL_GONE: 4,         // seconds a piece that went over the lip falls before it is put away
+  FALL_GONE: 7,         // seconds a piece that went over the lip falls before it is put away
 
   KEEP: 0.55,           // share of the bike's speed its pieces keep
   BIKE_UP: [5, 9],      // meters per second the bike is thrown off the deck
@@ -487,7 +495,7 @@ export const WRECKS = {
     SLOW_EASE: 0.7,     // ...then back to full speed over this long
     ORBIT_AT: 1.3,      // shot 1 (low, ahead of the crash) runs until here
     PULL_AT: 2.6,       // shot 2 (orbit) until here, then shot 3 pulls back and up
-    END: 3.9,           // then on to spectating
+    END: 6.9,           // then on to spectating
     LOW_AHEAD: 16,      // shot 1 sits this far up the track
     LOW_HEIGHT: 1.0,
     LOW_SIDE: 4.5,      // meters to one side of the line the bike was on

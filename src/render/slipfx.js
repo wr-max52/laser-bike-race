@@ -2,26 +2,10 @@
 // "near" from "close" without a meter:
 //  - an arc of energy jumping between each slipstreaming bike and the wall it is riding,
 //  - a glow on the bike in the wall's color,
-//  - speed lines rushing past the camera for the bike on screen,
-//  - for the bike on screen, a band of light on the deck beside the wall: as wide as
-//    the slipstream reaches, brightest at the wall where the gain is greatest.
+//  - speed lines rushing past the camera for the bike on screen.
 import * as THREE from 'three';
 import { basisAt } from './world.js';
 import { glowTexture } from './textures.js';
-import { FX, SLIP, TRAIL } from '../config.js';
-import { slipGain, nearestWall } from '../sim/race.js';
-
-// Cross sections of the zone band, and the distances from the wall its columns sit at:
-// the wall itself, the edge of the hot strip (twice, for a crisp step), points on the
-// way out, and the thin line along the edge of range.
-const Z = FX.SLIP_ZONE;
-const ZONE_ROWS = Math.floor((Z.BEHIND + Z.AHEAD) / Z.STEP) + 1;
-// The distance from the wall where the gain falls to HOT_GAIN of full.
-const HOT_D = SLIP.RANGE - (SLIP.RANGE - TRAIL.HALF_WIDTH) * Z.HOT_GAIN ** (1 / SLIP.CURVE);
-const ZONE_D = [TRAIL.HALF_WIDTH, HOT_D, HOT_D, HOT_D + (SLIP.RANGE - HOT_D) * 0.4, SLIP.RANGE - Z.EDGE * 3, SLIP.RANGE - Z.EDGE, SLIP.RANGE - Z.EDGE, SLIP.RANGE];
-// Extra light per column: the hot strip by the wall, and a thin line along the outer edge.
-const ZONE_HOT = [Z.HOT_GLOW, Z.HOT_GLOW, 0, 0, 0, 0, Z.EDGE_GLOW, Z.EDGE_GLOW];
-const ZONE_COLS = ZONE_D.length;
 
 const ARCS = 8, ARC_PTS = 7, LINES = 30, SPARKS = 4;
 const pos = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3();
@@ -65,60 +49,6 @@ export class SlipFx {
     this.streaks = [];
     for (let i = 0; i < LINES; i++) this.streaks.push(this.fresh({}, true));
     this.color = new THREE.Color();
-
-    // The zone band: a grid of ZONE_ROWS cross sections by ZONE_COLS columns, laid on the deck.
-    const zi = [];
-    for (let r = 0; r < ZONE_ROWS - 1; r++) for (let c = 0; c < ZONE_COLS - 1; c++) {
-      const i = r * ZONE_COLS + c;
-      zi.push(i, i + 1, i + ZONE_COLS, i + 1, i + ZONE_COLS + 1, i + ZONE_COLS);
-    }
-    this.zoneGeo = new THREE.BufferGeometry();
-    this.zoneGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ZONE_ROWS * ZONE_COLS * 3), 3));
-    this.zoneGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(ZONE_ROWS * ZONE_COLS * 3), 3));
-    this.zoneGeo.setIndex(zi);
-    this.zone = new THREE.Mesh(this.zoneGeo, new THREE.MeshBasicMaterial({ ...additive, vertexColors: true, side: THREE.DoubleSide, fog: false }));
-    this.zone.frustumCulled = false;
-    this.zone.visible = false;
-    this.group.add(this.zone);
-    this.zoneK = 0;
-    this.zoneT = 0;
-  }
-
-  // The band on the deck beside the wall the watched bike is slipstreaming. Its width is
-  // the whole range, so the rider sees where the gain starts and where it is nearly full.
-  updateZone(race, dt, bike) {
-    const on = !!bike && bike.alive && !bike.air && bike.wallOf !== null && bike.wallDist < SLIP.RANGE;
-    this.zoneK += ((on ? 1 : 0) - this.zoneK) * Math.min(1, dt * Z.FADE);
-    this.zone.visible = this.zoneK > 0.02 && !!bike;
-    if (!this.zone.visible) return;
-    this.zoneT += dt;
-    const owner = race.bikes.find((o) => o.id === bike.wallOf);
-    if (on) { this.zoneColor = owner ? owner.color : '#ffffff'; this.zoneSide = Math.sign(bike.th * race.R - bike.wallX) || 1; }
-    const col = this.color.set(this.zoneColor || '#ffffff');
-    const P = this.zoneGeo.attributes.position.array, C = this.zoneGeo.attributes.color.array;
-    const x = bike.th * race.R, thMax = race.track.thMax, len = Z.BEHIND + Z.AHEAD;
-    for (let r = 0; r < ZONE_ROWS; r++) {
-      const s = bike.s - Z.BEHIND + r * Z.STEP;
-      // The same wall, level with this cross section. Where it has not been laid yet there is no band.
-      const w = on ? nearestWall(race, bike, s, x, SLIP.RANGE * 1.5, bike.s) : null;
-      const there = w && w.id === bike.wallOf;
-      const wx = there ? w.x : x;
-      // Fades in behind the bike and out far ahead, with pulses of light running up it.
-      const u = (r * Z.STEP) / len;
-      const ends = Math.min(1, u * len / Z.BEHIND, (1 - u) * 3);
-      const pulse = 0.75 + 0.25 * Math.sin(((s - this.zoneT * Z.DASH_SPEED) / Z.DASH) * Math.PI * 2);
-      const row = there ? this.zoneK * ends * pulse : 0;
-      for (let c = 0; c < ZONE_COLS; c++) {
-        const d = ZONE_D[c], i = (r * ZONE_COLS + c) * 3;
-        const th = Math.max(-thMax, Math.min(thMax, (wx + this.zoneSide * d) / race.R));
-        basisAt(race.track, s, th, 0.07, pos, null);
-        P[i] = pos.x; P[i + 1] = pos.y; P[i + 2] = pos.z;
-        const g = row * (Math.max(Z.FLOOR, slipGain(d) * Z.GLOW) + ZONE_HOT[c]);
-        C[i] = col.r * g; C[i + 1] = col.g * g; C[i + 2] = col.b * g;
-      }
-    }
-    this.zoneGeo.attributes.position.needsUpdate = true;
-    this.zoneGeo.attributes.color.needsUpdate = true;
   }
 
   // A speed line starts far ahead, off to one side, and rushes back past the camera.
@@ -131,7 +61,6 @@ export class SlipFx {
   }
 
   update(race, dt, view, followId) {
-    this.updateZone(race, dt, race.bikes.find((o) => o.id === followId) || null);
     let k = 0;
     let followed = 0;
     for (const bike of race.bikes) {

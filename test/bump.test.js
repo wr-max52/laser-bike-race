@@ -85,10 +85,10 @@ test('a slam wrecks on the first touch', () => {
 });
 
 test('a shield is spent on a slam and kept through a light bump', () => {
-  const light = setup(3); light.a.shield = true;
+  const light = setup(3); light.a.shield = 1;
   untilHit(light.race, light.a, light.w, 3);
   assert.ok(light.a.alive && light.a.shield && light.a.unstable > 0);
-  const hard = setup(BUMP.SLAM + 3); hard.a.shield = true;
+  const hard = setup(BUMP.SLAM + 3); hard.a.shield = 1;
   untilHit(hard.race, hard.a, hard.w, BUMP.SLAM + 3);
   assert.ok(hard.a.alive && !hard.a.shield);
 });

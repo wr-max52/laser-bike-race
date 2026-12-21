@@ -9,7 +9,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { ECONOMY, RACE, COLORS, BOT_NAMES, INPUT, HOP, FINISH, PICKUPS, SHOP, SHOP_KINDS, WRECKS, BUMP } from './config.js';
+import { ECONOMY, RACE, COLORS, BOT_NAMES, INPUT, HOP, FINISH, PICKUPS, FX, SHOP, SHOP_KINDS, WRECKS, BUMP } from './config.js';
 import { createRace, step, aliveCount } from './sim/race.js';
 import { createBrain, botInput } from './sim/bot.js';
 import { mulberry32 } from './sim/rng.js';
@@ -722,8 +722,11 @@ function updateHud(dt) {
   put('hud-speedbar', 'width', `${Math.round(Math.min(1, Math.max(0, (watched.v - 30) / 68)) * 100)}%`);
   put('hud-speedbar', 'boost', watched.alive && watched.boost > 0);
   const pw = [];
-  if (watched.alive && watched.boost > 0) pw.push('<span class="pw boost">BOOST</span>');
-  if (watched.alive && watched.shield) pw.push('<span class="pw shield">SHIELD</span>');
+  // Stacked boosts and shields show their count, in the color the bike wears for it.
+  const stack = (n) => (n > 1 ? ` t${n}">` : '">');
+  const times = (n) => (n > 1 ? ` ×${n}` : '');
+  if (watched.alive && watched.boost > 0) pw.push(`<span class="pw boost${stack(watched.boostTier)}BOOST${times(watched.boostTier)}</span>`);
+  if (watched.alive && watched.shield > 0) pw.push(`<span class="pw shield${stack(watched.shield)}SHIELD${times(watched.shield)}</span>`);
   if (watched.alive && watched.slow > 0) pw.push('<span class="pw slowed">SLOWED</span>');
   // Slipstream shows in three steps, so the page only changes when the step does.
   const slipStep = watched.alive ? Math.min(3, Math.ceil(watched.slip * 3 - 0.15)) : 0;
@@ -781,9 +784,9 @@ function handleEvents() {
       if (e.id === follow) wreckAt = { real: 0, own: mine, say, pos: actors.bikes.get(e.id).model.root.position.clone() };
       else if (say) banner(say, 2.2);
     } else if (heardBike && e.type === 'pickup') {
-      if (e.kind === 'boost') { sfx.boost(); if (mine) banner('BOOST!', 0.9); }
+      if (e.kind === 'boost') { sfx.boost(e.level); if (mine) banner(e.level > 1 ? `BOOST ×${e.level}!<small>chained</small>` : 'BOOST!', 0.9); }
       else if (e.kind === 'shot') { /* the shot event that follows speaks for it */ }
-      else { sfx.shieldUp(); if (mine) banner('SHIELD', 0.9); }
+      else { sfx.shieldUp(e.level); if (mine) banner(e.level > 1 ? `SHIELD ×${e.level}` : 'SHIELD', 0.9); }
     } else if (e.type === 'shot') {
       const to = race.bikes.find((b) => b.id === e.to);
       shotFx.fired(race, race.bikes.find((b) => b.id === e.id), !to);
@@ -797,7 +800,7 @@ function handleEvents() {
       else if (e.from === PLAYER) banner(e.blocked ? 'BLOCKED<small>their shield took it</small>' : `HIT ${race.bikes.find((b) => b.id === e.id).name}`, 1.1);
     } else if (heardBike && e.type === 'shield') {
       sfx.shieldBreak();
-      if (mine) banner('SHIELD SAVED YOU', 1.2);
+      if (mine) banner(e.left > 0 ? `SHIELD SAVED YOU<small>${e.left} left</small>` : 'SHIELD SAVED YOU', 1.2);
     } else if (e.type === 'finish' && e.line) {
       // Someone made the finish line: light it up.
       const who = race.bikes.find((b) => b.id === e.id);
@@ -998,7 +1001,7 @@ function frame(now) {
   const boosting = fb && fb.alive && fb.boost > 0;
   chase.boosting = boosting;
   const slipping = fb && fb.alive ? fb.slip : 0;
-  fovKick += ((boosting ? 12 : 0) + slipping * 7 - fovKick) * Math.min(1, dt * 4);
+  fovKick += ((boosting ? 12 + (fb.boostTier - 1) * FX.BOOST.TIER_FOV : 0) + slipping * 7 - fovKick) * Math.min(1, dt * 4);
   if (Math.abs(camera.fov - (baseFov + fovKick)) > 0.05) { camera.fov = baseFov + fovKick; camera.updateProjectionMatrix(); }
 
   composer.render(dt);

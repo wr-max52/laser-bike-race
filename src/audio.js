@@ -189,21 +189,25 @@ export function wallsOn() {
   }
 }
 
-export function boost() {
+// `level` is the boost tier: each chained boost sweeps a little higher.
+export function boost(level = 1) {
   if (!ctx) return;
   const t = ctx.currentTime;
   const d = out(0, 0.3);
-  noise({ t, type: 'bandpass', f: 350, f2: 5200, q: 1.6, a: 0.22, d: 0.45, vol: 0.3, dest: d });
-  tone({ t, type: 'sawtooth', f: 180, f2: 1500, a: 0.02, d: 0.42, vol: 0.12, lp: 3800, dest: d });
-  tone({ t, type: 'sawtooth', f: 182, f2: 1530, a: 0.02, d: 0.42, vol: 0.1, lp: 3800, dest: d });
+  const k = 1 + (level - 1) * 0.25;
+  noise({ t, type: 'bandpass', f: 350 * k, f2: 5200 * k, q: 1.6, a: 0.22, d: 0.45, vol: 0.3, dest: d });
+  tone({ t, type: 'sawtooth', f: 180 * k, f2: 1500 * k, a: 0.02, d: 0.42, vol: 0.12, lp: 3800, dest: d });
+  tone({ t, type: 'sawtooth', f: 182 * k, f2: 1530 * k, a: 0.02, d: 0.42, vol: 0.1, lp: 3800, dest: d });
   tone({ t, type: 'sine', f: 110, f2: 42, d: 0.3, vol: 0.4, dest: d });
 }
 
-export function shieldUp() {
+// `level` is how many layers the shield has now: each one chimes a step higher.
+export function shieldUp(level = 1) {
   if (!ctx) return;
   const t = ctx.currentTime;
   const d = out(0, 0.5);
-  for (const [i, m] of [76, 81, 85, 88, 93].entries()) {
+  const lift = (level - 1) * 4;
+  for (const [i, m] of [76, 81, 85, 88, 93].map((n) => n + lift).entries()) {
     tone({ t: t + i * 0.055, type: 'triangle', f: hz(m), d: 0.35, vol: 0.13, dest: d });
     tone({ t: t + i * 0.055, type: 'sine', f: hz(m + 12), d: 0.25, vol: 0.05, dest: d });
   }

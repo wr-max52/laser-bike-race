@@ -97,21 +97,28 @@ export function createRace({ seed, racers }) {
     finisher: null,          // id of the first rider across the finish line, if anyone made it
     events: [],
     result: null,
+    opened: 0,               // how many of PICKUPS.OPENING have been placed
+    openEnd: -Infinity,      // where the furthest of them sits
   };
   // The opening pickups sit past the point where the laser walls switch on.
   const firstPickup = RACE.START_S + BIKE.SPEED_START * (TRAIL.ARM_AFTER + PICKUPS.FIRST_AFTER_WALLS);
-  for (let i = 0; i < PICKUPS.countFor(n); i++) spawnPickup(race, firstPickup + i * 70);
+  for (let i = 0; i < PICKUPS.countFor(n); i++) spawnPickup(race, firstPickup + i * 70);  // the opening set spaces itself
   for (let i = 0; i < PICKUPS.FLOAT_COUNT; i++) spawnPickup(race, firstPickup + 100 + i * 160, true);
   return race;
 }
 
 function spawnPickup(race, minS, float = false) {
   const { rand } = race;
-  const shield = rand() < PICKUPS.SHIELD_CHANCE;
-  const isShot = !float && rand() < PICKUPS.SHOT_CHANCE;
+  // The first deck pickups of a race are set: PICKUPS.OPENING, in order up the track.
+  // Each sits past the one before, and nothing random is placed in among them.
+  const set = float ? undefined : PICKUPS.OPENING[race.opened];
+  const shield = set ? set === 'shield' : rand() < PICKUPS.SHIELD_CHANCE;
+  const isShot = set ? set === 'shot' : !float && rand() < PICKUPS.SHOT_CHANCE;
   const thMax = race.track.thMax;
+  if (set) minS = Math.max(minS, race.openEnd + PICKUPS.OPENING_GAP);
+  else if (!float) minS = Math.max(minS, race.openEnd + 15);
   for (let tries = 0; tries < 20; tries++) {
-    const s = minS + range(rand, 0, PICKUPS.SPAWN_AHEAD_MAX - PICKUPS.SPAWN_AHEAD_MIN);
+    const s = minS + range(rand, 0, set ? PICKUPS.OPENING_JITTER + tries * 10 : PICKUPS.SPAWN_AHEAD_MAX - PICKUPS.SPAWN_AHEAD_MIN);
     // In a split both routes get the same: only boost pairs, one boost on each side.
     const split = splitAt(race.track, s - PICKUPS.RADIUS_S) > 0 || splitAt(race.track, s + PICKUPS.RADIUS_S) > 0;
     if (split && (float || shield || isShot)) continue;
@@ -134,6 +141,7 @@ function spawnPickup(race, minS, float = false) {
     if (blocked || crowded) continue;
     const pair = single ? null : race.pickupId;
     for (const th of ths) race.pickups.push({ id: race.pickupId++, s, th, pair, type: isShot ? 'shot' : shield ? 'shield' : 'boost' });
+    if (set) { race.opened++; race.openEnd = s; }
     return;
   }
 }

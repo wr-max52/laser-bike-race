@@ -113,6 +113,11 @@ export const PICKUPS = {
   // 3-slot / 2.5s setup at 1.5s each, for about the same total boost per race.
   countFor: (racers) => Math.max(2, Math.round((racers - 2) * 1.2)),
   FIRST_AFTER_WALLS: 1,    // the first pickup is at least this many seconds of riding past where walls switch on
+  // Every race opens with these deck pickups, in this order up the track: protection
+  // first, then speed, then the first shot. After them the mix is random (the chances below).
+  OPENING: ['shield', 'shield', 'boost', 'boost', 'boost', 'shot'],
+  OPENING_GAP: 70,         // meters from one opening pickup to the next, at least
+  OPENING_JITTER: 30,      // and up to this much more
   SPAWN_AHEAD_MIN: 140,
   SPAWN_AHEAD_MAX: 420,
   RADIUS_S: 3,

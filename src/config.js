@@ -426,7 +426,7 @@ export const WRECKS = {
   SETTLE: 5,            // how fast a sliding piece rolls onto its side
   OFF_UP: 7,            // a piece going over the lip rises at least this fast, meters per second
   OFF_CLEAR: 1.5,       // and comes down at least this far outside the wall
-  FALL_GONE: 4,         // seconds a piece that went over the lip falls before it is put away
+  FALL_GONE: 7,         // seconds a piece that went over the lip falls before it is put away
 
   KEEP: 0.55,           // share of the bike's speed its pieces keep
   BIKE_UP: [5, 9],      // meters per second the bike is thrown off the deck
@@ -450,7 +450,7 @@ export const WRECKS = {
     SLOW_EASE: 0.7,     // ...then back to full speed over this long
     ORBIT_AT: 1.3,      // shot 1 (low, ahead of the crash) runs until here
     PULL_AT: 2.6,       // shot 2 (orbit) until here, then shot 3 pulls back and up
-    END: 3.9,           // then on to spectating
+    END: 6.9,           // then on to spectating
     LOW_AHEAD: 16,      // shot 1 sits this far up the track
     LOW_HEIGHT: 1.0,
     LOW_SIDE: 4.5,      // meters to one side of the line the bike was on

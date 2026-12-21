@@ -128,21 +128,42 @@ function pair(closing) {
   return { race, a, c, rubs };
 }
 
-test('two bikes rubbing lightly both bounce apart unstable', () => {
-  const { a, c, rubs } = pair(3);
+test('two bikes rubbing paint only nudge apart', () => {
+  const race = createRace({ seed: 5, racers: [{ id: 'a' }, { id: 'c' }, { id: 'far' }] });
+  race.t = TRAIL.ARM_AFTER + 1; race.phase = 'racing';
+  race.obstacles.length = 0; race.pickups.length = 0;
+  const [a, c, far] = race.bikes;
+  a.s = c.s = 300; far.s = 3000;
+  a.th = -1.5 / race.R; c.th = 1.5 / race.R;
+  const half = (BUMP.BIKE_TOUCH - 1) / 2 / race.R;
+  let touched = false;
+  for (let i = 0; i < 240; i++) { a.om = half; c.om = -half; step(race, {}); touched ||= race.events.some((e) => e.type === 'bump'); }
+  assert.ok(touched, 'they met');
+  assert.ok(a.alive && c.alive && a.unstable === 0 && c.unstable === 0);
+});
+
+test('a firmer rub leaves both unstable for a shorter spell than a wall does', () => {
+  const { a, c, rubs } = pair(BUMP.BIKE_TOUCH + 2);
   assert.equal(rubs.length, 2);
   assert.ok(a.alive && c.alive && a.unstable > 0 && c.unstable > 0);
+  assert.ok(a.unstable <= BUMP.BIKE_UNSTABLE && BUMP.BIKE_UNSTABLE < BUMP.UNSTABLE);
   assert.ok(a.om < 0 && c.om > 0, 'moving apart');
 });
 
-test('two bikes closing hard both wreck', () => {
+test('two bikes survive meeting at a speed that would wreck on a wall', () => {
   const { a, c } = pair(BUMP.SLAM + 3);
+  assert.ok(BUMP.SLAM + 3 < BUMP.BIKE_SLAM);
+  assert.ok(a.alive && c.alive);
+});
+
+test('two bikes closing very hard both wreck', () => {
+  const { a, c } = pair(BUMP.BIKE_SLAM + 3);
   assert.equal(a.alive, false);
   assert.equal(c.alive, false);
   assert.deepEqual(a.cause, { bike: 'c' });
 });
 
-test('a rub wrecks the bike that was already unstable, and only that one', () => {
+test('rubbing a rival while unstable is only another rub', () => {
   const race = createRace({ seed: 5, racers: [{ id: 'a' }, { id: 'c' }, { id: 'far' }] });
   race.t = TRAIL.ARM_AFTER + 1; race.phase = 'racing';
   race.obstacles.length = 0; race.pickups.length = 0;
@@ -150,9 +171,11 @@ test('a rub wrecks the bike that was already unstable, and only that one', () =>
   a.s = c.s = 300; far.s = 3000;
   a.th = -1.5 / race.R; c.th = 1.5 / race.R;
   a.unstable = 5;
-  for (let i = 0; i < 120 && a.alive; i++) { a.om = 1.5 / race.R; c.om = -1.5 / race.R; step(race, {}); }
-  assert.equal(a.alive, false);
-  assert.ok(c.alive && c.unstable > 0);
+  let rubbed = false;
+  for (let i = 0; i < 120 && !rubbed; i++) { a.om = 2.5 / race.R; c.om = -2.5 / race.R; step(race, {}); rubbed = race.events.some((e) => e.type === 'rub'); }
+  assert.ok(rubbed);
+  assert.ok(a.alive && c.alive && c.unstable > 0);
+  assert.equal(a.unstable > 4, true, 'still unstable from before, not reset shorter');
 });
 
 test('before the laser walls are on, bikes only nudge each other', () => {

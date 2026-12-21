@@ -530,12 +530,17 @@ const unstableTime = (b) => BUMP.UNSTABLE * (b.isBot ? BUMP.BOT_UNSTABLE : 1);
 // is a bump: the bike loses a little speed and is unstable for a while. Touches in the
 // moment right after a bump are part of the same bump. Returns true when it was a
 // wrecking hit (a shield may still have saved the rider).
+//
+// Another bike is far more forgiving than a wall: it takes about twice the speed to
+// wreck on one, a rub costs less speed and a shorter spell unstable, and rubbing a
+// rival while unstable is only another rub. Riders trade paint; walls do not give.
 function sideHit(race, b, speed, cause, other = null) {
-  if (speed >= slamSpeed(b) || (b.unstable > 0 && b.bumpGrace <= 0)) { wreck(race, b, cause); return true; }
+  const bike = other !== null, soft = b.isBot ? BUMP.BOT_SLAM : 1;
+  if (speed >= (bike ? BUMP.BIKE_SLAM * soft : slamSpeed(b)) || (!bike && b.unstable > 0 && b.bumpGrace <= 0)) { wreck(race, b, cause); return true; }
   if (b.bumpGrace > 0) return false;
-  b.unstable = unstableTime(b);
+  b.unstable = Math.max(b.unstable, unstableTime(b) * (bike ? BUMP.BIKE_UNSTABLE / BUMP.UNSTABLE : 1));
   b.bumpGrace = BUMP.GRACE;
-  b.v *= 1 - BUMP.SPEED_LOSS;
+  b.v *= 1 - (bike ? BUMP.BIKE_SPEED_LOSS : BUMP.SPEED_LOSS);
   race.events.push({ type: 'rub', id: b.id, speed, wall: cause.laser ?? null, with: other });
   return false;
 }
@@ -581,9 +586,9 @@ function collide(race) {
       if (Math.abs(c.s - a.s) >= BIKE_LEN || Math.abs(dx) >= BUMP.BIKE_GAP) continue;
       const sg = Math.sign(dx) || 1;
       const closing = (((a.th - a.prevTh) - (c.th - c.prevTh)) * R * sg) / RACE.TICK;
-      // Barely touching is only a nudge, and so is any touch before the laser walls
+      // Rubbing paint is only a nudge, and so is any touch before the laser walls
       // are on, while the grid spreads out. Anything firmer counts for both of them.
-      if (closing >= BUMP.TOUCH && race.t >= TRAIL.ARM_AFTER) {
+      if (closing >= BUMP.BIKE_TOUCH && race.t >= TRAIL.ARM_AFTER) {
         if (a.invuln <= 0) sideHit(race, a, closing, { bike: c.id }, c.id);
         if (c.invuln <= 0) sideHit(race, c, closing, { bike: a.id }, a.id);
       }

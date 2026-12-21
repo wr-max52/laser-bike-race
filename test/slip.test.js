@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRace, step, slipGain } from '../src/sim/race.js';
-import { SLIP, TRAIL, BIKE } from '../src/config.js';
+import { SLIP, TRAIL, BIKE, PICKUPS } from '../src/config.js';
 
 // Four riders beside one long wall owned by a fifth, each held at a fixed distance from it.
 function ride(dists, seconds = 2) {
@@ -89,4 +89,22 @@ test('nobody has slipstream riding straight off the start line', () => {
   }
   assert.ok(race.t > TRAIL.ARM_AFTER + 2, 'the walls were on for a while');
   assert.equal(most, 0);
+});
+
+test('right on the wall is worth half of a boost, and the reach is wider than the old 4.5 m', () => {
+  assert.equal(SLIP.SPEED, PICKUPS.BOOST_TIERS[0].speed * SLIP.BOOST_SHARE);
+  assert.equal(SLIP.BOOST_SHARE, 0.5);
+  assert.ok(SLIP.RANGE > 4.5);
+  const { riders } = ride([SLIP.RANGE + 1.5, 6, TRAIL.HALF_WIDTH + 0.15], 4);
+  const [far, wide, tight] = riders;
+  assert.ok(wide.slip > 0, 'a wall 6 m away gives a little');
+  assert.ok(wide.v - far.v < SLIP.SPEED * 0.1, 'but only a little');
+  assert.ok(tight.v - far.v > SLIP.SPEED * 0.8, `right on the wall: +${(tight.v - far.v).toFixed(1)} m/s of ${SLIP.SPEED}`);
+});
+
+test('close is worth the risk: 1 m from the wall gives at least five times what 4 m gives', () => {
+  assert.ok(slipGain(1) > slipGain(4) * 5, `${slipGain(1)} against ${slipGain(4)}`);
+  // And no distance is worse than it was at the old 4.5 m range, +14 m/s and curve 1.4.
+  const old = (d) => (d < 4.5 ? 14 * Math.min(1, (4.5 - d) / (4.5 - TRAIL.HALF_WIDTH)) ** 1.4 : 0);
+  for (let d = TRAIL.HALF_WIDTH; d < SLIP.RANGE; d += 0.25) assert.ok(SLIP.SPEED * slipGain(d) >= old(d), `at ${d} m`);
 });

@@ -328,13 +328,13 @@ export const betFor = (ante) => BETS.find((b) => b.ante === ante) || BETS.find((
 // Slipstream: riding beside a rival's laser wall gives speed, and the closer the more.
 // The gain is zero at RANGE and rises smoothly to full just outside the wall's wreck
 // distance (TRAIL.HALF_WIDTH). Touching the wall still wrecks.
-const BOOST_SHARE = 0.5;
+const BOOST_SHARE = 0.75;
 export const SLIP = {
   RANGE: 8,                // meters to the side of a wall where the gain starts (four lanes)
   BOOST_SHARE,             // full gain is this share of a tier 1 boost: the reward for riding right on the wall
-  SPEED: BOOST_SHARE * PICKUPS.BOOST_TIERS[0].speed, // m/s added at full gain: 16 m/s
+  SPEED: BOOST_SHARE * PICKUPS.BOOST_TIERS[0].speed, // m/s added at full gain: 24 m/s
   // Above 1, the last meter is worth more than the first. At 2 the gain is about
-  // +1.1 m/s at 6 m, +4.5 at 4 m, +10.1 at 2 m, +13.8 at 1 m and the full +16 at the wall.
+  // +1.7 m/s at 6 m, +6.7 at 4 m, +15.2 at 2 m, +20.6 at 1 m and the full +24 at the wall.
   CURVE: 2,
   // Hold a slipstream and it pays out a boost: HOLD_TIME seconds without a break at
   // HOLD_GAIN or more (a wall within about 4 m) gives one, exactly like a boost pickup.
@@ -343,10 +343,14 @@ export const SLIP = {
   // ends the chain.
   HOLD_TIME: 3,
   HOLD_GAIN: 0.25,
+  // The payout kicks hard: it starts a tier above a plain boost pickup, and shoves the
+  // bike forward at once instead of letting the speed build.
+  HOLD_TIER: 2,            // the tier a held slipstream's first boost starts at (2.0 s at +40 m/s)
+  KICK: 12,                // m/s added to the bike's speed the instant it pays out
   HOLD_GRACE: 0.4,         // seconds out of the slipstream that are forgiven: a hop, a gap in the wall
   MIN_BEHIND: 3.6,         // meters behind a rival before their wall gives anything: a bike length and a half
   BUILD: 3,                // how fast the gain builds, per second
-  FADE: 1.5,               // how fast it fades after leaving the wall
+  FADE: 0.9,               // how fast it fades after leaving the wall: slow, so the speed carries a rider past the rival whose wall it was
   BOT_MARGIN: 1.3,         // bots chase slipstream but stay at least this far from the wall
   BOT_WANT: 10,            // how much the best bot values full slipstream when choosing a line
 };

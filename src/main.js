@@ -822,7 +822,7 @@ function handleEvents() {
     } else if (heardBike && e.type === 'slipboost') {
       // A held slipstream paid out a boost.
       sfx.boost(e.level);
-      if (mine) banner(e.level > 1 ? `SLIPSTREAM BOOST ×${e.level}!<small>keep holding</small>` : 'SLIPSTREAM BOOST!<small>keep holding for more</small>', 1.1);
+      if (mine) banner(`SLIPSTREAM KICK!<small>boost ×${e.level}</small>`, 1.1);
     } else if (e.type === 'shot') {
       const to = race.bikes.find((b) => b.id === e.to);
       shotFx.fired(race, race.bikes.find((b) => b.id === e.id), !to);

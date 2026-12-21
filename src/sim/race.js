@@ -232,7 +232,8 @@ export function step(race, inputs) {
       b.slipHold += dt;
       if (b.slipHold >= SLIP.HOLD_TIME - 1e-9) {
         b.slipHold = 0;
-        race.events.push({ type: 'slipboost', id: b.id, level: giveBoost(b) });
+        race.events.push({ type: 'slipboost', id: b.id, level: giveBoost(b, SLIP.HOLD_TIER) });
+        b.v += SLIP.KICK;
       }
     } else if ((b.slipGap += dt) > SLIP.HOLD_GRACE) { b.slipHold = 0; b.slipChain = 0; }
 
@@ -470,11 +471,11 @@ export function keepSide(track, s, at, om) {
 // Start a boost on `b`, from a pickup or from a held slipstream, and return its tier.
 // It chains one tier up from a boost that is still burning, and the burn starts over.
 // While a slipstream is being held the chain also outlasts the burn: the next boost
-// goes one up from the last, however it came.
-function giveBoost(b) {
+// goes one up from the last, however it came. `least` is the lowest tier it may start at.
+function giveBoost(b, least = 1) {
   const holding = b.slipGap <= SLIP.HOLD_GRACE;
   const from = Math.max(b.boost > 0 ? b.boostTier : 0, holding ? b.slipChain : 0);
-  b.boostTier = Math.min(PICKUPS.BOOST_TIERS.length, from + 1);
+  b.boostTier = Math.min(PICKUPS.BOOST_TIERS.length, Math.max(least, from + 1));
   b.boost = PICKUPS.BOOST_TIERS[b.boostTier - 1].time;
   b.slipChain = holding ? b.boostTier : 0;
   return b.boostTier;

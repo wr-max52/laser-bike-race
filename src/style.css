@@ -120,6 +120,12 @@ button.swatch {
 .swatch.sel i { background: #fff; height: 4px; box-shadow: none; }
 .swatch.sel span { bottom: 10px; font-size: 10px; font-weight: bold; }
 
+/* The bet picker: three bets side by side, and a line on what each puts on the track. */
+.seg.bets { grid-template-columns: repeat(3, 1fr); }
+.seg.bets button { padding: 6px 4px; font-size: 15px; letter-spacing: 1px; }
+.seg.bets button small { display: block; margin-top: 1px; font-family: var(--mono); font-weight: normal; font-size: 9px; letter-spacing: 1px; opacity: 0.85; }
+.bet-note { margin: 5px 0 10px; min-height: 1.4em; font-size: 11px; letter-spacing: 0.5px; color: #9a92cc; }
+
 /* ---------- Buttons ---------- */
 button {
   font: inherit; color: inherit; cursor: pointer; border: 0; display: block; width: 100%;
@@ -412,6 +418,11 @@ body.touch .tilt-meter i::after { top: 0; height: 100%; }
   .bay { height: auto; min-height: 120px; }
   #swatches { gap: 5px; margin-bottom: 8px; }
   button.swatch { height: 34px; }
+  /* Sideways phones: each bet on one line, and its note left out to keep Settings on screen. */
+  .seg.bets { margin-bottom: 6px; }
+  .seg.bets button { padding: 4px; font-size: 12px; }
+  .seg.bets button small { display: inline; margin-left: 5px; font-size: 8px; }
+  .bet-note { display: none; }
   button.big { padding: 8px; font-size: 18px; }
   .rules { display: none; }
   .controls { margin-top: 6px; }

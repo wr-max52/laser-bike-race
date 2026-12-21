@@ -189,7 +189,7 @@ export class World {
     for (const t of [...(this.signs || []), this.startSign, this.finishSign, this.finishAhead, this.splitSign]) t?.dispose();
     this.signs = [...this.theme.signs, ...COMMON_SIGNS].map(([t, sub, col]) => signTexture(t, sub, col));
     this.startSign = signTexture('START GRID', 'LASER WALLS ARM AT 3s', '#ffffff');
-    this.finishSign = signTexture('FINISH', `FIRST ACROSS +${FINISH.BONUS.toLocaleString('en-US')}`, '#ffd84a');
+    this.finishSign = signTexture('FINISH', `FIRST ACROSS +${(this.bonus ?? FINISH.BONUS).toLocaleString('en-US')}`, '#ffd84a');
     this.splitSign = signTexture('SPLIT AHEAD', 'TWO ROUTES, THE SAME: PICK A SIDE', '#7dffea');
     this.finishAhead = signTexture('FINISH 500 M', 'FIRST ACROSS TAKES THE BONUS', '#ffd84a');
   }
@@ -198,6 +198,8 @@ export class World {
   // need a few hundred meters of it).
   build(race, { from = 0, to = Infinity } = {}) {
     this.dispose();
+    // The finish sign shows the bonus at this race's bet.
+    if (this.bonus !== race.bet.bonus) { this.bonus = race.bet.bonus; this.drawSigns(); }
     const { track } = race;
     const theme = this.theme;
     const R = track.radius;

@@ -76,7 +76,8 @@ export function countOverlaps(track) {
 
 // Builds the track for a seed. If a layout passes through itself, try the next
 // variation of that seed (still deterministic) and keep the cleanest one.
-export function buildTrack(seed) {
+// `finish` is how far the finish line is from the start grid; splits rejoin well before it.
+export function buildTrack(seed, finish = FINISH.DISTANCE) {
   let best = null;
   for (let attempt = 0; attempt < 30; attempt++) {
     const t = generate((seed + attempt * 0x9e3779b1) >>> 0);
@@ -85,7 +86,7 @@ export function buildTrack(seed) {
     if (!best || t.overlaps < best.overlaps) best = t;
     if (t.overlaps === 0) break;
   }
-  best.splits = placeSplits(best, seed);
+  best.splits = placeSplits(best, seed, finish);
   return best;
 }
 
@@ -94,9 +95,9 @@ export function buildTrack(seed) {
 // between the set pieces or around a hairpin, one in each part of the race, and only where the wider
 // pair stays clear of the rest of the track. A random stream of their own places
 // them, so the path of the track for a seed is what it was without them.
-function placeSplits(track, seed) {
+function placeSplits(track, seed, finish) {
   const rand = mulberry32((seed ^ 0x5b117a3d) >>> 0);
-  const first = SPLIT.FIRST, end = RACE.START_S + FINISH.DISTANCE - SPLIT.BEFORE_FINISH;
+  const first = SPLIT.FIRST, end = RACE.START_S + finish - SPLIT.BEFORE_FINISH;
   const band = (end - first) / SPLIT.COUNT;
   const plain = (s) => !track.features.some((f) => f.type !== 'hairpin' && s + SPLIT.LENGTH > f.start - SPLIT.CLEAR && s < f.start + f.len + SPLIT.CLEAR);
   // The pair is wider than the pipe, so keep it away from track that passes nearby.

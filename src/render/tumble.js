@@ -1,5 +1,5 @@
 // A thrown piece on the pipe: wreckage, and anything else that should fly, bounce and
-// slide to a stop. Looks only. Nothing here is part of the race rules, and it needs
+// slide to a stop, or go over the lip and off the track for good. Looks only. Nothing here is part of the race rules, and it needs
 // no graphics library, so it can be tested on its own.
 //
 // A piece lives in track coordinates:
@@ -12,7 +12,7 @@
 import { WRECKS } from '../config.js';
 
 export function newPiece({ s, x, y, vs = 0, vx = 0, vy = 0, spin = [0, 0, 0], half = [0.3, 0.3, 0.3], seed = 1 }) {
-  return { s, x, y, vs, vx, vy, q: [0, 0, 0, 1], w: [...spin], half: [...half], seed: seed >>> 0 || 1, rest: false, air: true, life: 0 };
+  return { s, x, y, vs, vx, vy, q: [0, 0, 0, 1], w: [...spin], half: [...half], seed: seed >>> 0 || 1, rest: false, off: false, air: true, life: 0 };
 }
 
 // A cheap repeatable random number from 0 to 1, so a throw plays out the same each time.
@@ -44,14 +44,17 @@ export function reach(p) {
 const dq = [0, 0, 0, 0], goal = [0, 0, 0, 1], yaw = [0, 0, 0, 1], roll = [0, 0, 0, 1];
 
 // Move one piece on by dt seconds. Returns how hard it hit the deck this step
-// (meters per second), or 0 when it didn't.
+// (meters per second), or 0 when it didn't. Once `off` is set the piece has left the
+// track: its numbers stay as they were at that moment and whoever draws it lets it fall.
 export function stepPiece(p, dt, R, thMax, c = WRECKS) {
   if (p.rest) return 0;
   p.life += dt;
+  if (p.off) return 0;
   const th = p.x / R;
   // "Down" is toward the deck, and along the deck toward the bottom of the pipe.
   p.vy -= c.GRAVITY * (0.35 + 0.65 * Math.cos(th)) * dt;
-  p.vx -= c.GRAVITY * c.SLOPE * Math.sin(th) * dt;
+  // (In the air that pull is weak, so a piece thrown up the wall can clear the lip.)
+  p.vx -= c.GRAVITY * (p.air ? c.SLOPE_AIR : c.SLOPE) * Math.sin(th) * dt;
   p.s += p.vs * dt;
   p.x += p.vx * dt;
   p.y += p.vy * dt;
@@ -62,11 +65,10 @@ export function stepPiece(p, dt, R, thMax, c = WRECKS) {
   for (let i = 0; i < 4; i++) p.q[i] += 0.5 * dt * dq[i];
   normalize(p.q);
 
-  // The lips: a piece comes back off them, it never leaves the pipe.
-  const edge = thMax * R - c.LIP_MARGIN;
-  if (Math.abs(p.x) > edge) {
-    p.x = Math.sign(p.x) * edge;
-    if (p.x * p.vx > 0) p.vx *= -c.BOUNCE;
+  // Past the lip there is no deck: the piece is over the side and gone.
+  if (Math.abs(p.x) > thMax * R) {
+    p.off = p.air = true;
+    return 0;
   }
 
   let hit = 0;

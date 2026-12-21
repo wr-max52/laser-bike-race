@@ -411,6 +411,7 @@ export const SHOP_KINDS = [
 export const WRECKS = {
   GRAVITY: 24,          // meters per second squared toward the deck
   SLOPE: 0.6,           // share of gravity that pulls a piece down the wall toward the bottom
+  SLOPE_AIR: 0.1,       // the same while the piece is in the air
   BOUNCE: 0.42,         // share of its speed a piece keeps when it bounces
   BOUNCE_MIN: 1.6,      // slower than this into the deck and it stays down
   SCRUB: 0.22,          // share of its travelling speed each bounce takes off
@@ -419,13 +420,17 @@ export const WRECKS = {
   DRAG: 0.5,            // and this share more, each second
   SPIN_DAMP: 5,         // how fast the spin dies on the deck
   SETTLE: 5,            // how fast a sliding piece rolls onto its side
-  LIP_MARGIN: 0.6,      // meters short of the lip where pieces turn back
+  OFF_UP: 7,            // a piece going over the lip rises at least this fast, meters per second
+  OFF_CLEAR: 1.5,       // and comes down at least this far outside the wall
+  FALL_GONE: 4,         // seconds a piece that went over the lip falls before it is put away
 
   KEEP: 0.55,           // share of the bike's speed its pieces keep
   BIKE_UP: [5, 9],      // meters per second the bike is thrown off the deck
   RIDER_UP: [9, 14],    // the rider goes higher
   RIDER_AHEAD: 1.06,    // and this many times the bike's forward speed
-  SIDE: 5,              // sideways throw, up to this many meters per second each way
+  SIDE: 6,              // sideways throw, up to this many meters per second each way
+  OUT: 12,              // more, toward the nearer lip, the further up the wall the wreck was (this much at the lip)
+  CARRY: 0.6,           // share of the bike's own sideways speed its pieces keep
   TUMBLE: [5, 10],      // end-over-end spin, radians per second
   TWIST: 4,             // spin about the other two directions, up to this each way
   FLAIL: 11,            // how fast the limbs swing in the air
@@ -445,6 +450,12 @@ export const WRECKS = {
     LOW_HEIGHT: 1.0,
     LOW_SIDE: 4.5,      // meters to one side of the line the bike was on
     ZOOM: 1.5,          // the film is shot on a longer lens than the race
+    ZOOM_DIST: 16,      // meters; further away than this the lens zooms in to keep the rider the same size
+    ZOOM_MAX: 6,        // the longest the lens gets
+    ZOOM_RATE: 5,       // how fast the lens follows, per second
+    PERCH_BACK: 4,      // a rider who goes over the lip is filmed from the lip, this far back down the track,
+    PERCH_UP: 2.5,      // this far above it
+    PERCH_OUT: 1.5,     // and this far out over the side
     ORBIT_RADIUS: 6,
     ORBIT_HEIGHT: 2.2,
     ORBIT_TURN: 1.1,    // radians per second
@@ -454,4 +465,6 @@ export const WRECKS = {
     SHAKE: 0.35,        // meters the view jolts on a hard bounce
   },
   WATCH: 1.8,           // seconds the camera stays on a rival's wreck while spectating
+  WATCH_DIST: 22,       // meters; a rival thrown further than this is zoomed in on
+  WATCH_ZOOM: 4,        // up to this much
 };

@@ -233,7 +233,6 @@ export function step(race, inputs) {
       if (b.slipHold >= SLIP.HOLD_TIME - 1e-9) {
         b.slipHold = 0;
         race.events.push({ type: 'slipboost', id: b.id, level: giveBoost(b, SLIP.HOLD_TIER) });
-        b.v += SLIP.KICK;
       }
     } else if ((b.slipGap += dt) > SLIP.HOLD_GRACE) { b.slipHold = 0; b.slipChain = 0; }
 

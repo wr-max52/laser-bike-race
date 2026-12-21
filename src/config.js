@@ -57,11 +57,32 @@ export const BIKE = {
   LATERAL_DAMP: 1.3,       // lateral friction
   LAUNCH_KEEP: 0.85,       // share of lateral speed kept when flying off the lip
   LAND_KEEP: 0.6,          // share of vertical speed kept when landing back on the wall
-  BUMP: 4,                 // lateral push when two bikes touch
   // The bike's body for roadblock hits, so you crash when the model visibly touches one.
   NOSE: 1.55,              // meters ahead of the bike's center
   TAIL: 1.45,              // meters behind it
   HALF_WIDTH: 0.28,
+};
+
+// Bumps: a sideways touch on a laser wall or another bike. A light one costs speed and
+// leaves the bike unstable; a second one while unstable, or a hard slam, wrecks it.
+// Speeds are sideways: into a wall across its own direction, or two bikes closing.
+export const BUMP = {
+  SLAM: 8,                 // m/s sideways; at or above this the hit wrecks at once
+  UNSTABLE: 2,             // seconds a bike stays unstable after a bump
+  GRACE: 0.35,             // seconds after a bump in which more touches are the same bump
+  SPEED_LOSS: 0.12,        // share of forward speed a bump takes
+  BOUNCE: 4,               // m/s sideways a bike leaves a wall at, at least
+  SPRING: 0.6,             // share of a harder hit's sideways speed that comes back as bounce
+  STAND_OFF: 0.08,         // meters clear of the wall's wreck distance a bumped bike is put
+  BIKE_GAP: 1.4,           // meters between two bikes' centers, side to side, at which they touch
+  TOUCH: 0.5,              // m/s closing; two bikes meeting slower than this only nudge apart
+  BOT_SLAM: 0.7,           // bots wreck at this share of SLAM
+  BOT_UNSTABLE: 1.5,       // and stay unstable this many times as long
+  BOT_ROOM_S: 3.4,         // meters ahead or behind, and
+  BOT_ROOM_X: 2.2,         // meters to the side, that a bot plans to keep from another bike
+  WOBBLE: 0.2,             // radians the bike rocks side to side while unstable
+  WOBBLE_RATE: 21,         // how fast it rocks
+  SHAKE: 0.35,             // camera shake when the bike on screen is bumped
 };
 
 export const TRAIL = {

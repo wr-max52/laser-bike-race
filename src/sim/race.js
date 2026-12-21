@@ -3,7 +3,7 @@
 //   s  distance along the track      th  angle around the pipe (0 = bottom)
 //   om angular speed around the pipe h   height above the lip while airborne
 //   hop height off the deck during a hop (straight out from the surface)
-import { RACE, TRACK, BIKE, TRAIL, PICKUPS, OBSTACLES, HOP, FINISH, SLIP, SPLIT } from '../config.js';
+import { RACE, TRACK, BIKE, TRAIL, PICKUPS, OBSTACLES, HOP, FINISH, SLIP, SPLIT, BUMP } from '../config.js';
 import { buildTrack, splitAt, splitMargin, wallAngle } from './track.js';
 import { mulberry32, range } from './rng.js';
 import { settle } from './economy.js';
@@ -28,6 +28,7 @@ export function createRace({ seed, racers }) {
       slip: 0, wallDist: Infinity, wallX: 0, wallOf: null,
       alive: true, wreckT: 0, cause: null,
       boost: 0, shield: false, invuln: 0, slow: 0, takenPairs: new Set(),
+      unstable: 0, bumpGrace: 0,
       input: 0,
       trail: [], trailClock: 0,
     };
@@ -206,6 +207,8 @@ export function step(race, inputs) {
     b.v += (target - b.v) * Math.min(1, BIKE.SPEED_RESPONSE * dt);
     b.boost = Math.max(0, b.boost - dt);
     b.invuln = Math.max(0, b.invuln - dt);
+    b.unstable = Math.max(0, b.unstable - dt);
+    b.bumpGrace = Math.max(0, b.bumpGrace - dt);
 
     if (!b.air) {
       b.om += lateralPush(slopeAt(race.track, b.s, b.th), b.om, b.input, R) * dt;
@@ -358,7 +361,7 @@ function wreck(race, b, cause) {
   b.alive = false;
   b.wreckT = race.t;
   b.cause = cause;
-  b.boost = 0; b.slip = 0; b.slow = 0;
+  b.boost = 0; b.slip = 0; b.slow = 0; b.unstable = 0;
   race.events.push({ type: 'wreck', id: b.id, cause });
 }
 
@@ -467,6 +470,9 @@ export function blockShift(o, t) {
   return o.move ? o.move.amp * Math.sin(o.move.phase + o.move.rate * t) : 0;
 }
 
+// The piece of laser wall the last hitsSomething call ran into, as a segment in (s, x).
+const hitWall = { as: 0, ax: 0, bs: 0, bx: 0 };
+
 // Shared hit test used by both the race and the bots' look-ahead. `t` is the race
 // time being tested, so a bot looking ahead sees where a moving roadblock will be.
 export function hitsSomething(race, self, s0, x0, s1, x1, h, t = race.t) {
@@ -491,10 +497,50 @@ export function hitsSomething(race, self, s0, x0, s1, x1, h, t = race.t) {
       if (Math.max(as, bs) < Math.min(s0, s1) - 1 || Math.min(as, bs) > Math.max(s0, s1) + 1) return;
       if (segDist(s1, x1, as, ax, bs, bx) < TRAIL.HALF_WIDTH || segCross(s0, x0, s1, x1, as, ax, bs, bx)) {
         hit = other.id;
+        hitWall.as = as; hitWall.ax = ax; hitWall.bs = bs; hitWall.bx = bx;
       }
     });
   }
   return hit === null ? null : { laser: hit };
+}
+
+// How hard a bike can be hit sideways before it wrecks, and how long a lighter hit
+// leaves it unstable. Bots are held to the same rules with less to spare.
+export const slamSpeed = (b) => BUMP.SLAM * (b.isBot ? BUMP.BOT_SLAM : 1);
+const unstableTime = (b) => BUMP.UNSTABLE * (b.isBot ? BUMP.BOT_UNSTABLE : 1);
+
+// A sideways hit at `speed` meters a second, on a laser wall or another bike. A slam
+// wrecks, and so does any touch while still unstable from the last one. Anything less
+// is a bump: the bike loses a little speed and is unstable for a while. Touches in the
+// moment right after a bump are part of the same bump. Returns true when it was a
+// wrecking hit (a shield may still have saved the rider).
+function sideHit(race, b, speed, cause, other = null) {
+  if (speed >= slamSpeed(b) || (b.unstable > 0 && b.bumpGrace <= 0)) { wreck(race, b, cause); return true; }
+  if (b.bumpGrace > 0) return false;
+  b.unstable = unstableTime(b);
+  b.bumpGrace = BUMP.GRACE;
+  b.v *= 1 - BUMP.SPEED_LOSS;
+  race.events.push({ type: 'rub', id: b.id, speed, wall: cause.laser ?? null, with: other });
+  return false;
+}
+
+// A bike that touched the wall in hitWall: judge the hit by how fast the bike was
+// moving into the wall, across the wall's own direction, then stand it back off on
+// the side it came from, moving away.
+function hitLaser(race, b, owner) {
+  const R = race.R, w = hitWall;
+  const ds = w.bs - w.as, dx = w.bx - w.ax, len = Math.hypot(ds, dx) || 1;
+  const vx = ((b.th - b.prevTh) * R) / RACE.TICK;
+  const speed = Math.abs(b.v * dx - vx * ds) / len;
+  if (sideHit(race, b, speed, { laser: owner }) || !b.alive) return;
+  // Where the wall's line is level with the bike, before this step and after it.
+  const lineAt = (s) => (Math.abs(ds) > 1e-6 ? w.ax + (dx * (s - w.as)) / ds : w.ax);
+  const wx = lineAt(b.s);
+  const side = Math.sign(b.prevTh * R - lineAt(b.prevS)) || Math.sign(b.th * R - wx) || 1;
+  const thMax = race.track.thMax;
+  b.th = Math.max(-thMax, Math.min(thMax, (wx + side * (TRAIL.HALF_WIDTH + BUMP.STAND_OFF)) / R));
+  b.om = (side * Math.max(BUMP.BOUNCE, speed * BUMP.SPRING)) / R;
+  b.om = keepSide(race.track, b.s, b, b.om);
 }
 
 function collide(race) {
@@ -503,9 +549,12 @@ function collide(race) {
   for (const b of bikes) {
     if (!b.alive || b.invuln > 0) continue;
     const hit = hitsSomething(race, b, b.prevS, b.prevTh * R, b.s, b.th * R, b.h + b.hop);
-    if (hit) wreck(race, b, hit === 'barrier' ? { barrier: true } : hit);
+    if (hit === 'barrier') wreck(race, b, { barrier: true });
+    else if (hit) hitLaser(race, b, hit.laser);
   }
-  // Bikes touching each other bump apart sideways.
+  // Bikes touching each other: judged by the sideways speed they close at, then
+  // pushed apart. Their sideways speeds as they came in are read before any of
+  // them is changed.
   for (let i = 0; i < bikes.length; i++) {
     const a = bikes[i];
     if (!a.alive || a.air) continue;
@@ -513,11 +562,22 @@ function collide(race) {
       const c = bikes[j];
       if (!c.alive || c.air) continue;
       const dx = (c.th - a.th) * R;
-      if (Math.abs(c.s - a.s) < BIKE_LEN && Math.abs(dx) < 1.4) {
-        const push = (Math.sign(dx) || 1) * BIKE.BUMP / R;
-        a.om -= push; c.om += push;
-        race.events.push({ type: 'bump', a: a.id, b: c.id });
+      if (Math.abs(c.s - a.s) >= BIKE_LEN || Math.abs(dx) >= BUMP.BIKE_GAP) continue;
+      const sg = Math.sign(dx) || 1;
+      const closing = (((a.th - a.prevTh) - (c.th - c.prevTh)) * R * sg) / RACE.TICK;
+      // Barely touching is only a nudge, and so is any touch before the laser walls
+      // are on, while the grid spreads out. Anything firmer counts for both of them.
+      if (closing >= BUMP.TOUCH && race.t >= TRAIL.ARM_AFTER) {
+        if (a.invuln <= 0) sideHit(race, a, closing, { bike: c.id }, c.id);
+        if (c.invuln <= 0) sideHit(race, c, closing, { bike: a.id }, a.id);
       }
+      // Part them: they leave each other at least as fast as a bounce off a wall.
+      const apart = Math.max(BUMP.BOUNCE, closing * BUMP.SPRING) / R;
+      if ((c.om - a.om) * sg < apart) {
+        const mid = (a.om + c.om) / 2;
+        a.om = mid - (sg * apart) / 2; c.om = mid + (sg * apart) / 2;
+      }
+      race.events.push({ type: 'bump', a: a.id, b: c.id });
     }
   }
 }

@@ -31,8 +31,9 @@ test('near a wall gives some speed, close gives more, and out of range gives non
   assert.ok(c.v - far.v > SLIP.SPEED * 0.6, 'close to the wall is worth most of the full gain');
 });
 
-test('touching the wall still wrecks', () => {
-  const { riders } = ride([TRAIL.HALF_WIDTH - 0.1], 0.2);
+test('staying on the wall still wrecks', () => {
+  // The first touch is only a bump now; a rider who is still on the wall after it wrecks.
+  const { riders } = ride([TRAIL.HALF_WIDTH - 0.1], 0.8);
   assert.equal(riders[0].alive, false);
 });
 

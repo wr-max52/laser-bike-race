@@ -1,7 +1,7 @@
 // Bot riders. Every so often each bot tries a few steering plans in a quick
 // look-ahead and keeps the one that survives longest, with a pull toward pickups.
 // Skill (0..1) sets how far ahead it looks, how fast it reacts and how often it slips.
-import { BIKE, PICKUPS, HOP, SLIP } from '../config.js';
+import { BIKE, PICKUPS, HOP, SLIP, BUMP } from '../config.js';
 import { hitsSomething, nearestWall, slipGain, lateralPush, keepSide, slopeAt } from './race.js';
 
 const PLANS = [
@@ -21,6 +21,12 @@ function nearPredictedWall(o, t, s, x) {
   if (s > es - 2 || s < o.s) return false;
   const u = (s - o.s) / (es - o.s || 1);
   return Math.abs(x - (o.x + (ex - o.x) * u)) < 1.1;
+}
+
+// Would a bike at (s, x) be touching another bike at time t, if that one keeps its
+// speed and sideways drift? Touching is a bump at best, so bots keep off each other.
+function nearPredictedBike(o, t, s, x) {
+  return Math.abs(s - (o.s + o.v * t)) < BUMP.BOT_ROOM_S && Math.abs(x - (o.x + o.vx * t)) < BUMP.BOT_ROOM_X;
 }
 
 const at = { th: 0 };
@@ -53,6 +59,7 @@ function simulatePlan(race, b, plan, horizon, dt, others, slipWant = 0) {
     at.th = th; om = keepSide(race.track, s, at, om); th = at.th;
     if (hitsSomething(race, b, s0, x0, s, th * R, 0, race.t + t)) return -1000 + t * 100;
     for (const o of others) if (nearPredictedWall(o, t, s, th * R)) return -600 + t * 100;
+    for (const o of others) if (!o.close && nearPredictedBike(o, t, s, th * R)) return -400 + t * 100;
     // Slipstream is worth riding beside, from a safe distance.
     if (slipWant > 0) {
       const w = nearestWall(race, b, s, th * R, SLIP.RANGE, b.s);
@@ -103,7 +110,10 @@ export function botInput(race, b, brain) {
   for (const o of race.bikes) {
     if (o === b || !o.alive || o.air) continue;
     if (o.s < b.s - 20 || o.s > b.s + 80) continue;
-    others.push({ s: o.s, x: o.th * R, v: o.v, vx: o.om * R * 0.5 });
+    const near = { s: o.s, x: o.th * R, v: o.v, vx: o.om * R * 0.5, close: false };
+    // One that is already too close can't be planned around: every plan would look the same.
+    near.close = nearPredictedBike(near, 0, b.s, b.th * R);
+    others.push(near);
   }
   let best = PLANS[1], bestScore = -Infinity;
   for (const plan of PLANS) {

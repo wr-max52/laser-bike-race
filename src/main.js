@@ -9,7 +9,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { ECONOMY, RACE, COLORS, BOT_NAMES, INPUT, HOP, FINISH, PICKUPS, SHOP, SHOP_KINDS, WRECKS } from './config.js';
+import { ECONOMY, RACE, COLORS, BOT_NAMES, INPUT, HOP, FINISH, PICKUPS, SHOP, SHOP_KINDS, WRECKS, BUMP } from './config.js';
 import { createRace, step, aliveCount } from './sim/race.js';
 import { createBrain, botInput } from './sim/bot.js';
 import { mulberry32 } from './sim/rng.js';
@@ -730,6 +730,7 @@ function updateHud(dt) {
   if (slipStep > 0) pw.push(`<span class="pw slip s${slipStep}">SLIPSTREAM ${'›'.repeat(slipStep)}</span>`);
   put('hud-speedbar', 'slip', slipStep > 0 && !(watched.boost > 0));
   put('hud-powers', 'html', pw.join(''));
+  put('warn', 'hidden', !(watched.alive && watched.unstable > 0 && race.phase === 'racing'));
 
   if (bannerTimer > 0) {
     bannerTimer -= dt;
@@ -769,9 +770,10 @@ function handleEvents() {
       let say = null;
       if (mine) {
         sfx.musicScene('wrecked');
-        const by = e.cause.laser ? race.bikes.find((x) => x.id === e.cause.laser)?.name : null;
+        const name = (id) => race.bikes.find((x) => x.id === id)?.name;
+        const how = e.cause.laser ? `hit ${name(e.cause.laser)}'s laser wall` : e.cause.bike ? `collided with ${name(e.cause.bike)}` : 'hit a roadblock';
         // The banner waits for the last shot of the wreck film.
-        say = `WRECKED<small>${by ? `hit ${by}'s laser wall` : 'hit a roadblock'}</small>`;
+        say = `WRECKED<small>${how}</small>`;
       } else if (mode === 'race' && me.alive) {
         banner(`${b.name} WRECKED`, 1.2);
       }
@@ -815,6 +817,11 @@ function handleEvents() {
       if (heardBike) sfx.land();
     } else if (e.type === 'bump' && (e.a === follow || e.b === follow)) {
       sfx.bump();
+    } else if (e.type === 'rub' && heardBike) {
+      // The bike on screen bumped a wall or a rival and is unstable now.
+      sfx.bump();
+      sfx.unstable();
+      chase.shake(BUMP.SHAKE);
     }
   }
 }

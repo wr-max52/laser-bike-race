@@ -343,6 +343,18 @@ export const FX = {
     TIER_WIDTH: 0.22,      // and this much wider
     TIER_FOV: 3,           // and widens the view by this many degrees more
   },
+  // The slipstream arcs: energy jumping between a bike and the wall it is riding. They
+  // start as one faint arc the moment the bike is in range, and thicken as the gain builds.
+  SLIP_ARC: {
+    FAR: 0.22,             // how much of the arc's strength comes from simply being in range; the rest follows the gain
+    SECOND: 0.3,           // a second arc joins once the gain passes this
+    THIRD: 0.65,           // and a third past this
+    FULL: 0.6,             // past this gain the slipstream is "locked in": the arcs burn white-hot
+    HOT: 0.65,             // how far toward white they go
+    PULSE: 0.5,            // seconds a flash on the bike lasts, on entering range and on locking in
+    PULSE_IN: [0.5, 5],    // that flash's extra brightness and size on entering range
+    PULSE_FULL: [0.9, 9],  // and on locking in
+  },
   // The slipstream jet: the bike's own exhausts light as the gain builds, short and thin
   // at the edge of range and growing past a boost's flame right on the wall.
   SLIP_JET: {

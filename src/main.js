@@ -9,7 +9,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { ECONOMY, RACE, COLORS, BOT_NAMES, INPUT, HOP, FINISH, PICKUPS, FX, SHOP, SHOP_KINDS, WRECKS, BUMP } from './config.js';
+import { ECONOMY, RACE, COLORS, BOT_NAMES, INPUT, HOP, FINISH, PICKUPS, FX, SLIP, SHOP, SHOP_KINDS, WRECKS, BUMP } from './config.js';
 import { createRace, step, aliveCount } from './sim/race.js';
 import { createBrain, botInput } from './sim/bot.js';
 import { mulberry32 } from './sim/rng.js';
@@ -728,9 +728,14 @@ function updateHud(dt) {
   if (watched.alive && watched.boost > 0) pw.push(`<span class="pw boost${stack(watched.boostTier)}BOOST${times(watched.boostTier)}</span>`);
   if (watched.alive && watched.shield > 0) pw.push(`<span class="pw shield${stack(watched.shield)}SHIELD${times(watched.shield)}</span>`);
   if (watched.alive && watched.slow > 0) pw.push('<span class="pw slowed">SLOWED</span>');
-  // Slipstream shows in three steps, so the page only changes when the step does.
+  // Slipstream: the tag comes up dim the moment a wall is in range, then shows the gain
+  // in three steps and as the speed it is adding.
   const slipStep = watched.alive ? Math.min(3, Math.ceil(watched.slip * 3 - 0.15)) : 0;
-  if (slipStep > 0) pw.push(`<span class="pw slip s${slipStep}">SLIPSTREAM ${'›'.repeat(slipStep)}</span>`);
+  const inRange = watched.alive && !watched.air && watched.wallOf !== null && watched.wallDist < SLIP.RANGE;
+  if (slipStep > 0 || inRange) {
+    const plus = Math.round(SLIP.SPEED * watched.slip * 3.6);
+    pw.push(`<span class="pw slip s${slipStep}">SLIPSTREAM ${'›'.repeat(slipStep)}${plus > 0 ? ` +${plus}` : ''}</span>`);
+  }
   put('hud-speedbar', 'slip', slipStep > 0 && !(watched.boost > 0));
   put('hud-powers', 'html', pw.join(''));
   put('warn', 'hidden', !(watched.alive && watched.unstable > 0 && race.phase === 'racing'));

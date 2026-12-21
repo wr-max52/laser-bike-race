@@ -268,6 +268,8 @@ button.track-card {
 .pw.t3 { color: #ff4df0; box-shadow: 0 0 14px rgba(255, 77, 240, 0.6); }
 .pw.slowed { color: #ff3d5a; box-shadow: 0 0 10px rgba(255, 61, 90, 0.5); }
 .pw.slip { color: #7ad7ff; }
+/* In range of a wall, before the gain has built. */
+.pw.slip.s0 { opacity: 0.6; border-style: dashed; }
 .pw.slip.s2 { color: #b8f0ff; box-shadow: 0 0 10px rgba(122, 215, 255, 0.5); }
 .pw.slip.s3 { color: #05010d; background: #b8f0ff; border-color: #b8f0ff; box-shadow: 0 0 16px #7ad7ff; }
 .speedbar i.slip { background: #7ad7ff; box-shadow: 0 0 14px #7ad7ff; }

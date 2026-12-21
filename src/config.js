@@ -236,10 +236,14 @@ export const FINISH = {
 // Slipstream: riding beside a rival's laser wall gives speed, and the closer the more.
 // The gain is zero at RANGE and rises smoothly to full just outside the wall's wreck
 // distance (TRAIL.HALF_WIDTH). Touching the wall still wrecks.
+const BOOST_SHARE = 0.5;
 export const SLIP = {
-  RANGE: 4.5,              // meters to the side of a wall where the gain starts
-  SPEED: 14,               // m/s added at full gain (a boost adds its tier's speed, PICKUPS.BOOST_TIERS)
-  CURVE: 1.4,              // above 1, the last meter is worth more than the first
+  RANGE: 8,                // meters to the side of a wall where the gain starts (four lanes)
+  BOOST_SHARE,             // full gain is this share of a tier 1 boost: the reward for riding right on the wall
+  SPEED: BOOST_SHARE * PICKUPS.BOOST_TIERS[0].speed, // m/s added at full gain: 16 m/s
+  // Above 1, the last meter is worth more than the first. At 3 the gain is about
+  // +0.3 m/s at 6 m, +2.4 at 4 m, +8 at 2 m, +12.7 at 1 m and the full +16 at the wall.
+  CURVE: 3,
   MIN_BEHIND: 3.6,         // meters behind a rival before their wall gives anything: a bike length and a half
   BUILD: 3,                // how fast the gain builds, per second
   FADE: 1.5,               // how fast it fades after leaving the wall
@@ -333,6 +337,23 @@ export const FX = {
     TIER_LENGTH: 0.16,     // each tier past the first makes the flame this much longer
     TIER_WIDTH: 0.22,      // and this much wider
     TIER_FOV: 3,           // and widens the view by this many degrees more
+  },
+  // The slipstream zone: a band of light on the deck beside the wall the watched bike is
+  // riding, in the wall's color. It is as wide as SLIP.RANGE and brightest where the gain
+  // is greatest, with a hot strip marking where the gain is nearly full.
+  SLIP_ZONE: {
+    BEHIND: 6,             // meters of band behind the bike
+    AHEAD: 60,             // and ahead of it
+    STEP: 3,               // meters between cross sections
+    GLOW: 0.34,            // brightness of the band at the wall
+    FLOOR: 0.12,           // the faintest any part of the band gets
+    HOT_GAIN: 0.6,         // the hot strip covers where the gain is at least this share of full (about 1.6 m out)
+    HOT_GLOW: 0.5,         // extra brightness inside it
+    EDGE: 0.18,            // width of the line along the outer edge of the band, meters
+    EDGE_GLOW: 0.45,       // and its extra brightness
+    DASH: 6,               // meters from one pulse of light to the next, running up the band
+    DASH_SPEED: 30,        // how fast the pulses run ahead of the bike, m/s
+    FADE: 5,               // how fast the band comes and goes, per second
   },
   // Stacked power-ups change color. One layer wears the pickup's own color (green
   // boost, gold shield); the second and third layers wear these, the same for both.

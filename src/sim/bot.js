@@ -11,7 +11,13 @@ const PLANS = [
 ];
 
 export function createBrain(skill, rand) {
-  return { skill, rand, next: 0, plan: PLANS[1], planT: 0, half: 0.4, jump: false };
+  return { skill, rand, next: 0, plan: PLANS[1], planT: 0, half: 0.4, jump: false, salt: Math.floor(rand() * 4294967296) };
+}
+
+// Does this bot overlook this pickup? Decided once per bot and pickup, so it does
+// not change its mind halfway there. It can still ride through one by luck.
+function overlooks(brain, p) {
+  return (Math.imul(p.id + 1, 2654435761) ^ brain.salt) >>> 0 < PICKUPS.BOT_MISS * 4294967296;
 }
 
 // Distance from a point to the wall another bike will have laid by time t,
@@ -31,7 +37,7 @@ function nearPredictedBike(o, t, s, x) {
 
 const at = { th: 0 };
 
-function simulatePlan(race, b, plan, horizon, dt, others, slipWant = 0) {
+function simulatePlan(race, b, brain, plan, horizon, dt, others, slipWant = 0) {
   const R = race.R;
   const thMax = race.track.thMax;
   let s = b.s, th = b.th, om = b.om;
@@ -48,9 +54,11 @@ function simulatePlan(race, b, plan, horizon, dt, others, slipWant = 0) {
     th += om * dt;
     if (Math.abs(th) > thMax) {
       const sg = Math.sign(th);
-      // This plan rides off the lip: worth it when a floating pickup hangs just ahead on that side.
+      // This plan rides off the lip: a little fun in itself, and worth more when a
+      // floating pickup hangs just ahead on that side.
       if (om * sg > 0.05 && !flown) {
         flown = true;
+        score += BIKE.LIP_BOT_WANT;
         for (const p of race.pickups) if (p.h && p.th * sg > 0 && p.s - s > 2 && p.s - s < PICKUPS.FLOAT_BOT_AHEAD) score += PICKUPS.FLOAT_BOT_WANT;
       }
       th = sg * thMax; om = 0;
@@ -66,7 +74,7 @@ function simulatePlan(race, b, plan, horizon, dt, others, slipWant = 0) {
       if (w && w.d >= SLIP.BOT_MARGIN) score += slipGain(w.d) * slipWant * dt;
     }
     for (const p of race.pickups) {
-      if (p.h || (p.pair !== null && b.takenPairs.has(p.pair))) continue;
+      if (p.h || (p.pair !== null && b.takenPairs.has(p.pair)) || overlooks(brain, p)) continue;
       if (Math.abs(p.s - s) < PICKUPS.RADIUS_S && Math.abs((p.th - th) * R) < PICKUPS.RADIUS_X) score += p.type === 'shot' ? shotWant : 25;
     }
   }
@@ -117,7 +125,7 @@ export function botInput(race, b, brain) {
   }
   let best = PLANS[1], bestScore = -Infinity;
   for (const plan of PLANS) {
-    let sc = simulatePlan(race, b, plan, horizon, 1 / 30, others, skill * SLIP.BOT_WANT / horizon);
+    let sc = simulatePlan(race, b, brain, plan, horizon, 1 / 30, others, skill * SLIP.BOT_WANT / horizon);
     if (plan === brain.plan) sc += 2; // don't dither
     sc += (rand() - 0.5) * 6;          // personality
     if (sc > bestScore) { bestScore = sc; best = plan; }

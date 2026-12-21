@@ -34,7 +34,8 @@ export function basisAt(track, s, th, h, outPos, outQuat) {
 }
 
 // One stretch of the pipe, from track sample i0 to i1.
-function pipeGeometry(track, tints, i0, i1) {
+// `tile` is how many deck tiles fit across the pipe and how many meters one runs.
+function pipeGeometry(track, tints, i0, i1, [across, along] = [8, 7]) {
   const { thMax } = track;
   const rows = i1 - i0 + 1;
   // The middle column is doubled, one for each half, with no deck between the two:
@@ -56,8 +57,8 @@ function pipeGeometry(track, tints, i0, i1) {
       surfacePoint(track, f, th, 0, p, null);
       const k = i * stride + jj;
       pos.set(p, k * 3);
-      uv[k * 2] = (j / ACROSS) * 8;
-      uv[k * 2 + 1] = s / 7;
+      uv[k * 2] = (j / ACROSS) * across;
+      uv[k * 2 + 1] = s / along;
       c.copy(lo).lerp(hi, Math.pow(Math.abs(th) / thMax, 1.5));
       col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
     }
@@ -254,7 +255,7 @@ export class World {
     // glowing wall with a white-hot cap, and a guide line down the middle.
     for (const c of chunks) {
       if (!c) continue;
-      const pipeGeo = pipeGeometry(track, theme.pipe, c.i0, c.i1);
+      const pipeGeo = pipeGeometry(track, theme.pipe, c.i0, c.i1, theme.deckTile);
       c.group.add(new THREE.Mesh(pipeGeo, deckMat), new THREE.Mesh(pipeGeo, hullMat));
       for (const th of [track.thMax, -track.thMax]) {
         c.glow.push(painted(railGeometry(track, th, 0.5, 0, c.i0, c.i1), railCol));

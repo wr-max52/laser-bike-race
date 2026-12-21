@@ -57,6 +57,7 @@ export const BIKE = {
   LATERAL_DAMP: 1.3,       // lateral friction
   LAUNCH_KEEP: 0.85,       // share of lateral speed kept when flying off the lip
   LAND_KEEP: 0.6,          // share of vertical speed kept when landing back on the wall
+  LIP_BOT_WANT: 2,         // how much a bot likes riding off the lip for its own sake (a deck pickup is worth 25)
   // The bike's body for roadblock hits, so you crash when the model visibly touches one.
   NOSE: 1.55,              // meters ahead of the bike's center
   TAIL: 1.45,              // meters behind it
@@ -118,6 +119,7 @@ export const PICKUPS = {
   SHOT_TURN: 6,            // how fast the bolt bends across the pipe toward its target, per second
   SLOW_TIME: 1.8,          // seconds a hit rider stays slowed
   SLOW_SPEED: 20,          // m/s taken off their target speed while slowed
+  BOT_MISS: 0.2,           // share of deck pickups a bot overlooks: it does not steer for them
   SHOT_BOT_WANT: 45,       // how much the last-placed bot values a shot pickup; the leader values it 10
   // Floating pickups hang above a lip and can only be taken by a bike in the air
   // off that lip. A plain ride from the bottom of the pipe off the lip tops out near 2.8 m.

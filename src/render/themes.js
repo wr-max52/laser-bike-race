@@ -6,12 +6,14 @@ import { canvasTex, rng, grain, once, deckTexture, hullTexture, hazardTexture, n
 const wrapped = (w, h, draw) => { for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) draw(dx, dy); };
 
 // ---------- Riding surfaces ----------
-// One tile is about 4 m across and 7 m along, unless the theme's `deckTile` says how
-// many tiles fit across the pipe and how many meters one runs along it.
+// Every circuit's `deckTile` says how many tiles fit across the pipe and how many
+// meters one runs along it: four across and 14 m, so a tile is two lanes wide.
+// Drawn on a 64 grid but shown two lanes wide (see `deckTile`), so each cell is about
+// 2 m across; the canvas is twice as fine to keep its edges sharp at that size.
 const hexDeck = () => once('deck-hex', () => canvasTex(64, 64, (g, w, h) => {
   g.fillStyle = '#03121a';
   g.fillRect(0, 0, w, h);
-  const fills = ['#0a2a38', '#0c3344', '#12203f', '#081f2c'];
+  const fills = ['#08222e', '#0a2937', '#0e1a33', '#071a25'];
   for (let row = -1; row <= 4; row++) for (let col = -1; col <= 4; col++) {
     const cx = col * 16 + (row & 1 ? 8 : 0), cy = row * 16;
     const r = (row + 4) % 4, c = (col + 4) % 4;
@@ -20,21 +22,20 @@ const hexDeck = () => once('deck-hex', () => canvasTex(64, 64, (g, w, h) => {
     g.lineTo(cx, cy + 10.67); g.lineTo(cx - 8, cy + 5.33); g.lineTo(cx - 8, cy - 5.33);
     g.closePath();
     const lit = (r === 1 && c === 2) || (r === 3 && c === 0);
-    g.fillStyle = lit ? '#2c1764' : fills[(r * 3 + c * 5 + r * c) % 4];
+    g.fillStyle = lit ? '#22124e' : fills[(r * 3 + c * 5 + r * c) % 4];
     g.fill();
-    g.strokeStyle = '#1f7f8c'; g.lineWidth = 0.9;
+    g.strokeStyle = '#155a66'; g.lineWidth = 0.5;
     g.stroke();
     // A facet highlight on the upper-left edge of each cell.
-    g.strokeStyle = 'rgba(160,255,240,0.28)'; g.lineWidth = 0.5;
+    g.strokeStyle = 'rgba(160,255,240,0.16)'; g.lineWidth = 0.3;
     g.beginPath(); g.moveTo(cx - 6.8, cy - 4.4); g.lineTo(cx, cy - 9.2); g.stroke();
-    if (lit) { g.fillStyle = '#ff7ad9'; g.fillRect(cx - 1, cy - 1, 2, 2); }
+    if (lit) { g.fillStyle = '#c85aae'; g.fillRect(cx - 0.6, cy - 0.6, 1.2, 1.2); }
   }
-  g.fillStyle = '#b98a2c';
-  for (let y = 4; y < h; y += 16) g.fillRect(0, y, 1, 7);
-}));
+  // One amber dash per tile on the lane line.
+  g.fillStyle = '#9a7324';
+  g.fillRect(0, 6, 0.4, 20); g.fillRect(w - 0.4, 6, 0.4, 20);
+}, { scale: 16 }));
 
-// The two below are drawn two lanes wide and 14 m long (see `deckTile`), so their
-// lane lines and seams come half as often as a 64 × 64 tile would put them.
 const chromeDeck = () => once('deck-chrome', () => canvasTex(128, 128, (g, w, h) => {
   const rand = rng(52);
   // Bands of sky and ground reflected in polished steel, kept below mid grey so the
@@ -95,13 +96,13 @@ const asphaltDeck = () => once('deck-asphalt', () => canvasTex(128, 128, (g, w, 
   g.fillStyle = '#29c8ff'; g.fillRect(63.3, 96, 1.4, 1.6);
 }));
 
-const basaltDeck = () => once('deck-basalt', () => canvasTex(64, 64, (g, w, h) => {
+const basaltDeck = () => once('deck-basalt', () => canvasTex(128, 128, (g, w, h) => {
   const rand = rng(86);
-  g.fillStyle = '#0e0706';
+  g.fillStyle = '#0c0605';
   g.fillRect(0, 0, w, h);
-  grain(g, rand, 0, 0, w, h, 0.12);
-  for (let i = 0; i < 36; i++) {
-    const x = rand() * w, y = rand() * h, r = 3 + rand() * 7, a = 0.12 + rand() * 0.2;
+  grain(g, rand, 0, 0, w, h, 0.09);
+  for (let i = 0; i < 70; i++) {
+    const x = rand() * w, y = rand() * h, r = 4 + rand() * 11, a = 0.1 + rand() * 0.16;
     g.fillStyle = rand() < 0.5 ? `rgba(70,30,18,${a})` : `rgba(0,0,0,${a * 1.5})`;
     wrapped(w, h, (dx, dy) => { g.beginPath(); g.arc(x + dx, y + dy, r, 0, Math.PI * 2); g.fill(); });
   }
@@ -111,11 +112,11 @@ const basaltDeck = () => once('deck-basalt', () => canvasTex(64, 64, (g, w, h) =
   for (let i = 0; i < 4; i++) {
     let x = rand() * w, y = rand() * h, a = rand() * Math.PI * 2;
     const pts = [[x, y]];
-    for (let k = 0; k < 5 + rand() * 3; k++) { a += (rand() - 0.5) * 1.6; const l = 4 + rand() * 7; x += Math.cos(a) * l; y += Math.sin(a) * l; pts.push([x, y]); }
+    for (let k = 0; k < 5 + rand() * 4; k++) { a += (rand() - 0.5) * 1.3; const l = 5 + rand() * 9; x += Math.cos(a) * l; y += Math.sin(a) * l; pts.push([x, y]); }
     cracks.push(pts);
   }
   g.lineJoin = 'round';
-  for (const [col, lw] of [['#4a0e04', 2], ['#d2440e', 0.6]]) {
+  for (const [col, lw] of [['#2c0903', 1.5], ['#8f2e0a', 0.4]]) {
     g.strokeStyle = col; g.lineWidth = lw;
     for (const pts of cracks) wrapped(w, h, (dx, dy) => {
       g.beginPath();
@@ -123,11 +124,13 @@ const basaltDeck = () => once('deck-basalt', () => canvasTex(64, 64, (g, w, h) =
       g.stroke();
     });
   }
-  // Forged iron bands holding the slabs together.
-  g.fillStyle = '#241b19'; g.fillRect(0, 0, 2.5, h); g.fillRect(0, 0, w, 1.6);
-  g.fillStyle = 'rgba(255,170,120,0.25)'; g.fillRect(2.5, 0, 0.4, h);
-  g.fillStyle = '#8a5a44';
-  for (let y = 5; y < h; y += 9) g.fillRect(0.8, y, 1, 1);
+  // Forged iron bands holding the slabs together: one down each tile, one across it,
+  // and a plain joint between the two lanes.
+  g.fillStyle = '#1e1614'; g.fillRect(0, 0, 2, h); g.fillRect(0, 0, w, 1.4);
+  g.fillStyle = 'rgba(255,170,120,0.18)'; g.fillRect(2, 0, 0.4, h);
+  g.fillStyle = 'rgba(0,0,0,0.7)'; g.fillRect(63.6, 0, 0.8, h);
+  g.fillStyle = '#6e4636';
+  for (let y = 8; y < h; y += 24) g.fillRect(0.5, y, 1, 1);
 }));
 
 // ---------- Outside of the pipe: plates with scattered lights ----------
@@ -461,7 +464,7 @@ export const THEMES = [
   {
     id: 'orbital', name: 'NOVA-9 ORBITAL', tag: 'Station circuit', accent: '#29e6ff',
     bg: '#05010d', fog: ['#10042a', 60, 420], ambient: '#9a90ff',
-    deck: deckTexture, pipe: ['#a9b6ff', '#ff7ad9'],
+    deck: deckTexture, deckTile: [4, 14], pipe: ['#a9b6ff', '#ff7ad9'],
     hull: hullTexture, hullTint: '#c4bcff', gateTint: '#d6d0ff',
     rail: '#ff2bd6', cap: '#ffd6f6', guide: '#29e6ff',
     beacons: ['#29e6ff', '#ff2bd6', '#29e6ff', '#ffe600'], rings: ['#29e6ff', '#ff2bd6', '#ffe600'], beam: '#6a5cff',
@@ -480,7 +483,7 @@ export const THEMES = [
   {
     id: 'nebula', name: 'VEIL NEBULA', tag: 'Crystal drift', accent: '#19f5c1',
     bg: '#020812', fog: ['#06202c', 60, 440], ambient: '#8fe0ff',
-    deck: hexDeck, pipe: ['#b8fff0', '#ff9ad8'],
+    deck: hexDeck, deckTile: [4, 14], pipe: ['#b8fff0', '#ff9ad8'],
     hull: () => plates('veil', 31, { base: '#03090d', plate: [8, 24, 32], hi: 'rgba(120,230,220,0.2)', lights: ['#7ff4ff', '#ffd27a', '#ff7ad9'], band: '#0f4a55' }),
     hullTint: '#bff6ff', gateTint: '#d0fff4',
     rail: '#19f5c1', cap: '#d6fff4', guide: '#ffd27a',
@@ -540,7 +543,7 @@ export const THEMES = [
   {
     id: 'forge', name: 'MAGMA FORGE', tag: 'Basalt run', accent: '#ff5a14',
     bg: '#050102', fog: ['#2a0806', 55, 400], ambient: '#ffb090',
-    deck: basaltDeck, pipe: ['#ffd8b8', '#ff6a3a'],
+    deck: basaltDeck, deckTile: [4, 14], pipe: ['#ffd8b8', '#ff6a3a'],
     hull: () => plates('forge', 34, { base: '#060303', plate: [32, 19, 15], hi: 'rgba(255,160,110,0.18)', lights: ['#ff5a14', '#ffb03a', '#ff2a1a'], band: '#5a1a08' }),
     hullTint: '#ffd0b8', gateTint: '#ffdcc8',
     rail: '#ff3b1a', cap: '#ffe0b0', guide: '#ffb03a',

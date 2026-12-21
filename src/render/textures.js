@@ -49,45 +49,39 @@ export function grain(g, rand, x, y, w, h, amount = 0.08) {
 const cache = {};
 export const once = (key, make) => (cache[key] ??= make());
 
-// Riding surface: station deck plating with glowing seams. One tile is about
-// 4 m across and 7 m along the track (a theme's `deckTile` can change that); "up" on the canvas is the way you ride.
-export const deckTexture = () => once('deck', () => canvasTex(64, 64, (g, w, h) => {
+// Riding surface: station deck plating. One tile is two lanes (about 8 m) across and
+// 14 m along the track (the theme's `deckTile`); "up" on the canvas is the way you ride.
+export const deckTexture = () => once('deck', () => canvasTex(128, 128, (g, w, h) => {
   const rand = rng(11);
-  g.fillStyle = '#0b0722';
+  g.fillStyle = '#070418';
   g.fillRect(0, 0, w, h);
-  // Four plates per tile, each a slightly different shade.
-  const shades = ['#1c1250', '#150d3e', '#22165c', '#181046'];
-  let k = 0;
-  for (const [x, y] of [[0, 0], [32, 0], [0, 32], [32, 32]]) {
-    g.fillStyle = shades[k++];
-    g.fillRect(x + 1, y + 1, 30, 30);
-    grain(g, rand, x + 1, y + 1, 30, 30, 0.07);
-    // Bevel: light top-left edge, dark bottom-right edge.
-    g.fillStyle = 'rgba(170,150,255,0.3)';
-    g.fillRect(x + 1, y + 1, 30, 1); g.fillRect(x + 1, y + 1, 1, 30);
-    g.fillStyle = 'rgba(0,0,0,0.45)';
-    g.fillRect(x + 1, y + 30, 30, 1); g.fillRect(x + 30, y + 1, 1, 30);
+  // Four long plates per tile, two in each lane, their end joints staggered.
+  const shades = ['#170f42', '#120b35', '#1b124c', '#140d3a'];
+  const plates = [[0, 0, 64], [0, 64, 64], [64, -32, 64], [64, 32, 64], [64, 96, 64]];
+  plates.forEach(([x, y, len], k) => {
+    g.fillStyle = shades[k % 4];
+    g.fillRect(x + 1, y + 0.6, 62, len - 1.2);
+    grain(g, rand, x + 1, Math.max(0, y + 0.6), 62, Math.min(h, y + len) - Math.max(0, y) - 1.2, 0.05);
+    // Bevel: a faint light edge at the top and left of each plate.
+    g.fillStyle = 'rgba(170,150,255,0.16)';
+    g.fillRect(x + 1, y + 0.6, 62, 0.5); g.fillRect(x + 1, y + 0.6, 0.5, len - 1.2);
     // Rivets in the corners.
-    g.fillStyle = '#6e60c0';
-    for (const [rx, ry] of [[4, 4], [27, 4], [4, 27], [27, 27]]) g.fillRect(x + rx, y + ry, 1, 1);
-  }
-  // Dim chevrons pointing down-track on two plates.
-  g.strokeStyle = '#8a3ac8'; g.lineWidth = 2; g.lineCap = 'butt'; g.lineJoin = 'miter';
-  for (const [cx, cy] of [[16, 14], [48, 46]]) {
-    g.beginPath(); g.moveTo(cx - 5, cy + 5.5); g.lineTo(cx, cy + 0.5); g.lineTo(cx + 5, cy + 5.5); g.stroke();
-  }
-  // Vent slats on the other two.
+    g.fillStyle = '#4c4290';
+    for (const [rx, ry] of [[5, 5], [58, 5], [5, len - 6], [58, len - 6]]) g.fillRect(x + rx, y + ry, 1, 1);
+  });
+  // One dim chevron pointing down-track, and one set of vent slats.
+  g.strokeStyle = '#5a2a8a'; g.lineWidth = 2; g.lineCap = 'butt'; g.lineJoin = 'miter';
+  g.beginPath(); g.moveTo(25, 39); g.lineTo(32, 32); g.lineTo(39, 39); g.stroke();
   g.fillStyle = '#05030f';
-  for (const [vx, vy] of [[41, 10], [9, 42]]) for (let i = 0; i < 4; i++) g.fillRect(vx, vy + i * 3, 14, 1);
-  // Glowing seams along the tile's edges: bright core, soft halo.
-  g.fillStyle = '#1b6f8f';
-  g.fillRect(0, 0, w, 3); g.fillRect(0, 0, 3, h);
-  g.fillRect(0, h - 1, w, 1); g.fillRect(w - 1, 0, 1, h);
-  g.fillStyle = '#7ff4ff';
-  g.fillRect(0, 1, w, 1); g.fillRect(1, 0, 1, h);
-  // Short dashes of light on the inner seams.
-  g.fillStyle = '#c23ad6';
-  for (let i = 4; i < w; i += 16) { g.fillRect(i, 32, 6, 1); g.fillRect(32, i, 1, 6); }
+  for (let i = 0; i < 4; i++) g.fillRect(87, 72 + i * 3, 18, 1);
+  // One glowing seam per tile, running the way you ride: bright core, soft halo.
+  g.fillStyle = '#134e66';
+  g.fillRect(0, 0, 1.5, h); g.fillRect(w - 1.5, 0, 1.5, h);
+  g.fillStyle = '#5fd0e0';
+  g.fillRect(0, 0, 0.5, h); g.fillRect(w - 0.5, 0, 0.5, h);
+  // A short dash of light on the lane joint between.
+  g.fillStyle = '#9a30ac';
+  g.fillRect(63.4, 8, 1.2, 12);
 }));
 
 // Outside of the pipe: dark hull plates with scattered lit windows.

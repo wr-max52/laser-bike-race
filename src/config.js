@@ -293,7 +293,7 @@ export const FX = {
     STRETCH: 1.2,          // longer front to back, to fit a bike
     HEIGHT: 0.85,          // the bubble's center above the deck
     POP: 0.3,              // seconds to swell into place
-    GLOW: 0.95,
+    GLOW: 0.7,
     SHATTER_TIME: 0.24,    // the bubble blows outward this fast when it saves the rider
     SHATTER_SPEED: 12,     // how fast the shards fly
     SHATTER_SHARDS: 1.7,   // how much larger they are than pickup sparks

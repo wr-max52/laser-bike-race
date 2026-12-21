@@ -343,22 +343,26 @@ export const FX = {
     TIER_WIDTH: 0.22,      // and this much wider
     TIER_FOV: 3,           // and widens the view by this many degrees more
   },
-  // The slipstream zone: a band of light on the deck beside the wall the watched bike is
-  // riding, in the wall's color. It is as wide as SLIP.RANGE and brightest where the gain
-  // is greatest, with a hot strip marking where the gain is nearly full.
-  SLIP_ZONE: {
-    BEHIND: 6,             // meters of band behind the bike
-    AHEAD: 60,             // and ahead of it
-    STEP: 3,               // meters between cross sections
-    GLOW: 0.34,            // brightness of the band at the wall
-    FLOOR: 0.12,           // the faintest any part of the band gets
-    HOT_GAIN: 0.6,         // the hot strip covers where the gain is at least this share of full (about 1.6 m out)
-    HOT_GLOW: 0.5,         // extra brightness inside it
-    EDGE: 0.18,            // width of the line along the outer edge of the band, meters
-    EDGE_GLOW: 0.45,       // and its extra brightness
-    DASH: 6,               // meters from one pulse of light to the next, running up the band
-    DASH_SPEED: 30,        // how fast the pulses run ahead of the bike, m/s
-    FADE: 5,               // how fast the band comes and goes, per second
+  // The slipstream arcs: energy jumping between a bike and the wall it is riding. They
+  // start as one faint arc the moment the bike is in range, and thicken as the gain builds.
+  SLIP_ARC: {
+    FAR: 0.22,             // how much of the arc's strength comes from simply being in range; the rest follows the gain
+    SECOND: 0.3,           // a second arc joins once the gain passes this
+    THIRD: 0.65,           // and a third past this
+    FULL: 0.6,             // past this gain the slipstream is "locked in": the arcs burn white-hot
+    HOT: 0.65,             // how far toward white they go
+    PULSE: 0.5,            // seconds a flash on the bike lasts, on entering range and on locking in
+    PULSE_IN: [0.5, 5],    // that flash's extra brightness and size on entering range
+    PULSE_FULL: [0.9, 9],  // and on locking in
+  },
+  // The slipstream jet: the bike's own exhausts light as the gain builds, short and thin
+  // at the edge of range and growing past a boost's flame right on the wall.
+  SLIP_JET: {
+    FROM: 0.04,            // the jet lights once the gain passes this
+    LENGTH: [0.3, 1.3],    // its length at no gain and at full gain, where a boost's flame is about 1
+    WIDTH: [0.5, 1.1],     // and its width
+    FLICKER: 0.25,         // how much it flutters
+    RATE: 8,               // how fast it grows and shrinks, per second
   },
   // Stacked power-ups change color. One layer wears the pickup's own color (green
   // boost, gold shield); the second and third layers wear these, the same for both.

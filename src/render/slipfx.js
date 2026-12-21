@@ -1,27 +1,18 @@
 // What slipstream looks like. All of it grows with the gain, so the player can feel
 // "near" from "close" without a meter:
-//  - an arc of energy jumping between each slipstreaming bike and the wall it is riding,
+//  - arcs of energy jumping between each slipstreaming bike and the wall it is riding:
+//    one faint arc from the moment the bike is in range, up to three as the gain builds,
+//    white-hot once it is locked in, with a flash on the bike at both of those moments,
 //  - a glow on the bike in the wall's color,
-//  - speed lines rushing past the camera for the bike on screen,
-//  - for the bike on screen, a band of light on the deck beside the wall: as wide as
-//    the slipstream reaches, brightest at the wall where the gain is greatest.
+//  - speed lines rushing past the camera for the bike on screen.
 import * as THREE from 'three';
 import { basisAt } from './world.js';
 import { glowTexture } from './textures.js';
 import { FX, SLIP, TRAIL } from '../config.js';
-import { slipGain, nearestWall } from '../sim/race.js';
 
-// Cross sections of the zone band, and the distances from the wall its columns sit at:
-// the wall itself, the edge of the hot strip (twice, for a crisp step), points on the
-// way out, and the thin line along the edge of range.
-const Z = FX.SLIP_ZONE;
-const ZONE_ROWS = Math.floor((Z.BEHIND + Z.AHEAD) / Z.STEP) + 1;
-// The distance from the wall where the gain falls to HOT_GAIN of full.
-const HOT_D = SLIP.RANGE - (SLIP.RANGE - TRAIL.HALF_WIDTH) * Z.HOT_GAIN ** (1 / SLIP.CURVE);
-const ZONE_D = [TRAIL.HALF_WIDTH, HOT_D, HOT_D, HOT_D + (SLIP.RANGE - HOT_D) * 0.4, SLIP.RANGE - Z.EDGE * 3, SLIP.RANGE - Z.EDGE, SLIP.RANGE - Z.EDGE, SLIP.RANGE];
-// Extra light per column: the hot strip by the wall, and a thin line along the outer edge.
-const ZONE_HOT = [Z.HOT_GLOW, Z.HOT_GLOW, 0, 0, 0, 0, Z.EDGE_GLOW, Z.EDGE_GLOW];
-const ZONE_COLS = ZONE_D.length;
+const V = FX.SLIP_ARC;
+// Where along the bike each of its arcs leaves, meters ahead of its middle.
+const ARC_AT = [0, 0.9, -0.9];
 
 const ARCS = 8, ARC_PTS = 7, LINES = 30, SPARKS = 4;
 const pos = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3();
@@ -65,60 +56,7 @@ export class SlipFx {
     this.streaks = [];
     for (let i = 0; i < LINES; i++) this.streaks.push(this.fresh({}, true));
     this.color = new THREE.Color();
-
-    // The zone band: a grid of ZONE_ROWS cross sections by ZONE_COLS columns, laid on the deck.
-    const zi = [];
-    for (let r = 0; r < ZONE_ROWS - 1; r++) for (let c = 0; c < ZONE_COLS - 1; c++) {
-      const i = r * ZONE_COLS + c;
-      zi.push(i, i + 1, i + ZONE_COLS, i + 1, i + ZONE_COLS + 1, i + ZONE_COLS);
-    }
-    this.zoneGeo = new THREE.BufferGeometry();
-    this.zoneGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ZONE_ROWS * ZONE_COLS * 3), 3));
-    this.zoneGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(ZONE_ROWS * ZONE_COLS * 3), 3));
-    this.zoneGeo.setIndex(zi);
-    this.zone = new THREE.Mesh(this.zoneGeo, new THREE.MeshBasicMaterial({ ...additive, vertexColors: true, side: THREE.DoubleSide, fog: false }));
-    this.zone.frustumCulled = false;
-    this.zone.visible = false;
-    this.group.add(this.zone);
-    this.zoneK = 0;
-    this.zoneT = 0;
-  }
-
-  // The band on the deck beside the wall the watched bike is slipstreaming. Its width is
-  // the whole range, so the rider sees where the gain starts and where it is nearly full.
-  updateZone(race, dt, bike) {
-    const on = !!bike && bike.alive && !bike.air && bike.wallOf !== null && bike.wallDist < SLIP.RANGE;
-    this.zoneK += ((on ? 1 : 0) - this.zoneK) * Math.min(1, dt * Z.FADE);
-    this.zone.visible = this.zoneK > 0.02 && !!bike;
-    if (!this.zone.visible) return;
-    this.zoneT += dt;
-    const owner = race.bikes.find((o) => o.id === bike.wallOf);
-    if (on) { this.zoneColor = owner ? owner.color : '#ffffff'; this.zoneSide = Math.sign(bike.th * race.R - bike.wallX) || 1; }
-    const col = this.color.set(this.zoneColor || '#ffffff');
-    const P = this.zoneGeo.attributes.position.array, C = this.zoneGeo.attributes.color.array;
-    const x = bike.th * race.R, thMax = race.track.thMax, len = Z.BEHIND + Z.AHEAD;
-    for (let r = 0; r < ZONE_ROWS; r++) {
-      const s = bike.s - Z.BEHIND + r * Z.STEP;
-      // The same wall, level with this cross section. Where it has not been laid yet there is no band.
-      const w = on ? nearestWall(race, bike, s, x, SLIP.RANGE * 1.5, bike.s) : null;
-      const there = w && w.id === bike.wallOf;
-      const wx = there ? w.x : x;
-      // Fades in behind the bike and out far ahead, with pulses of light running up it.
-      const u = (r * Z.STEP) / len;
-      const ends = Math.min(1, u * len / Z.BEHIND, (1 - u) * 3);
-      const pulse = 0.75 + 0.25 * Math.sin(((s - this.zoneT * Z.DASH_SPEED) / Z.DASH) * Math.PI * 2);
-      const row = there ? this.zoneK * ends * pulse : 0;
-      for (let c = 0; c < ZONE_COLS; c++) {
-        const d = ZONE_D[c], i = (r * ZONE_COLS + c) * 3;
-        const th = Math.max(-thMax, Math.min(thMax, (wx + this.zoneSide * d) / race.R));
-        basisAt(race.track, s, th, 0.07, pos, null);
-        P[i] = pos.x; P[i + 1] = pos.y; P[i + 2] = pos.z;
-        const g = row * (Math.max(Z.FLOOR, slipGain(d) * Z.GLOW) + ZONE_HOT[c]);
-        C[i] = col.r * g; C[i + 1] = col.g * g; C[i + 2] = col.b * g;
-      }
-    }
-    this.zoneGeo.attributes.position.needsUpdate = true;
-    this.zoneGeo.attributes.color.needsUpdate = true;
+    this.state = new Map();   // bike id -> { near, full, pulse, big }
   }
 
   // A speed line starts far ahead, off to one side, and rushes back past the camera.
@@ -131,46 +69,65 @@ export class SlipFx {
   }
 
   update(race, dt, view, followId) {
-    this.updateZone(race, dt, race.bikes.find((o) => o.id === followId) || null);
     let k = 0;
     let followed = 0;
     for (const bike of race.bikes) {
       if (bike.id === followId && bike.alive) { followed = bike.slip; this.color.set(race.bikes.find((o) => o.id === bike.wallOf)?.color || '#ffffff'); }
-      if (!bike.alive || bike.slip < 0.03 || bike.wallOf === null || k >= ARCS) continue;
+      let st = this.state.get(bike.id);
+      if (!st) this.state.set(bike.id, st = { near: false, full: false, pulse: 99, big: false });
+      // In range: a wall is within reach, whatever the gain has built to yet.
+      const near = bike.alive && !bike.air && bike.wallOf !== null && bike.wallDist < SLIP.RANGE;
+      const reach = near ? (SLIP.RANGE - bike.wallDist) / (SLIP.RANGE - TRAIL.HALF_WIDTH) : 0;
+      // Two moments get a flash on the bike: entering range, and the gain locking in.
+      if (near && !st.near) { st.pulse = 0; st.big = false; }
+      if (bike.slip > V.FULL && !st.full) { st.full = true; st.pulse = 0; st.big = true; }
+      else if (bike.slip < V.FULL - 0.15) st.full = false;
+      st.near = near;
+      st.pulse += dt;
+      if (!bike.alive || bike.wallOf === null || (!near && bike.slip < 0.03)) continue;
       const at = (view && view.get(bike.id)) || bike;
       const owner = race.bikes.find((o) => o.id === bike.wallOf);
-      const arc = this.arcs[k++];
-      // From the bike's flank to the wall beside it, a little above the deck.
-      let up = basisAt(race.track, at.s, at.th, 0, pos, null);
-      a.copy(pos).addScaledVector(n.set(up[0], up[1], up[2]), 0.7);
-      up = basisAt(race.track, at.s, bike.wallX / race.R, 0, pos, null);
-      b.copy(pos).addScaledVector(n.set(up[0], up[1], up[2]), 0.5 + Math.random() * 0.8);
-      const arr = arc.line.geometry.attributes.position.array;
-      const jitter = 0.12 + 0.3 * bike.slip;
-      for (let i = 0; i < ARC_PTS; i++) {
-        const u = i / (ARC_PTS - 1), j = i === 0 || i === ARC_PTS - 1 ? 0 : jitter;
-        arr[i * 3] = a.x + (b.x - a.x) * u + (Math.random() - 0.5) * j;
-        arr[i * 3 + 1] = a.y + (b.y - a.y) * u + (Math.random() - 0.5) * j;
-        arr[i * 3 + 2] = a.z + (b.z - a.z) * u + (Math.random() - 0.5) * j;
+      // How strongly it shows: a little for being in range at all, the rest from the gain.
+      const vis = Math.min(1, V.FAR * reach + (1 - V.FAR) * bike.slip);
+      const count = 1 + (bike.slip > V.SECOND ? 1 : 0) + (bike.slip > V.THIRD ? 1 : 0);
+      for (let c = 0; c < count && k < ARCS; c++) {
+        const arc = this.arcs[k++];
+        // From the bike's flank to the wall beside it, a little above the deck.
+        let up = basisAt(race.track, at.s + ARC_AT[c], at.th, 0, pos, null);
+        a.copy(pos).addScaledVector(n.set(up[0], up[1], up[2]), 0.7);
+        up = basisAt(race.track, at.s + ARC_AT[c], bike.wallX / race.R, 0, pos, null);
+        b.copy(pos).addScaledVector(n.set(up[0], up[1], up[2]), 0.5 + Math.random() * 0.8);
+        const arr = arc.line.geometry.attributes.position.array;
+        const jitter = 0.12 + 0.3 * vis;
+        for (let i = 0; i < ARC_PTS; i++) {
+          const u = i / (ARC_PTS - 1), j = i === 0 || i === ARC_PTS - 1 ? 0 : jitter;
+          arr[i * 3] = a.x + (b.x - a.x) * u + (Math.random() - 0.5) * j;
+          arr[i * 3 + 1] = a.y + (b.y - a.y) * u + (Math.random() - 0.5) * j;
+          arr[i * 3 + 2] = a.z + (b.z - a.z) * u + (Math.random() - 0.5) * j;
+        }
+        arc.line.geometry.attributes.position.needsUpdate = true;
+        arc.line.material.color.set(owner ? owner.color : '#ffffff');
+        if (st.full) arc.line.material.color.lerp(WHITE, V.HOT);
+        // The arc flickers; the closer to the wall, the more it holds.
+        const lit = Math.random() < 0.35 + vis * 0.65;
+        arc.line.material.opacity = lit ? 0.35 + 0.65 * vis : 0;
+        arc.line.visible = true;
+        arc.sparks.forEach((sp) => {
+          const i = 1 + Math.floor(Math.random() * (ARC_PTS - 2));
+          sp.position.set(arr[i * 3], arr[i * 3 + 1], arr[i * 3 + 2]);
+          sp.material.color.copy(arc.line.material.color);
+          sp.material.opacity = lit ? 0.5 + 0.5 * vis : 0;
+          sp.scale.setScalar(0.35 + 0.9 * vis * Math.random());
+        });
+        // The glow on the bike belongs to its first arc, and carries the flash.
+        arc.glow.visible = c === 0;
+        if (c > 0) continue;
+        const flash = Math.max(0, 1 - st.pulse / V.PULSE) ** 2, [fo, fs] = st.big ? V.PULSE_FULL : V.PULSE_IN;
+        arc.glow.position.copy(a);
+        arc.glow.material.color.copy(arc.line.material.color);
+        arc.glow.material.opacity = Math.min(1, 0.12 + 0.4 * vis + flash * fo);
+        arc.glow.scale.setScalar(1.5 + 3 * vis + flash * fs);
       }
-      arc.line.geometry.attributes.position.needsUpdate = true;
-      arc.line.material.color.set(owner ? owner.color : '#ffffff');
-      // The arc flickers; the closer to the wall, the more it holds.
-      const lit = Math.random() < 0.35 + bike.slip * 0.65;
-      arc.line.material.opacity = lit ? 0.35 + 0.65 * bike.slip : 0;
-      arc.line.visible = true;
-      arc.sparks.forEach((sp, q) => {
-        const i = 1 + Math.floor(Math.random() * (ARC_PTS - 2));
-        sp.position.set(arr[i * 3], arr[i * 3 + 1], arr[i * 3 + 2]);
-        sp.material.color.copy(arc.line.material.color);
-        sp.material.opacity = lit ? 0.5 + 0.5 * bike.slip : 0;
-        sp.scale.setScalar(0.35 + 0.9 * bike.slip * Math.random());
-      });
-      arc.glow.position.copy(a);
-      arc.glow.material.color.copy(arc.line.material.color);
-      arc.glow.material.opacity = 0.12 + 0.4 * bike.slip;
-      arc.glow.scale.setScalar(1.5 + 3 * bike.slip);
-      arc.glow.visible = true;
     }
     for (; k < ARCS; k++) this.arcs[k].line.visible = this.arcs[k].glow.visible = false;
 

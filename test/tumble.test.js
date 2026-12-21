@@ -1,4 +1,4 @@
-// Run with `npm test`. Wreckage is looks only, but it must stay in the pipe.
+// Run with `npm test`. Wreckage is looks only: it stays on the deck or leaves over a lip.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newPiece, stepPiece, reach } from '../src/render/tumble.js';
@@ -30,15 +30,31 @@ test('a thrown piece bounces, slides to a stop and stays on the deck', () => {
   assert.ok(Math.abs(p.y - 0.35) < 0.02, `it lies on its side (${p.y} off the deck)`);
 });
 
-test('a piece thrown hard at the wall never passes the lip and ends up low in the pipe', () => {
+test('a piece thrown gently up the wall comes back and ends up low in the pipe', () => {
   for (const side of [-1, 1]) {
-    const p = newPiece({ s: 900, x: side * 6, y: 0.5, vs: 20, vx: side * 30, vy: 12, spin: [-6, 3, -4], half: [0.3, 0.3, 0.5], seed: 11 });
+    const p = newPiece({ s: 900, x: side * 6, y: 0.5, vs: 20, vx: side * 6, vy: 6, spin: [-6, 3, -4], half: [0.3, 0.3, 0.5], seed: 11 });
     const { lowest, widest, stopped } = fly(p, 12);
     const edge = thMax * R;
+    assert.ok(!p.off, 'it stayed on the track');
     assert.ok(widest < edge, `it stayed inside the lips (${widest} of ${edge})`);
     assert.ok(lowest > -1e-6);
     assert.ok(stopped !== null, 'it came to rest');
     assert.ok(Math.abs(p.x) < edge * 0.5, `it slid back down the wall (${p.x})`);
+  }
+});
+
+test('a piece thrown hard at the wall goes over the lip and leaves the track for good', () => {
+  for (const side of [-1, 1]) {
+    const p = newPiece({ s: 900, x: side * 6, y: 0.5, vs: 20, vx: side * 30, vy: 12, spin: [-6, 3, -4], half: [0.3, 0.3, 0.5], seed: 11 });
+    const { stopped, bounces } = fly(p, 2);
+    assert.ok(p.off, 'it went over the side');
+    assert.ok(Math.abs(p.x) > thMax * R && p.x * side > 0, `past the lip it was thrown at (${p.x})`);
+    assert.equal(stopped, null, 'it never comes to rest on the deck');
+    assert.equal(bounces, 0, 'it met no deck on the way');
+    // Its numbers are left as they were when it went, for whoever draws the fall.
+    const left = [p.s, p.x, p.y, p.vs, p.vx, p.vy];
+    fly(p, 2);
+    assert.deepEqual([p.s, p.x, p.y, p.vs, p.vx, p.vy], left);
   }
 });
 

@@ -52,10 +52,11 @@ export class ChaseCam {
     this.camera.lookAt(this.look);
   }
 
-  // Hold still and watch a point (used for a moment after a wreck).
+  // Hold still and watch a point (used for a moment after a wreck), zooming in on it
+  // when it is thrown a long way off.
   watch(point, dt) {
-    this.lens(1);
     this.look.lerp(point, 1 - Math.exp(-dt * 5));
+    this.zoomTo(Math.min(WRECKS.WATCH_ZOOM, Math.max(1, this.pos.distanceTo(this.look) / WRECKS.WATCH_DIST)), dt);
     this.camera.position.copy(this.pos);
     this.camera.up.copy(this.up);
     this.camera.lookAt(this.look);
@@ -71,9 +72,21 @@ export class ChaseCam {
     base.set(...P).addScaledVector(n, height);
   }
 
+  // Beside a rider who has gone over the lip: behind them, above them and out past
+  // the side of the pipe, where nothing on the track gets in the way.
+  beside(track, w, c) {
+    frameAt(track, w.s, f);
+    const side = w.x > 0 ? 1 : -1;
+    up.set(...f.u);
+    base.copy(w.pos).addScaledVector(up, c.OFF_UP);
+    for (let i = 0; i < 3; i++) base.setComponent(i, base.getComponent(i) - f.t[i] * c.OFF_BACK + f.r[i] * side * c.OFF_OUT);
+  }
+
   // The film of your own wreck: a low shot from up the track as the wreckage comes at
-  // you, an orbit around it, then a pull back and up. `w` is where the wreckage is
-  // ({ pos, s, x }) and `t` the seconds since the wreck.
+  // you, an orbit around it, then a pull back and up. The view stays on the rider: it
+  // pans with them and zooms in as they get further away, and if they go over the lip
+  // it flies along beside them over the edge, then lets them fall away. `w` is where the rider is
+  // ({ pos, s, x, spread, off }) and `t` the seconds since the wreck.
   wreckShot(track, R, w, t, dt, c = WRECKS.CINE) {
     if (!this.cine || t < this.cine.t) {
       this.cine = { s: w.s, x: w.x, side: w.x > 0 ? -1 : 1, shot: 0 };
@@ -81,10 +94,22 @@ export class ChaseCam {
     }
     const cine = this.cine;
     cine.t = t;
-    this.lens(c.ZOOM);
-    const shot = t < c.ORBIT_AT ? 1 : t < c.PULL_AT ? 2 : 3;
+    const shot = w.off ? 4 : t < c.ORBIT_AT ? 1 : t < c.PULL_AT ? 2 : 3;
     let roll = 0;
-    if (shot === 1) {
+    if (shot === 4) {
+      if (cine.shot !== 4) {
+        this.beside(track, w, c);
+        cine.off = t;
+        cine.last = w.pos.clone();
+      } else {
+        // The camera travels with the rider at first, then eases to a stop and
+        // watches them go: from there it only turns and zooms.
+        const k = 1 - Math.min(1, Math.max(0, (t - cine.off - c.OFF_HOLD) / c.OFF_EASE));
+        base.copy(this.pos).addScaledVector(T.copy(w.pos).sub(cine.last), k * k * (3 - 2 * k));
+        up.copy(this.up);
+        cine.last.copy(w.pos);
+      }
+    } else if (shot === 1) {
       this.stand(track, R, cine.s + c.LOW_AHEAD, cine.x + cine.side * c.LOW_SIDE, c.LOW_HEIGHT);
       roll = 0.14 * cine.side;
     } else if (shot === 2) {
@@ -102,7 +127,8 @@ export class ChaseCam {
     cine.shot = shot;
     this.pos.copy(base);
     this.up.copy(up);
-    this.look.lerp(w.pos, cut ? 1 : 1 - Math.exp(-dt * 9));
+    this.look.lerp(w.pos, cut ? 1 : 1 - Math.exp(-dt * (shot === 4 ? 18 : 9)));
+    this.zoomTo(Math.min(c.ZOOM_MAX, c.ZOOM * Math.max(1, this.pos.distanceTo(w.pos) / c.ZOOM_DIST)), cut ? Infinity : dt, c.ZOOM_RATE);
     this.jolt = (this.jolt || 0) * Math.exp(-dt * 7);
     this.camera.position.copy(this.pos);
     if (this.jolt > 0.01) {
@@ -113,6 +139,11 @@ export class ChaseCam {
     this.camera.up.copy(this.up);
     this.camera.lookAt(this.look);
     if (roll) this.camera.rotateZ(roll);
+  }
+
+  // Ease the lens toward `zoom`.
+  zoomTo(zoom, dt, rate = 4) {
+    this.lens(this.camera.zoom + (zoom - this.camera.zoom) * (1 - Math.exp(-dt * rate)));
   }
 
   lens(zoom) {

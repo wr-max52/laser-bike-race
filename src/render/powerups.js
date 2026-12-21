@@ -312,8 +312,9 @@ function flameGeometry(look) {
   return soup.build();
 }
 
-// The shield bubble: bright at the rim like a soap bubble, with a honeycomb skin and
-// a band of light that keeps sweeping over it. It is mixed part solid, part added
+// The shield bubble: bright at the rim like a soap bubble, with a faint honeycomb skin
+// and a band of light that keeps sweeping over it. The middle stays nearly clear so
+// the rider can see the track through it. It is mixed part solid, part added
 // light, so the rim still shows against a bright sky.
 const BUBBLE_VERT = `
 varying vec3 vN; varying vec3 vV; varying vec2 vUv; varying float vY;
@@ -329,12 +330,12 @@ uniform vec3 uColor; uniform vec3 uHot; uniform sampler2D uMap;
 uniform float uTime; uniform float uOpacity; uniform float uFlash;
 varying vec3 vN; varying vec3 vV; varying vec2 vUv; varying float vY;
 void main() {
-  float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.2);
+  float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 3.4);
   float hex = texture2D(uMap, vUv * vec2(10.0, 5.0) + vec2(uTime * 0.04, 0.0)).r;
   float band = pow(0.5 + 0.5 * sin(vY * 3.2 - uTime * 4.5), 10.0);
-  float a = rim * 1.1 + hex * (0.2 + 0.7 * rim + 0.9 * band) + 0.05 + uFlash * 0.2;
+  float a = rim * 0.9 + hex * (0.07 + 0.6 * rim + 0.3 * band) + 0.01 + uFlash * 0.2;
   vec3 col = mix(uColor, uHot, clamp(rim * rim + band * hex + uFlash * 0.6, 0.0, 1.0)) * a * ${FX.SHIELD.GLOW.toFixed(2)};
-  gl_FragColor = vec4(col * uOpacity, clamp(a * 0.45, 0.0, 0.8) * uOpacity);
+  gl_FragColor = vec4(col * uOpacity, clamp(a * 0.3, 0.0, 0.6) * uOpacity);
 }`;
 
 const backOut = (t) => { const u = t - 1; return 1 + 2.7 * u * u * u + 1.7 * u * u; };

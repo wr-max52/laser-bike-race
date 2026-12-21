@@ -275,6 +275,16 @@ export function bump() {
   tone({ type: 'sine', f: 90, f2: 50, d: 0.1, vol: 0.3 });
 }
 
+// Unstable after a bump: a short, low double buzz. Quiet, as it can come often.
+export function unstable() {
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  for (const at of [0, 0.13]) {
+    tone({ t: t + at, type: 'sawtooth', f: 132, f2: 120, d: 0.09, vol: 0.16, lp: 900 });
+    tone({ t: t + at, type: 'square', f: 66, d: 0.09, vol: 0.1, lp: 600 });
+  }
+}
+
 // Something rushes past: another bike, or a roadblock you only just missed.
 export function whoosh(pan = 0, vol = 0.5) {
   if (!ctx) return;

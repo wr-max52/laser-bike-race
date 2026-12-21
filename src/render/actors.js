@@ -10,7 +10,7 @@ import { Blasts } from './blast.js';
 import { PowerupFx } from './powerups.js';
 import { Wreckage } from './wreckage.js';
 import { Sparks } from './sparks.js';
-import { FX } from '../config.js';
+import { FX, BUMP } from '../config.js';
 
 const head = { s: 0, x: 0, t: 0 };
 
@@ -99,11 +99,13 @@ export class Actors {
         model.root.quaternion.copy(quat);
         // Lean and nose-up ease toward their targets, so a bump or a landing
         // doesn't snap the bike over in one frame.
+        // An unstable bike rocks from side to side, less as it steadies.
+        const rock = b.unstable > 0 ? Math.sin(time * BUMP.WOBBLE_RATE + model.root.id) * BUMP.WOBBLE * Math.min(1, b.unstable / 0.6) : 0;
         const lean = -at.om * 0.22, pitch = b.air ? Math.min(0.5, b.airTime * 1.2) : 0;
         if (a.lean === null) { a.lean = lean; a.pitch = pitch; }
         a.lean += (lean - a.lean) * ease;
         a.pitch += (pitch - a.pitch) * ease;
-        model.lean.rotation.z = a.lean;
+        model.lean.rotation.z = a.lean + rock;
         model.lean.rotation.x = a.pitch;
         if (model.hover) model.lean.position.y = 0.06 + Math.sin(time * 5 + model.root.id) * 0.05;
         spinWheels(model, b.v * dtFrame);

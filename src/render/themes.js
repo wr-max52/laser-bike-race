@@ -5,7 +5,9 @@ import { canvasTex, rng, grain, once, deckTexture, hullTexture, hazardTexture, n
 // Draws something that must tile, by repeating it across the canvas edges.
 const wrapped = (w, h, draw) => { for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) draw(dx, dy); };
 
-// ---------- Riding surfaces (one tile is about 4 m across and 7 m along) ----------
+// ---------- Riding surfaces ----------
+// One tile is about 4 m across and 7 m along, unless the theme's `deckTile` says how
+// many tiles fit across the pipe and how many meters one runs along it.
 const hexDeck = () => once('deck-hex', () => canvasTex(64, 64, (g, w, h) => {
   g.fillStyle = '#03121a';
   g.fillRect(0, 0, w, h);
@@ -31,63 +33,66 @@ const hexDeck = () => once('deck-hex', () => canvasTex(64, 64, (g, w, h) => {
   for (let y = 4; y < h; y += 16) g.fillRect(0, y, 1, 7);
 }));
 
-const chromeDeck = () => once('deck-chrome', () => canvasTex(64, 64, (g, w, h) => {
+// The two below are drawn two lanes wide and 14 m long (see `deckTile`), so their
+// lane lines and seams come half as often as a 64 × 64 tile would put them.
+const chromeDeck = () => once('deck-chrome', () => canvasTex(128, 128, (g, w, h) => {
   const rand = rng(52);
-  // Bands of sky and ground reflected in polished steel.
+  // Bands of sky and ground reflected in polished steel, kept below mid grey so the
+  // bikes and the neon stay the brightest things on screen.
   const grad = g.createLinearGradient(0, 0, w, 0);
-  for (const [at, col] of [[0, '#2c3540'], [0.16, '#56677a'], [0.28, '#8fa5ba'], [0.34, '#4a5868'], [0.6, '#2a323c'], [0.82, '#647a90'], [1, '#2c3540']]) grad.addColorStop(at, col);
+  for (const [at, col] of [[0, '#222a33'], [0.18, '#3f4c5b'], [0.3, '#687a90'], [0.38, '#384451'], [0.62, '#20272f'], [0.82, '#4a596b'], [1, '#222a33']]) grad.addColorStop(at, col);
   g.fillStyle = grad;
   g.fillRect(0, 0, w, h);
   // Brushed along the direction you ride.
-  g.save(); g.transform(0, 1, 1, 0, 0, 0); grain(g, rand, 0, 0, h, w, 0.2); g.restore();
-  // Plank seams.
-  g.fillStyle = '#0a0d12';
-  g.fillRect(31.5, 0, 1, h); g.fillRect(0, 0, w, 1); g.fillRect(32, 32, 32, 1);
-  g.fillStyle = 'rgba(255,255,255,0.4)';
-  g.fillRect(32.5, 0, 0.5, h); g.fillRect(0, 1, w, 0.5); g.fillRect(32, 33, 32, 0.5);
-  g.fillStyle = '#cfdcec';
-  for (const [x, y] of [[4, 5], [27, 5], [36, 5], [59, 5], [36, 37], [59, 37], [4, 59], [27, 59], [36, 28], [59, 28], [36, 59], [59, 59]]) g.fillRect(x, y, 1, 1);
-  // Diamond tread on the left plank.
-  g.fillStyle = 'rgba(210,230,255,0.3)';
-  for (let y = 12; y < 54; y += 6) for (let x = 7 + ((y / 6) & 1) * 3; x < 26; x += 6) {
-    g.beginPath(); g.moveTo(x, y - 1.6); g.lineTo(x + 1, y); g.lineTo(x, y + 1.6); g.lineTo(x - 1, y); g.fill();
-  }
-  // A hot seam between tiles and teal marker dashes.
-  g.fillStyle = '#7a3410'; g.fillRect(0, 0, 2.5, h);
-  g.fillStyle = '#ff8a3c'; g.fillRect(0.7, 0, 1, h);
-  g.fillStyle = '#3af0e0';
-  for (let y = 6; y < h; y += 32) g.fillRect(31.2, y, 1.6, 8);
+  g.save(); g.transform(0, 1, 1, 0, 0, 0); grain(g, rand, 0, 0, h, w, 0.11); g.restore();
+  // Two planks, one per lane. Their end joints are staggered like floorboards.
+  g.fillStyle = '#080b10';
+  g.fillRect(63.5, 0, 1, h); g.fillRect(0, 0, 64, 0.8); g.fillRect(64, 64, 64, 0.8);
+  g.fillStyle = 'rgba(255,255,255,0.22)';
+  g.fillRect(64.5, 0, 0.4, h); g.fillRect(0, 0.8, 64, 0.4); g.fillRect(64, 64.8, 64, 0.4);
+  // A pair of rivets at each end joint.
+  g.fillStyle = '#93a3b6';
+  for (const [x, y] of [[8, 4], [56, 4], [8, 124], [56, 124], [72, 60], [120, 60], [72, 68], [120, 68]]) g.fillRect(x, y, 1, 1);
+  // One hot seam per tile, and one teal marker dash on the plank joint between.
+  g.fillStyle = '#5c260c'; g.fillRect(0, 0, 2, h);
+  g.fillStyle = '#f07a30'; g.fillRect(0.6, 0, 0.8, h);
+  g.fillStyle = '#2fd0c2'; g.fillRect(63.3, 20, 1.4, 14);
 }));
 
-const asphaltDeck = () => once('deck-asphalt', () => canvasTex(64, 64, (g, w, h) => {
+const asphaltDeck = () => once('deck-asphalt', () => canvasTex(128, 128, (g, w, h) => {
   const rand = rng(64);
   g.fillStyle = '#0c0d13';
   g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 1400; i++) {
-    g.fillStyle = rand() < 0.6 ? `rgba(200,205,230,${0.03 + rand() * 0.08})` : `rgba(0,0,0,${0.2 + rand() * 0.3})`;
-    g.fillRect(rand() * w, rand() * h, 0.4 + rand() * 0.6, 0.4 + rand() * 0.6);
+  for (let i = 0; i < 9000; i++) {
+    g.fillStyle = rand() < 0.6 ? `rgba(200,205,230,${0.03 + rand() * 0.06})` : `rgba(0,0,0,${0.2 + rand() * 0.3})`;
+    g.fillRect(rand() * w, rand() * h, 0.25 + rand() * 0.4, 0.25 + rand() * 0.4);
+  }
+  // Tyre wear: a slightly paler band down the middle of each lane.
+  for (const x of [32, 96]) {
+    const worn = g.createLinearGradient(x - 16, 0, x + 16, 0);
+    worn.addColorStop(0, 'rgba(120,125,150,0)'); worn.addColorStop(0.5, 'rgba(120,125,150,0.07)'); worn.addColorStop(1, 'rgba(120,125,150,0)');
+    g.fillStyle = worn; g.fillRect(x - 16, 0, 32, h);
   }
   // Tar repairs.
-  g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = 0.7;
-  for (let i = 0; i < 4; i++) {
+  g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = 0.7;
+  for (let i = 0; i < 5; i++) {
     let x = rand() * w, y = rand() * h;
     g.beginPath(); g.moveTo(x, y);
     for (let k = 0; k < 5; k++) { x += (rand() - 0.5) * 9; y += 3 + rand() * 5; g.lineTo(x, y); }
     g.stroke();
   }
-  // Painted direction arrow in one lane.
-  g.fillStyle = '#4a4f62';
-  g.beginPath(); g.moveTo(16, 36); g.lineTo(21, 43); g.lineTo(17.5, 43); g.lineTo(17.5, 56); g.lineTo(14.5, 56); g.lineTo(14.5, 43); g.lineTo(11, 43); g.fill();
+  // One faded direction arrow, in one lane.
+  g.fillStyle = '#343848';
+  g.beginPath(); g.moveTo(32, 70); g.lineTo(38, 79); g.lineTo(34, 79); g.lineTo(34, 100); g.lineTo(30, 100); g.lineTo(30, 79); g.lineTo(26, 79); g.fill();
   // A drain grate in the other.
-  g.fillStyle = '#1e202a'; g.fillRect(42, 12, 12, 9);
-  g.fillStyle = '#000'; for (let i = 0; i < 4; i++) g.fillRect(43, 13.5 + i * 2, 10, 0.9);
-  // Lane paint: a solid edge line and a dashed center line.
-  g.fillStyle = '#8d93a8'; g.fillRect(0, 0, 1.2, h);
-  g.fillStyle = '#c9a21a'; g.fillRect(31.2, 4, 1.6, 24);
-  // Expansion joint and cat's-eye reflectors.
-  g.fillStyle = '#000'; g.fillRect(0, 0, w, 0.9);
-  g.fillStyle = '#29c8ff'; g.fillRect(0, 30, 1.2, 1.6);
-  g.fillStyle = '#ff3355'; g.fillRect(31.2, 44, 1.6, 1.6);
+  g.fillStyle = '#1a1c25'; g.fillRect(90, 18, 12, 9);
+  g.fillStyle = '#000'; for (let i = 0; i < 4; i++) g.fillRect(91, 19.5 + i * 2, 10, 0.9);
+  // Lane paint: one long yellow dash per tile, and a thin worn line between.
+  g.fillStyle = '#b08e18'; g.fillRect(-0.8, 8, 1.6, 44); g.fillRect(w - 0.8, 8, 1.6, 44);
+  g.fillStyle = '#5d6274'; g.fillRect(63.6, 0, 0.8, h);
+  // Expansion joint and one cat's-eye reflector.
+  g.fillStyle = 'rgba(0,0,0,0.8)'; g.fillRect(0, 0, w, 0.8);
+  g.fillStyle = '#29c8ff'; g.fillRect(63.3, 96, 1.4, 1.6);
 }));
 
 const basaltDeck = () => once('deck-basalt', () => canvasTex(64, 64, (g, w, h) => {
@@ -495,7 +500,7 @@ export const THEMES = [
   {
     id: 'coast', name: 'CHROME COAST', tag: 'Steel on the sand', accent: '#ff8a3c',
     bg: '#1a0a3a', fog: ['#5a2458', 70, 480], ambient: '#ffd0b0',
-    deck: chromeDeck, pipe: ['#ffffff', '#ffb890'],
+    deck: chromeDeck, deckTile: [4, 14], pipe: ['#ffffff', '#ffb890'],
     hull: () => plates('chrome', 32, { base: '#0c1016', plate: [58, 68, 82], vary: 30, hi: 'rgba(255,255,255,0.45)', lights: ['#ff8a3c', '#7ff4ff', '#ffffff'], band: '#8a4420' }),
     hullTint: '#ffffff', gateTint: '#ffffff',
     rail: '#ff8a3c', cap: '#fff0d6', guide: '#3af0e0',
@@ -515,7 +520,7 @@ export const THEMES = [
   {
     id: 'city', name: 'NEON DISTRICT', tag: 'Midnight skyline', accent: '#ffe600',
     bg: '#03040c', fog: ['#141028', 60, 460], ambient: '#a0b0ff',
-    deck: asphaltDeck, pipe: ['#d0d8f0', '#ffe08a'],
+    deck: asphaltDeck, deckTile: [4, 14], pipe: ['#d0d8f0', '#ffe08a'],
     hull: () => plates('city', 33, { base: '#050608', plate: [24, 26, 32], hi: 'rgba(200,210,255,0.16)', lights: ['#ffd27a', '#ffd27a', '#ff3355', '#7ff4ff'], band: '#4a4020' }),
     hullTint: '#c8ccdc', gateTint: '#d8dcec',
     rail: '#ffe600', cap: '#fff8c0', guide: '#ff3355',

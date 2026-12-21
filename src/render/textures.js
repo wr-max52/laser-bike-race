@@ -50,7 +50,7 @@ const cache = {};
 export const once = (key, make) => (cache[key] ??= make());
 
 // Riding surface: station deck plating with glowing seams. One tile is about
-// 4 m across and 7 m along the track; "up" on the canvas is the way you ride.
+// 4 m across and 7 m along the track (a theme's `deckTile` can change that); "up" on the canvas is the way you ride.
 export const deckTexture = () => once('deck', () => canvasTex(64, 64, (g, w, h) => {
   const rand = rng(11);
   g.fillStyle = '#0b0722';

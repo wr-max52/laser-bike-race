@@ -16,6 +16,7 @@ export const RACE = {
   DURATION: 60,            // seconds of racing
   TICK: 1 / 60,            // fixed simulation step
   START_S: 30,             // where the start grid sits along the track
+  GRID_SPREAD: 0.8,        // the grid runs this far each side of the bottom (radians); who gets which spot is random every race
 };
 
 export const TRACK = {
@@ -51,8 +52,8 @@ export const BIKE = {
   SPEED_END: 64,           // base speed ramps up over the race
   SPEED_RESPONSE: 2.5,     // how fast speed moves toward its target
   GRAVITY: 24,             // pulls a hopping or jumping bike back onto the deck; it no longer pulls along the deck
-  SLOPE: 0.63,             // how much the wall's slope weakens steering up it and strengthens steering down it
-  GRIP: 6,                 // extra sideways friction with the controls let go, so a bike holds its line
+  SLOPE: 0.45,             // how much the wall's slope weakens steering up it and strengthens steering down it
+  GRIP: 6.8,               // extra sideways friction with the controls let go, so a bike holds its line
   STEER: 38,               // lateral acceleration from holding left or right
   LATERAL_DAMP: 1.3,       // lateral friction
   LAUNCH_KEEP: 0.85,       // share of lateral speed kept when flying off the lip

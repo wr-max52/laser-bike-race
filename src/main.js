@@ -613,7 +613,7 @@ onTap(() => {
 });
 
 // Dev server only: lets a test script reach the running race. Left out of the build.
-if (import.meta.env.DEV) { window.__race = () => race; window.__world = () => world; window.__preview = () => preview; window.__actors = () => actors; window.__slipFx = () => slipFx;
+if (import.meta.env.DEV) { window.__race = () => race; window.__world = () => world; window.__preview = () => preview; window.__actors = () => actors;
   // A still of the track from off the bike: stand `back` meters before s, `up` above the
   // pipe's axis and `side` to the right of it, and look at the axis `ahead` meters on.
   window.__look = (s, back, up, side, ahead) => {

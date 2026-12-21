@@ -133,8 +133,19 @@ export class Actors {
           pos.addScaledVector(backV, FX.SPARKS.BEHIND);
           this.sparks.emit(b.id, dtFrame, pos, upV, backV);
         }
-        model.flame.visible = b.boost > 0;
-        if (model.flame.visible) for (const fl of model.flame.children) fl.scale.z = 0.7 + Math.random() * 0.6;
+        // The exhausts burn at full length on a boost. In a slipstream they light as a
+        // smaller jet that grows with the gain, so the rider sees the push build.
+        const J = FX.SLIP_JET;
+        const jet = b.boost > 0 ? 1 : b.slip > J.FROM ? b.slip : 0;
+        a.jet = (a.jet || 0) + (jet - (a.jet || 0)) * Math.min(1, dtFrame * J.RATE);
+        model.flame.visible = b.boost > 0 || a.jet > 0.02;
+        if (model.flame.visible) {
+          const boosting = b.boost > 0;
+          const len = boosting ? 1 : J.LENGTH[0] + (J.LENGTH[1] - J.LENGTH[0]) * a.jet;
+          const wide = boosting ? 1 : J.WIDTH[0] + (J.WIDTH[1] - J.WIDTH[0]) * a.jet;
+          const flick = boosting ? 0.6 : J.FLICKER;
+          for (const fl of model.flame.children) fl.scale.set(wide, wide, len * (1 - flick / 2 + Math.random() * flick));
+        }
       }
       if (a.wasAlive && !b.alive) {
         this.explode(model.root.position.clone(), model.color, model.root.quaternion, a.wreck);

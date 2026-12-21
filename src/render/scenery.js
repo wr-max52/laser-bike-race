@@ -83,9 +83,9 @@ export function buildSky(theme) {
     spin = wheel;
   } else if (kind === 'veil') {
     // Newborn stars burning inside the gas.
-    place(sprite(glowTexture(), 240, 240, '#fff2d8', true), -0.5, 0.35, -1, 860);
-    place(sprite(glowTexture(), 120, 120, '#9ffff0', true), 0.8, -0.3, -0.6, 860);
-    place(sprite(glowTexture(), 90, 90, '#ff9ad8', true), 0.3, 0.6, 0.8, 860);
+    place(sprite(glowTexture(), 240, 240, '#998f7e', true), -0.5, 0.35, -1, 860);
+    place(sprite(glowTexture(), 120, 120, '#5f9990', true), 0.8, -0.3, -0.6, 860);
+    place(sprite(glowTexture(), 90, 90, '#995c82', true), 0.3, 0.6, 0.8, 860);
     place(sprite(moonTexture(), 44, 44, '#b8fff0'), 0.6, 0.4, -0.9, 840);
   } else if (kind === 'coast') {
     place(sprite(glowTexture(), 520, 300, '#ff7a4a', true), 0, 0.1, -1, 870);

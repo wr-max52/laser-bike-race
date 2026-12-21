@@ -179,7 +179,7 @@ export class Actors {
       // Walls fade in over the first ~10 m behind the bike, so the one right in front
       // of the chase camera doesn't fill the screen.
       const head = b.alive ? Math.min(1, Math.max(0, (at.s - s - 1.5) / 10)) : 1;
-      const fade = Math.pow(Math.max(0, 1 - age / TRAIL.LIFE), 0.6) * (top ? 0.8 : 0.13) * head;
+      const fade = Math.pow(Math.max(0, 1 - age / race.bet.wallLife), 0.6) * (top ? 0.8 : 0.13) * head;
       if (style) { style(styled, base, s, race.t, top); c = styled; }
       const white = top && !(style && style.pure) ? 0.25 * fade : 0;
       colArr[k] = c.r * fade + white;

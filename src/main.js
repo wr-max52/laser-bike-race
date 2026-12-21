@@ -9,7 +9,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { ECONOMY, RACE, COLORS, BOT_NAMES, INPUT, HOP, FINISH, PICKUPS, FX, SLIP, SHOP, SHOP_KINDS, WRECKS, BUMP } from './config.js';
+import { ECONOMY, RACE, COLORS, BOT_NAMES, INPUT, HOP, FINISH, PICKUPS, FX, SLIP, SHOP, SHOP_KINDS, WRECKS, BUMP, BETS, betFor } from './config.js';
 import { createRace, step, aliveCount } from './sim/race.js';
 import { createBrain, botInput } from './sim/bot.js';
 import { mulberry32 } from './sim/rng.js';
@@ -41,6 +41,8 @@ const wallet = {
 };
 const shop = createShop(localStorage);
 let colorIndex = Math.min(COLORS.length - 1, Number(localStorage.getItem('lbr.color')) || 0);
+// The bet the player has picked in the garage, remembered. It sets the ante and the pickup mix.
+let bet = betFor(Number(localStorage.getItem('lbr.bet')) || ECONOMY.ANTE);
 
 // ---------- Renderer ----------
 // Phones have very dense screens and much less graphics power than a laptop. They
@@ -243,7 +245,7 @@ function pickBots(rand, playerColor) {
 }
 
 function setupRace(seed, racers) {
-  race = createRace({ seed, racers });
+  race = createRace({ seed, racers, bet: bet.ante });
   const rand = mulberry32(seed + 7);
   brains = {};
   for (const r of racers) if (r.isBot) brains[r.id] = createBrain(r.skill, rand);
@@ -286,13 +288,13 @@ function startDemo(nextTrack = false) {
 // `choice` is a track id, or 'random'. "Race again" repeats the same choice.
 let lastChoice = 'random';
 function startRace(choice = lastChoice) {
-  if (wallet.balance < ECONOMY.ANTE) return;
+  if (wallet.balance < bet.ante) return;
   lastChoice = choice;
   applyTheme(choice === 'random' ? randomTheme(mode === 'results' ? theme : null) : themeById(choice));
   sfx.initAudio();
   // Tilt was left on last time: turn it back on (this tap lets iPhone ask permission).
   if (tiltSupported() && tiltWanted() && !tiltActive()) enableTilt().then(renderTilt);
-  wallet.balance = wallet.balance - ECONOMY.ANTE; // pressing Start places the bet
+  wallet.balance = wallet.balance - bet.ante; // pressing Start places the bet
   const seed = (Math.random() * 1e9) | 0;
   const rand = mulberry32(seed);
   const you = { id: PLAYER, name: 'YOU', color: COLORS[colorIndex].hex, isBot: false };
@@ -303,7 +305,7 @@ function startRace(choice = lastChoice) {
   lastTick = null;
   sfx.musicScene('countdown');
   show('hud');
-  $('hud-bet').textContent = fmt(ECONOMY.ANTE);
+  $('hud-bet').textContent = fmt(bet.ante);
   $('hud-rider').textContent = COLORS[colorIndex].model;
   $('hud').style.setProperty('--pick', COLORS[colorIndex].hex);
   banner(`${theme.name}<small>${theme.tag}</small>`, 2.6);
@@ -393,12 +395,12 @@ function renderTracks() {
     const b = document.createElement('button');
     b.className = 'track-card';
     b.style.setProperty('--c', t.accent);
-    b.disabled = wallet.balance < ECONOMY.ANTE;
+    b.disabled = wallet.balance < bet.ante;
     b.innerHTML = `${thumbs ? `<img alt="" src="${thumbs[t.id]}" />` : '<i class="thumb-wait"></i>'}<b>${t.name}</b><span>${t.tag}</span>`;
     b.onclick = () => startRace(t.id);
     list.appendChild(b);
   }
-  for (const el of document.querySelectorAll('.ante')) el.textContent = fmt(ECONOMY.ANTE);
+  for (const el of document.querySelectorAll('.ante')) el.textContent = fmt(bet.ante);
 }
 
 function renderMenu() {
@@ -425,9 +427,32 @@ function renderMenu() {
     d.onclick = () => pickColor(i);
     sw.appendChild(d);
   });
-  for (const el of document.querySelectorAll('.ante')) el.textContent = fmt(ECONOMY.ANTE);
+  for (const el of document.querySelectorAll('.ante')) el.textContent = fmt(bet.ante);
   dressButton('start', 'RANDOM TRACK');
-  $('pick-track').classList.toggle('hidden', mainButton(bal).action === 'refill');
+  $('pick-track').classList.toggle('hidden', mainButton(bal, bet.ante).action === 'refill');
+  renderBets();
+}
+
+// The bet picker: one button per bet, and a line saying what that bet puts on the track.
+function renderBets() {
+  const row = $('bets');
+  row.innerHTML = '';
+  for (const b of BETS) {
+    const el = document.createElement('button');
+    el.setAttribute('role', 'radio');
+    el.setAttribute('aria-checked', b === bet);
+    el.className = b === bet ? 'on' : '';
+    el.innerHTML = `${fmt(b.ante)}<small>${b.name}</small>`;
+    el.onclick = () => pickBet(b);
+    row.appendChild(el);
+  }
+  $('bet-note').textContent = bet.note;
+}
+function pickBet(b) {
+  if (b === bet) return;
+  bet = b;
+  localStorage.setItem('lbr.bet', String(b.ante));
+  renderMenu();
 }
 
 function goMenu() {
@@ -501,10 +526,10 @@ function renderShop(note = '') {
         trying[kind] = it.look;
         if (owned) { shop.equip(it.id); shopConfirm = null; renderMenu(); renderShop(`${it.name} equipped.`); return; }
         // Never strand the player below the bet without saying so first.
-        if (bal - it.price < ECONOMY.ANTE && shopConfirm !== it.id) {
+        if (bal - it.price < bet.ante && shopConfirm !== it.id) {
           shopConfirm = it.id;
           renderMenu();
-          renderShop(`Buying ${it.name} leaves ${fmt(bal - it.price)} credits, less than the ${fmt(ECONOMY.ANTE)} bet. Tap again to buy anyway.`);
+          renderShop(`Buying ${it.name} leaves ${fmt(bal - it.price)} credits, less than the ${fmt(bet.ante)} bet. Tap again to buy anyway.`);
           return;
         }
         const res = shop.buy(it.id, bal);
@@ -538,14 +563,14 @@ addEventListener('keydown', (e) => { if (e.code === 'Escape' && !$('shop').class
 // The big button races when the player can cover the bet, and otherwise hands out
 // the free refill, on the spot, so running dry is never a dead end.
 function dressButton(id, label) {
-  const broke = mainButton(wallet.balance).action === 'refill';
+  const broke = mainButton(wallet.balance, bet.ante).action === 'refill';
   $(id).classList.toggle('refill', broke);
   $(id).innerHTML = broke
     ? `OUT OF CREDITS <small>TAP FOR ${fmt(ECONOMY.REFILL_AMOUNT)} FREE</small>`
-    : `${label} <small>BET ${fmt(ECONOMY.ANTE)}</small>`;
+    : `${label} <small>BET ${fmt(bet.ante)}</small>`;
 }
 function refillIfBroke() {
-  if (mainButton(wallet.balance).action !== 'refill') return false;
+  if (mainButton(wallet.balance, bet.ante).action !== 'refill') return false;
   wallet.balance = wallet.balance + ECONOMY.REFILL_AMOUNT;
   sfx.coins(8);
   return true;
@@ -591,7 +616,7 @@ function showResults() {
   $('res-net').textContent = (net >= 0 ? '+' : '−') + fmt(Math.abs(net));
   $('res-net').className = net >= 0 ? 'up' : 'down';
   $('res-balance').textContent = fmt(wallet.balance);
-  for (const el of document.querySelectorAll('.ante')) el.textContent = fmt(ECONOMY.ANTE);
+  for (const el of document.querySelectorAll('.ante')) el.textContent = fmt(bet.ante);
   dressButton('again', 'RACE AGAIN');
   show('results');
 }
@@ -815,7 +840,7 @@ function handleEvents() {
     } else if (e.type === 'finish' && e.line) {
       // Someone made the finish line: light it up.
       const who = race.bikes.find((b) => b.id === e.id);
-      banner(mine ? `FINISH LINE!<small>BONUS +${fmt(FINISH.BONUS)}</small>` : `${who.name} TOOK THE LINE<small>BONUS +${fmt(FINISH.BONUS)}</small>`, 2);
+      banner(mine ? `FINISH LINE!<small>BONUS +${fmt(race.bet.bonus)}</small>` : `${who.name} TOOK THE LINE<small>BONUS +${fmt(race.bet.bonus)}</small>`, 2);
       hopFx.land(race, who);
       flashScreen();
       sfx.jingle('win');

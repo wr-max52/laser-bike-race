@@ -46,7 +46,7 @@ test('a hop from the deck does not reach a floating pickup', () => {
   race.pickups.push({ id: 901, s: fly.s + 12, th: thMax, h: PICKUPS.FLOAT_H, pair: null, type: 'shield' });
   step(race, { fly: { steer: 0, jump: true } });
   for (let i = 0; i < 40; i++) step(race, { fly: 0 });
-  assert.equal(fly.shield, false);
+  assert.equal(fly.shield, 0);
 });
 
 test('some pickups float, always above a lip, and deck pickups are unchanged', () => {

@@ -118,6 +118,8 @@ function shotModel(look) {
 //   burst    the pickup moment: `ring` is 'gate' (a hoop the bike punches through) or
 //            'ground' (a ripple across the deck); shards fly `back` and `up` at `speed`
 //   on       reads a bike and returns more than 0 while the power-up is working
+//   level    optional: reads a bike and returns how many are stacked (0 when none).
+//            Two and three stacked wear the shared colours in FX.TIERS.
 //   active   which effect a bike wears while it is working: a key of ACTIVE below, or null
 //   shatters true if the effect breaks apart (rather than fades) when it ends
 //   grace    optional: more than 0 while the bike is still protected after a shatter
@@ -128,6 +130,7 @@ export const POWERUP_LOOKS = {
     motion: 'spin',
     burst: { ring: 'gate', shards: 16, speed: 5, back: 30, up: 0 },
     on: (b) => b.boost,
+    level: (b) => b.boostTier,
     active: 'flame',
   },
   shield: {
@@ -135,7 +138,8 @@ export const POWERUP_LOOKS = {
     model: shieldModel,
     motion: 'rock',
     burst: { ring: 'ground', shards: 18, speed: 6, back: 6, up: 9 },
-    on: (b) => (b.shield ? 1 : 0),
+    on: (b) => b.shield,
+    level: (b) => b.shield,
     active: 'bubble',
     shatters: true,
     grace: (b) => b.invuln,
@@ -240,11 +244,21 @@ const kit = (kind) => once('fx-kit-' + kind, () => {
   };
 });
 
+// The colours a kind wears at a stack level: its own for one (or none), FX.TIERS above that.
+const tierLook = (look, level) => FX.TIERS[Math.min(FX.TIERS.length, Math.max(1, level)) - 1] || look;
+const tierColors = (kind, level) => {
+  const t = FX.TIERS[Math.min(FX.TIERS.length, Math.max(1, level)) - 1];
+  if (!t) return kit(kind);
+  return once('fx-tier-' + t.color, () => ({ color: new THREE.Color(t.color), hot: new THREE.Color(t.hot) }));
+};
+
 // ---------- Effects a bike wears while a power-up is working ----------
 // Each has make(look), which returns one mesh to hang on the bike, and
 // update(mesh, st, bike, time, look). `st` is that bike's state for the kind:
 //   on    is it working now      k     0..1, eased toward on
 //   age   seconds since it began gone  seconds since it ended
+//   level how many are stacked (the last count, while it fades out)
+//   pulse seconds since the stack last grew or shrank
 const rnd = Math.random;
 
 // Flame and speed streaks, as one mesh. The texture scrolls along it.
@@ -343,12 +357,14 @@ const backOut = (t) => { const u = t - 1; return 1 + 2.7 * u * u * u + 1.7 * u *
 const ACTIVE = {
   flame: {
     make(look) {
+      // One flame per tier, each in its tier's colours; the mesh swaps between them.
       const k = once('fx-flame-' + look.color, () => {
         const map = streakTexture();
-        return { geo: flameGeometry(look), mat: glowMaterial(map), map };
+        return { geos: FX.TIERS.map((_, i) => flameGeometry(tierLook(look, i + 1))), mat: glowMaterial(map), map };
       });
-      const m = new THREE.Mesh(k.geo, k.mat);
+      const m = new THREE.Mesh(k.geos[0], k.mat);
       m.userData.map = k.map;
+      m.userData.geos = k.geos;
       m.frustumCulled = false;
       return m;
     },
@@ -356,8 +372,11 @@ const ACTIVE = {
       m.visible = st.k > 0.02;
       if (!m.visible) return;
       const f = FX.BOOST.FLICKER;
-      const wide = 1 + (rnd() - 0.5) * f * 0.5;
-      m.scale.set(wide, wide, st.k * (1 + (rnd() - 0.5) * f));
+      // A higher tier burns longer and wider, in its own colour.
+      const up = Math.max(1, st.level) - 1;
+      m.geometry = m.userData.geos[Math.min(up, m.userData.geos.length - 1)];
+      const wide = (1 + (rnd() - 0.5) * f * 0.5) * (1 + up * FX.BOOST.TIER_WIDTH);
+      m.scale.set(wide, wide, st.k * (1 + (rnd() - 0.5) * f) * (1 + up * FX.BOOST.TIER_LENGTH));
       m.userData.map.offset.y = -((time * FX.BOOST.STREAK_SPEED) % 1);
     },
   },
@@ -386,6 +405,11 @@ const ACTIVE = {
         size = 0.3 + 0.7 * backOut(t);
         flash = 1 - t;
         size *= 1 + 0.02 * Math.sin(time * 6);
+        // More layers: a larger bubble in the next colour, with a flash as each comes or goes.
+        size *= 1 + (st.level - 1) * S.LAYER_SIZE;
+        flash = Math.max(flash, 1 - st.pulse / S.LAYER_PULSE);
+        const c = tierLook(look, st.level);
+        if (m.userData.tint !== c) { m.userData.tint = c; u.uColor.value.set(c.color); u.uHot.value.set(c.hot); }
       } else if (st.gone < S.SHATTER_TIME) {
         // Saved the rider: blows outward, white-hot, and is gone.
         const t = st.gone / S.SHATTER_TIME;
@@ -428,7 +452,7 @@ export class PowerupFx {
       const fx = { state: {}, active: {} };
       for (const kind of KINDS) {
         const look = POWERUP_LOOKS[kind];
-        fx.state[kind] = { on: false, k: 0, age: 0, gone: 99 };
+        fx.state[kind] = { on: false, k: 0, age: 0, gone: 99, level: 0, pulse: 99 };
         if (look.active) {
           const m = ACTIVE[look.active].make(look);
           m.visible = false;
@@ -484,13 +508,20 @@ export class PowerupFx {
       for (const kind of KINDS) {
         const look = POWERUP_LOOKS[kind], st = fx.state[kind];
         const on = b.alive && look.on(b) > 0;
+        const level = on && look.level ? look.level(b) : 0;
         if (on && !st.on) st.age = 0;
         if (!on && st.on) {
           st.gone = 0;
-          if (look.shatters && b.alive) this.shatter(fx, kind);
+          if (look.shatters && b.alive) this.shatter(fx, kind, st.level);
+        }
+        // The stack changed while it is still working. A layer lost breaks off in its own colour.
+        if (on && st.on && level !== st.level) {
+          st.pulse = 0;
+          if (look.shatters && level < st.level) this.shatter(fx, kind, st.level);
         }
         st.on = on;
-        st.age += dt; st.gone += dt;
+        if (on) st.level = level;
+        st.age += dt; st.gone += dt; st.pulse += dt;
         st.k += ((on ? 1 : 0) - st.k) * Math.min(1, dt / FX.BOOST.FADE);
         const m = fx.active[kind];
         if (m && b.alive) ACTIVE[look.active].update(m, st, b, time, look);
@@ -549,7 +580,10 @@ export class PowerupFx {
       if (node.userData.seen === this.frame) continue;
       // It is gone. If a bike was on top of it, that bike took it.
       const taker = this.takerOf(race, node, dt);
-      if (taker) this.burst(this.bikes.get(taker.id), node.userData.kind);
+      if (taker) {
+        const level = POWERUP_LOOKS[node.userData.kind].level;
+        this.burst(this.bikes.get(taker.id), node.userData.kind, 1, level ? level(taker) : 1);
+      }
       node.visible = false;
       this.spare[node.userData.kind].push(node);
       this.pickups.delete(id);
@@ -593,26 +627,27 @@ export class PowerupFx {
   }
 
   // The pickup moment.
-  burst(fx, kind, size = 1) {
-    const look = POWERUP_LOOKS[kind], k = kit(kind), o = look.burst;
+  // `level` picks the colours: the stack the bike has now (or the layer that just broke).
+  burst(fx, kind, size = 1, level = 1) {
+    const look = POWERUP_LOOKS[kind], k = tierColors(kind, level), o = look.burst;
     fx.burstAge = 0;
     fx.burstKind = kind;
     fx.burstSize = size;
     fx.flash.material.color.copy(k.color).lerp(k.hot, 0.5);
     fx.ring.material.color.copy(k.color).lerp(k.hot, 0.3);
     fx.flash.visible = fx.ring.visible = true;
-    this.throwShards(fx, kind, o.shards, 0.6, o.speed, o.back, o.up, FX.BURST.SHARD_SIZE, FX.BURST.SHARD_TIME);
+    this.throwShards(fx, k, o.shards, 0.6, o.speed, o.back, o.up, FX.BURST.SHARD_SIZE, FX.BURST.SHARD_TIME);
   }
 
   // The power-up broke saving the rider: everything the bike has goes off at once.
-  shatter(fx, kind) {
-    this.burst(fx, kind, FX.SHIELD.SHATTER_FLASH);
+  shatter(fx, kind, level = 1) {
+    this.burst(fx, kind, FX.SHIELD.SHATTER_FLASH, level);
     const S = FX.SHIELD;
-    this.throwShards(fx, kind, FX.BURST.SHARDS, S.RADIUS * 0.9, S.SHATTER_SPEED, 5, 2, FX.BURST.SHARD_SIZE * S.SHATTER_SHARDS, FX.BURST.SHARD_TIME * 1.5);
+    this.throwShards(fx, tierColors(kind, level), FX.BURST.SHARDS, S.RADIUS * 0.9, S.SHATTER_SPEED, 5, 2, FX.BURST.SHARD_SIZE * S.SHATTER_SHARDS, FX.BURST.SHARD_TIME * 1.5);
   }
 
-  throwShards(fx, kind, n, from, speed, back, up, size, time) {
-    const k = kit(kind);
+  // `k` holds the two colours the shards are painted, as { color, hot }.
+  throwShards(fx, k, n, from, speed, back, up, size, time) {
     n = Math.min(n, FX.BURST.SHARDS);
     const col = fx.shards.geometry.attributes.color;
     for (let i = 0; i < n; i++) {

@@ -43,11 +43,11 @@ test('A takes a shot with B 80 m ahead: B slows for the set time, then recovers'
 
 test('a shield on B blocks the shot: no slow, shield gone', () => {
   const { race, a, b } = setup();
-  b.shield = true;
+  b.shield = 1;
   const cruise = b.v, seen = [];
   run(race, a, b, 150, seen);
   assert.ok(seen.includes('shothit'));
-  assert.equal(b.shield, false);
+  assert.equal(b.shield, 0);
   assert.equal(b.slow, 0);
   assert.ok(b.v > cruise - 1.5);
 });

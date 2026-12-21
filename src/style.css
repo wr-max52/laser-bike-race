@@ -287,6 +287,8 @@ body.touch #skip { bottom: calc(var(--jump-h) + env(safe-area-inset-bottom) + 84
   padding: 9px 24px; font-family: var(--display); font-weight: 700; font-size: 16px; letter-spacing: 3px;
   color: var(--bg); background: var(--yellow); clip-path: var(--cut-sm);
 }
+/* Drawn chevrons: the ▶ glyph turns into a blue emoji on iOS. */
+#skip .chev { width: 20px; height: 13px; margin-left: 2px; vertical-align: -1px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: square; }
 #skip small { display: block; font-family: var(--mono); font-weight: normal; font-size: 10px; letter-spacing: 1px; margin-top: 2px; }
 #skip:active { transform: translateX(-50%) translateY(2px); }
 

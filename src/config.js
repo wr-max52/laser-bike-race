@@ -343,10 +343,8 @@ export const SLIP = {
   // ends the chain.
   HOLD_TIME: 3,
   HOLD_GAIN: 0.25,
-  // The payout kicks hard: it starts a tier above a plain boost pickup, and shoves the
-  // bike forward at once instead of letting the speed build.
+  // The payout kicks hard: it starts a tier above a plain boost pickup.
   HOLD_TIER: 2,            // the tier a held slipstream's first boost starts at (2.0 s at +40 m/s)
-  KICK: 12,                // m/s added to the bike's speed the instant it pays out
   HOLD_GRACE: 0.4,         // seconds out of the slipstream that are forgiven: a hop, a gap in the wall
   MIN_BEHIND: 3.6,         // meters behind a rival before their wall gives anything: a bike length and a half
   BUILD: 3,                // how fast the gain builds, per second

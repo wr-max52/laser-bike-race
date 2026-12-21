@@ -211,18 +211,19 @@ test('the 3 second kick really kicks: from 60 m back it puts the rider far ahead
   assert.ok(ahead > 60, `${ahead.toFixed(1)} m ahead`);
 });
 
-test('the kick shoves the bike forward the instant it pays out', () => {
+test('the kick is a boost and nothing more: speed builds, with no jump the instant it pays out', () => {
   const race = createRace({ seed: 5, racers: [{ id: 'w' }, { id: 'r' }] });
   race.t = TRAIL.ARM_AFTER + 1; race.phase = 'racing';
   race.obstacles.length = 0; race.pickups.length = 0;
   const [w, r] = race.bikes;
-  let before = 0, jump = 0;
-  for (let i = 0; i < (SLIP.HOLD_TIME + 0.5) * 60 && !jump; i++) {
+  let before = 0, jump = null;
+  for (let i = 0; i < (SLIP.HOLD_TIME + 0.5) * 60 && jump === null; i++) {
     w.s = 5000; w.th = 0.5; w.trail = [{ s: 0, x: -3, t: race.t, gap: false }, { s: 4000, x: -3, t: race.t, gap: false }];
     r.th = (-3 + 1.5) / race.R; r.om = 0; r.s = 300; r.trail.length = 0;
     before = r.v;
     step(race, {});
     if (race.events.some((e) => e.type === 'slipboost')) jump = r.v - before;
   }
-  assert.ok(jump > SLIP.KICK * 0.9, `speed jumped ${jump.toFixed(1)} m/s in one tick`);
+  assert.ok(jump !== null, 'it paid out');
+  assert.ok(jump < 2, `speed changed ${jump.toFixed(2)} m/s in the tick it paid out`);
 });

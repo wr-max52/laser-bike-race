@@ -36,7 +36,7 @@ export function createRace({ seed, racers }) {
       hop: 0, hopV: 0, lip: false, hopCd: 0,
       slip: 0, wallDist: Infinity, wallX: 0, wallOf: null,
       alive: true, wreckT: 0, cause: null,
-      boost: 0, shield: false, invuln: 0, slow: 0, takenPairs: new Set(),
+      boost: 0, boostTier: 0, shield: 0, invuln: 0, slow: 0, takenPairs: new Set(),
       unstable: 0, bumpGrace: 0,
       input: 0,
       trail: [], trailClock: 0,
@@ -211,10 +211,11 @@ export function step(race, inputs) {
     b.slip += (want - b.slip) * Math.min(1, (want > b.slip ? SLIP.BUILD : SLIP.FADE) * dt);
     if (want === 0 && b.slip < 0.002) b.slip = 0;
 
-    const target = baseSpeed + (b.boost > 0 ? PICKUPS.BOOST_SPEED : 0) + SLIP.SPEED * b.slip - (b.slow > 0 ? PICKUPS.SLOW_SPEED : 0);
+    const target = baseSpeed + (b.boost > 0 ? PICKUPS.BOOST_TIERS[b.boostTier - 1].speed : 0) + SLIP.SPEED * b.slip - (b.slow > 0 ? PICKUPS.SLOW_SPEED : 0);
     b.slow = Math.max(0, b.slow - dt);
     b.v += (target - b.v) * Math.min(1, BIKE.SPEED_RESPONSE * dt);
     b.boost = Math.max(0, b.boost - dt);
+    if (b.boost === 0) b.boostTier = 0;
     b.invuln = Math.max(0, b.invuln - dt);
     b.unstable = Math.max(0, b.unstable - dt);
     b.bumpGrace = Math.max(0, b.bumpGrace - dt);
@@ -290,10 +291,16 @@ export function step(race, inputs) {
       if (got) {
         race.pickups.splice(i, 1);
         if (p.pair !== null) b.takenPairs.add(p.pair);
-        if (p.type === 'boost') b.boost = PICKUPS.BOOST_TIME;
-        else if (p.type === 'shot') fire(race, b);
-        else b.shield = true;
-        race.events.push({ type: 'pickup', id: b.id, kind: p.type, float: !!p.h });
+        // `level` is the boost tier or the shield layers the bike has after taking it.
+        let level = 0;
+        if (p.type === 'boost') {
+          // Taken while still boosting, it chains: one tier up, and the burn starts over.
+          b.boostTier = b.boost > 0 ? Math.min(PICKUPS.BOOST_TIERS.length, b.boostTier + 1) : 1;
+          b.boost = PICKUPS.BOOST_TIERS[b.boostTier - 1].time;
+          level = b.boostTier;
+        } else if (p.type === 'shot') fire(race, b);
+        else level = b.shield = Math.min(PICKUPS.SHIELD_MAX, b.shield + 1);
+        race.events.push({ type: 'pickup', id: b.id, kind: p.type, float: !!p.h, level });
       }
     }
   }
@@ -343,7 +350,7 @@ function fire(race, b) {
 }
 
 // Bolts run up the track and bend toward their target. A hit slows the target, or
-// breaks its shield and does nothing else. A bolt whose target is gone fizzles.
+// takes one layer off its shield and does nothing else. A hit also ends a boost. A bolt whose target is gone fizzles.
 function flyShots(race, dt) {
   for (let i = race.shots.length - 1; i >= 0; i--) {
     const sh = race.shots[i];
@@ -353,24 +360,24 @@ function flyShots(race, dt) {
     sh.th += (to.th - sh.th) * Math.min(1, PICKUPS.SHOT_TURN * dt);
     if (sh.s < to.s) continue;
     race.shots.splice(i, 1);
-    const blocked = to.shield;
-    if (blocked) { to.shield = false; to.invuln = PICKUPS.SHIELD_INVULN; race.events.push({ type: 'shield', id: to.id }); }
-    else to.slow = PICKUPS.SLOW_TIME;
+    const blocked = to.shield > 0;
+    if (blocked) { to.shield--; to.invuln = PICKUPS.SHIELD_INVULN; race.events.push({ type: 'shield', id: to.id, left: to.shield }); }
+    else { to.slow = PICKUPS.SLOW_TIME; to.boost = 0; to.boostTier = 0; }
     race.events.push({ type: 'shothit', id: to.id, from: sh.from, blocked });
   }
 }
 
 function wreck(race, b, cause) {
-  if (b.shield) {
-    b.shield = false;
+  if (b.shield > 0) {
+    b.shield--;
     b.invuln = PICKUPS.SHIELD_INVULN;
-    race.events.push({ type: 'shield', id: b.id });
+    race.events.push({ type: 'shield', id: b.id, left: b.shield });
     return;
   }
   b.alive = false;
   b.wreckT = race.t;
   b.cause = cause;
-  b.boost = 0; b.slip = 0; b.slow = 0; b.unstable = 0;
+  b.boost = 0; b.boostTier = 0; b.slip = 0; b.slow = 0; b.unstable = 0;
   race.events.push({ type: 'wreck', id: b.id, cause });
 }
 

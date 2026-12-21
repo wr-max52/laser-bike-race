@@ -108,8 +108,17 @@ export const PICKUPS = {
   RADIUS_S: 3,
   RADIUS_X: 2,
   PAIR_SPREAD: 1.4,        // radians between the two boosts of a pair (~15m across the pipe)
-  BOOST_TIME: 1.5,
-  BOOST_SPEED: 32,
+  // Boost chains: taking a boost while one is still burning moves up a tier, to a longer
+  // and faster burn. When the burn runs out, or a shot lands, the chain is back to nothing.
+  // Tier 1 gains about 48 m over plain riding, tier 2 about 80 m, tier 3 about 120 m.
+  BOOST_TIERS: [
+    { time: 1.5, speed: 32 },
+    { time: 2.0, speed: 40 },
+    { time: 2.5, speed: 48 },
+  ],
+  // Shields stack: each one taken adds a layer, up to this many. A crash or a shot
+  // takes off one layer.
+  SHIELD_MAX: 3,
   SHIELD_INVULN: 1.0,      // seconds of grace after a shield absorbs a crash
   SHIELD_CHANCE: 0.25,     // the rest are boosts
   // The shot: taking one fires a bolt at the nearest living rider ahead. A hit slows
@@ -219,7 +228,7 @@ export const FINISH = {
 // distance (TRAIL.HALF_WIDTH). Touching the wall still wrecks.
 export const SLIP = {
   RANGE: 4.5,              // meters to the side of a wall where the gain starts
-  SPEED: 14,               // m/s added at full gain (a boost adds PICKUPS.BOOST_SPEED)
+  SPEED: 14,               // m/s added at full gain (a boost adds its tier's speed, PICKUPS.BOOST_TIERS)
   CURVE: 1.4,              // above 1, the last meter is worth more than the first
   MIN_BEHIND: 3.6,         // meters behind a rival before their wall gives anything: a bike length and a half
   BUILD: 3,                // how fast the gain builds, per second
@@ -311,7 +320,17 @@ export const FX = {
     CAM_BACK: 1.5,         // the chase camera drops back this far while boosting
     CAM_UP: 0.3,
     CAM_RATE: 4,
+    TIER_LENGTH: 0.16,     // each tier past the first makes the flame this much longer
+    TIER_WIDTH: 0.22,      // and this much wider
+    TIER_FOV: 3,           // and widens the view by this many degrees more
   },
+  // Stacked power-ups change color. One layer wears the pickup's own color (green
+  // boost, gold shield); the second and third layers wear these, the same for both.
+  TIERS: [
+    null,
+    { color: '#9b6bff', hot: '#ece2ff' },
+    { color: '#ff4df0', hot: '#ffe2fb' },
+  ],
   SHIELD: {
     RADIUS: 1.9,
     STRETCH: 1.2,          // longer front to back, to fit a bike
@@ -323,6 +342,8 @@ export const FX = {
     SHATTER_SHARDS: 1.7,   // how much larger they are than pickup sparks
     SHATTER_FLASH: 1.25,   // and how much larger the flash and ring
     GRACE_FLICKER: 28,     // flicker rate while the rider is still protected after a save
+    LAYER_SIZE: 0.07,      // each layer past the first swells the bubble this much
+    LAYER_PULSE: 0.35,     // seconds the bubble flashes when a layer is added or lost
   },
 };
 

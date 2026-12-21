@@ -263,6 +263,9 @@ button.track-card {
 .pw { padding: 3px 10px; border: 1px solid; background: rgba(5, 1, 13, 0.6); clip-path: var(--cut-sm); transform: skewX(-10deg); }
 .pw.boost { color: #00ffa8; }
 .pw.shield { color: #ffd400; }
+/* Two and three stacked: the same colors the bike wears (FX.TIERS in src/config.js). */
+.pw.t2 { color: #9b6bff; box-shadow: 0 0 10px rgba(155, 107, 255, 0.5); }
+.pw.t3 { color: #ff4df0; box-shadow: 0 0 14px rgba(255, 77, 240, 0.6); }
 .pw.slowed { color: #ff3d5a; box-shadow: 0 0 10px rgba(255, 61, 90, 0.5); }
 .pw.slip { color: #7ad7ff; }
 .pw.slip.s2 { color: #b8f0ff; box-shadow: 0 0 10px rgba(122, 215, 255, 0.5); }

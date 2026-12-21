@@ -272,6 +272,8 @@ button.track-card {
 .pw.slip.s0 { opacity: 0.6; border-style: dashed; }
 .pw.slip.s2 { color: #b8f0ff; box-shadow: 0 0 10px rgba(122, 215, 255, 0.5); }
 .pw.slip.s3 { color: #05010d; background: #b8f0ff; border-color: #b8f0ff; box-shadow: 0 0 16px #7ad7ff; }
+/* A held slipstream charging toward its boost: the tag fills from the left in the boost's green. */
+.pw.slip.charging { background: linear-gradient(90deg, #00c98a var(--charge), rgba(5, 1, 13, 0.75) var(--charge)); color: #fff; border-color: #00ffa8; text-shadow: 0 0 4px #000, 0 0 2px #000; }
 .speedbar i.slip { background: #7ad7ff; box-shadow: 0 0 14px #7ad7ff; }
 /* Jump bar. Phones: the full width of the bottom edge, thin, above the home-swipe area.
    Its top edge is where steering touches stop and jump touches start. Desktop: a small meter. */

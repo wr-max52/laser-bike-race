@@ -16,8 +16,17 @@ export function createRace({ seed, racers }) {
   const R = track.radius;
   const n = racers.length;
 
+  // The grid is shuffled for every race, so nobody starts in the same spot each time.
+  // It has a random stream of its own, so the rest of the layout stays what it was for a seed.
+  const gridRand = mulberry32(seed ^ 0x2f6b1d35);
+  const slots = racers.map((_, i) => i);
+  for (let i = n - 1; i > 0; i--) {
+    const j = Math.floor(gridRand() * (i + 1));
+    [slots[i], slots[j]] = [slots[j], slots[i]];
+  }
+
   const bikes = racers.map((r, i) => {
-    const th = n === 1 ? 0 : -0.8 + (1.6 * i) / (n - 1);
+    const th = n === 1 ? 0 : -RACE.GRID_SPREAD + (2 * RACE.GRID_SPREAD * slots[i]) / (n - 1);
     return {
       ...r,
       s: RACE.START_S, prevS: RACE.START_S,

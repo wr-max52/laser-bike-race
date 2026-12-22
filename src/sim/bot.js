@@ -68,10 +68,12 @@ function simulatePlan(race, b, brain, plan, horizon, dt, others, slipWant = 0) {
     if (hitsSomething(race, b, s0, x0, s, th * R, 0, race.t + t)) return -1000 + t * 100;
     for (const o of others) if (nearPredictedWall(o, t, s, th * R)) return -600 + t * 100;
     for (const o of others) if (!o.close && nearPredictedBike(o, t, s, th * R)) return -400 + t * 100;
-    // Slipstream is worth riding beside, from a safe distance.
+    // Slipstream is worth riding beside, from a safe distance. A wall further out than
+    // the slipstream reaches still pulls a little, so a bot drifts over to one it can see
+    // rather than only using one it happens to be next to.
     if (slipWant > 0) {
-      const w = nearestWall(race, b, s, th * R, SLIP.RANGE, b.s);
-      if (w && w.d >= SLIP.BOT_MARGIN) score += slipGain(w.d) * slipWant * dt;
+      const w = nearestWall(race, b, s, th * R, SLIP.BOT_SEEK, b.s);
+      if (w && w.d >= SLIP.BOT_MARGIN) score += (slipGain(w.d) + SLIP.BOT_PULL * (1 - w.d / SLIP.BOT_SEEK)) * slipWant * dt;
     }
     for (const p of race.pickups) {
       if (p.h || (p.pair !== null && b.takenPairs.has(p.pair)) || overlooks(brain, p)) continue;
@@ -123,9 +125,12 @@ export function botInput(race, b, brain) {
     near.close = nearPredictedBike(near, 0, b.s, b.th * R);
     others.push(near);
   }
+  // Bots go looking for a slipstream, but they do not stack it: once one has paid out
+  // its kick, the bot stops seeking walls until that chain has ended.
+  const slipWant = b.slipChain > 0 ? 0 : skill * SLIP.BOT_WANT / horizon;
   let best = PLANS[1], bestScore = -Infinity;
   for (const plan of PLANS) {
-    let sc = simulatePlan(race, b, brain, plan, horizon, 1 / 30, others, skill * SLIP.BOT_WANT / horizon);
+    let sc = simulatePlan(race, b, brain, plan, horizon, 1 / 30, others, slipWant);
     if (plan === brain.plan) sc += 2; // don't dither
     sc += (rand() - 0.5) * 6;          // personality
     if (sc > bestScore) { bestScore = sc; best = plan; }

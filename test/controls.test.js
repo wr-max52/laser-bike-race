@@ -1,10 +1,17 @@
 // Touch control schemes: sides (with both-sides jump) and one finger (double tap jump).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTouch } from '../src/input.js';
+import { createTouch, bothSidesJump, jumpButton, touchScheme } from '../src/input.js';
 import { INPUT } from '../src/config.js';
 
 const W = 400;
+
+test('a new player starts with both-sides jump off and the jump bar on', () => {
+  // Nothing is stored here, so these are the defaults a first visit gets.
+  assert.equal(touchScheme(), 'sides');
+  assert.equal(bothSidesJump(), false);
+  assert.equal(jumpButton(), true, 'there is still a way to jump');
+});
 const make = (o) => createTouch(() => ({ scheme: 'sides', bothJump: true, sens: 0.5, ...o }));
 
 test('sides: holding left then touching right gives one jump, and both held run straight', () => {

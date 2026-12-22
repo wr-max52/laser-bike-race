@@ -345,7 +345,8 @@ export const SLIP = {
   HOLD_GAIN: 0.25,
   // The payout kicks hard: it starts a tier above a plain boost pickup.
   HOLD_TIER: 2,            // the tier a held slipstream's first boost starts at (2.0 s at +40 m/s)
-  HOLD_GRACE: 0.4,         // seconds out of the slipstream that are forgiven: a hop, a gap in the wall
+  HOLD_GRACE: 0.4,         // seconds out of the slipstream that are forgiven: a gap in the wall
+  AIR_HOLD: 1.5,           // seconds in the air that the gain and the charge are held: a hop over a wall does not break them
   MIN_BEHIND: 3.6,         // meters behind a rival before their wall gives anything: a bike length and a half
   BUILD: 3,                // how fast the gain builds, per second
   FADE: 0.9,               // how fast it fades after leaving the wall: slow, so the speed carries a rider past the rival whose wall it was

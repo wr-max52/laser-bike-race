@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { WRECKS } from '../config.js';
 import { basisAt } from './world.js';
 import { splitAt, frameAt, newFrame } from '../sim/track.js';
-import { newPiece, stepPiece } from './tumble.js';
+import { newPiece, stepPiece, airKeep } from './tumble.js';
 import { spinWheels } from './bike.js';
 
 const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), local = new THREE.Quaternion();
@@ -47,7 +47,15 @@ export class Wreckage {
     // A bike in the air past the lip (`at.h` meters past it) starts from where it is,
     // with the speed it left the lip at.
     const lip = race.track.thMax * R, edge = at.th > 0 ? 1 : -1;
-    const add = (part, up, ahead, limbs) => {
+    // The rider comes off the machine: they push apart, across the deck and up from
+    // it, and the lighter of the two gets most of that speed. `share` is how much of
+    // it a piece gets, and which way.
+    // Near a lip the rider is the one shoved toward it, so the push never works
+    // against the throw over the side.
+    const toward = lip - Math.abs(at.th * R) < c.EDGE * 2 || at.h ? edge : rnd() < 0.5 ? -1 : 1;
+    const kick = between(c.PART, rnd()), turn = toward * between(c.PART_TILT, rnd());
+    const kickX = kick * Math.sin(turn), kickY = kick * Math.cos(turn);
+    const add = (part, up, ahead, limbs, share, drag, over) => {
       const { holder, mid: m, half } = hold(part);
       const x = at.th * R + m.x + edge * (at.h || 0);
       let vx = either() * c.SIDE + c.OUT * at.th / race.track.thMax + (at.om || 0) * R * c.CARRY + edge * (b.lip ? b.hv : 0) * c.CARRY;
@@ -55,15 +63,16 @@ export class Wreckage {
       if (lip - Math.abs(x) < c.EDGE) vx = edge * Math.max(c.OUT, Math.abs(vx));
       const piece = newPiece({
         s: at.s - m.z, x, y: m.y + (at.hop || 0),
-        vs: speed * ahead * (0.9 + rnd() * 0.2), vx, vy: between(up, rnd()),
+        vs: speed * between(ahead, rnd()), vx: vx + kickX * share, vy: between(up, rnd()) + kickY * share,
         spin: [-between(c.TUMBLE, rnd()), either() * c.TWIST, either() * c.TWIST],
-        half, seed: seed + parts.length * 7919,
+        half, seed: seed + parts.length * 7919, drag,
       });
       this.parent.add(holder);
-      parts.push({ holder, piece, limbs, flail: 1, phase: rnd() * 6 });
+      // `over` is how hard this piece is flung if it goes over a lip.
+      parts.push({ holder, piece, limbs, flail: 1, phase: rnd() * 6, over: between(over, rnd()) });
     };
-    add(model.machine, c.BIKE_UP, 1, null);
-    if (model.rider) add(model.rider, c.RIDER_UP, c.RIDER_AHEAD, model.rider.userData.limbs);
+    add(model.machine, c.BIKE_UP, model.rider ? c.BIKE_AHEAD : [0.9, 1.1], null, model.rider ? -(1 - c.RIDER_SHARE) : 0, c.BIKE_AIR, c.BIKE_OVER);
+    if (model.rider) add(model.rider, c.RIDER_UP, c.RIDER_AHEAD, model.rider.userData.limbs, c.RIDER_SHARE, c.RIDER_AIR, c.RIDER_OVER);
     // The camera stays on the rider, wherever they go.
     const wreck = { id: b.id, model, parts, star: parts[parts.length - 1], color: model.color, wheels: b.v, age: 0, stopped: 0, pos: new THREE.Vector3(), s: at.s, x: at.th * R, off: false };
     this.wrecks.set(b.id, wreck);
@@ -86,9 +95,11 @@ export class Wreckage {
         const side = piece.x > 0 ? 1 : -1;
         const upV = new THREE.Vector3(...frame.u), out = new THREE.Vector3(...frame.r).multiplyScalar(side);
         const vel = new THREE.Vector3(piece.vx, piece.vy, -piece.vs).applyQuaternion(quat);
-        // It always arcs up and out over the lip, far enough to come down outside the wall.
-        const rise = Math.max(WRECKS.OFF_UP, vel.dot(upV));
-        const clear = (Math.max(0, piece.y) + WRECKS.OFF_CLEAR) * WRECKS.GRAVITY / (2 * rise);
+        // It always arcs up and out over the lip, far enough to come down outside the
+        // wall. Both pieces leave the lip moving much alike, so each is flung by its
+        // own amount (`over`): the rider higher and wider, the machine less.
+        const rise = Math.max(WRECKS.OFF_UP, vel.dot(upV)) * part.over;
+        const clear = (Math.max(0, piece.y) + WRECKS.OFF_CLEAR * part.over * part.over) * WRECKS.GRAVITY / (2 * rise);
         vel.addScaledVector(upV, rise - vel.dot(upV));
         vel.addScaledVector(out, Math.max(clear, vel.dot(out)) - vel.dot(out));
         part.free = { t: 0, vel, down: upV.negate(), axis: new THREE.Vector3(piece.w[0], piece.w[1], piece.w[2]).applyQuaternion(quat) };
@@ -126,6 +137,9 @@ export class Wreckage {
           const free = part.free;
           free.t += dt;
           free.vel.addScaledVector(free.down, c.GRAVITY * dt);
+          // Gravity is the same for both, but the air holds the rider back more than
+          // the machine, so the machine falls away from them.
+          free.vel.multiplyScalar(airKeep(piece.drag, free.vel.length(), dt));
           part.holder.position.addScaledVector(free.vel, dt);
           part.holder.quaternion.premultiply(quat.setFromAxisAngle(free.axis, free.rate * dt));
           if (free.t < c.FALL_GONE) moving = true;

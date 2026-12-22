@@ -64,3 +64,13 @@ test('the same throw plays out the same way twice', () => {
   fly(a); fly(b);
   assert.deepEqual([a.s, a.x, a.q], [b.s, b.x, b.q]);
 });
+
+test('gravity is the same for all, but the air holds a light piece back more than a heavy one', () => {
+  const make = (drag) => newPiece({ s: 100, x: 0, y: 30, vs: 30, vy: 0, half: [0.3, 0.3, 0.3], seed: 5, drag });
+  const none = make(0), heavy = make(0.003), light = make(0.008);
+  for (let i = 0; i < 30; i++) for (const p of [none, heavy, light]) stepPiece(p, 1 / 60, R, thMax);
+  // Half a second in, all still in the air: the heavier one has fallen further and gone further.
+  assert.ok(none.y < heavy.y && heavy.y < light.y, `heights ${none.y} ${heavy.y} ${light.y}`);
+  assert.ok(none.s > heavy.s && heavy.s > light.s, `distances ${none.s} ${heavy.s} ${light.s}`);
+  assert.ok(light.y - heavy.y < 0.5, 'but only by a little this early: they start out falling alike');
+});

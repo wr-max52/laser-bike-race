@@ -528,7 +528,18 @@ export const WRECKS = {
   KEEP: 0.55,           // share of the bike's speed its pieces keep
   BIKE_UP: [5, 9],      // meters per second the bike is thrown off the deck
   RIDER_UP: [9, 14],    // the rider goes higher
-  RIDER_AHEAD: 1.06,    // and this many times the bike's forward speed
+  BIKE_AHEAD: [1.0, 1.12], // times that forward speed for the machine: heavy, it ploughs on
+  RIDER_AHEAD: [0.82, 0.94], // and for the rider, who the air then holds back further still
+  // Coming apart. Gravity pulls rider and machine alike; what separates them is the
+  // shove between them as the rider comes off, and the air, which slows a light,
+  // spread-out rider far more than a heavy machine.
+  PART: [6, 10],        // meters per second rider and machine push apart at
+  PART_TILT: [0.5, 1.2], // radians from straight up that the push leans, to either side
+  RIDER_SHARE: 0.73,    // share of that speed the rider gets (a 220 kg machine and an 80 kg rider)
+  RIDER_AIR: 0.008,     // air drag per meter: the rider tops out near 55 m/s falling, as a skydiver does
+  BIKE_AIR: 0.003,      // the machine near 90 m/s
+  RIDER_OVER: [1.1, 1.4], // going over a lip the rider is flung higher and wider than the throw alone gives: this many times
+  BIKE_OVER: [0.75, 1], // and the machine this many
   SIDE: 6,              // sideways throw, up to this many meters per second each way
   OUT: 12,              // more, toward the nearer lip, the further up the wall the wreck was (this much at the lip)
   EDGE: 3,              // a wreck within this many meters of a lip always throws its pieces over it

@@ -9,10 +9,11 @@
 //   q   its turn [x, y, z, w] against the deck under it (x across, y up, -z forward)
 //   w   how fast it spins, radians per second about those same three directions
 //   half  half its width, height and length: how much room it needs lying each way
+//   drag  how much the air slows it, per meter: light, wide things have more than heavy ones
 import { WRECKS } from '../config.js';
 
-export function newPiece({ s, x, y, vs = 0, vx = 0, vy = 0, spin = [0, 0, 0], half = [0.3, 0.3, 0.3], seed = 1 }) {
-  return { s, x, y, vs, vx, vy, q: [0, 0, 0, 1], w: [...spin], half: [...half], seed: seed >>> 0 || 1, rest: false, off: false, air: true, life: 0 };
+export function newPiece({ s, x, y, vs = 0, vx = 0, vy = 0, spin = [0, 0, 0], half = [0.3, 0.3, 0.3], seed = 1, drag = 0 }) {
+  return { s, x, y, vs, vx, vy, drag, q: [0, 0, 0, 1], w: [...spin], half: [...half], seed: seed >>> 0 || 1, rest: false, off: false, air: true, life: 0 };
 }
 
 // A cheap repeatable random number from 0 to 1, so a throw plays out the same each time.
@@ -41,6 +42,9 @@ export function reach(p) {
   return Math.abs(2 * (x * y + w * z)) * h[0] + Math.abs(1 - 2 * (x * x + z * z)) * h[1] + Math.abs(2 * (y * z - w * x)) * h[2];
 }
 
+// The share of its speed a piece keeps after dt seconds of air at `speed` meters a second.
+export const airKeep = (drag, speed, dt) => 1 / (1 + drag * speed * dt);
+
 const dq = [0, 0, 0, 0], goal = [0, 0, 0, 1], yaw = [0, 0, 0, 1], roll = [0, 0, 0, 1];
 
 // Move one piece on by dt seconds. Returns how hard it hit the deck this step
@@ -55,6 +59,12 @@ export function stepPiece(p, dt, R, thMax, c = WRECKS) {
   p.vy -= c.GRAVITY * (0.35 + 0.65 * Math.cos(th)) * dt;
   // (In the air that pull is weak, so a piece thrown up the wall can clear the lip.)
   p.vx -= c.GRAVITY * (p.air ? c.SLOPE_AIR : c.SLOPE) * Math.sin(th) * dt;
+  // Air: it slows a flying piece by the square of its speed, so everything falls
+  // alike at first and the lighter things are left behind as the speed builds.
+  if (p.air && p.drag > 0) {
+    const keep = airKeep(p.drag, Math.hypot(p.vs, p.vx, p.vy), dt);
+    p.vs *= keep; p.vx *= keep; p.vy *= keep;
+  }
   p.s += p.vs * dt;
   p.x += p.vx * dt;
   p.y += p.vy * dt;

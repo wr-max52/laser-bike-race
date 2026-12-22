@@ -10,7 +10,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ECONOMY, RACE, COLORS, BOT_NAMES, INPUT, HOP, FINISH, PICKUPS, FX, SLIP, SHOP, SHOP_KINDS, WRECKS, BUMP, BETS, betFor } from './config.js';
-import { createRace, step, aliveCount } from './sim/race.js';
+import { createRace, step } from './sim/race.js';
 import { createBrain, botInput } from './sim/bot.js';
 import { mulberry32 } from './sim/rng.js';
 import { mainButton } from './sim/economy.js';
@@ -306,7 +306,6 @@ function startRace(choice = lastChoice) {
   sfx.musicScene('countdown');
   show('hud');
   $('hud-bet').textContent = fmt(bet.ante);
-  $('hud-rider').textContent = COLORS[colorIndex].model;
   $('hud').style.setProperty('--pick', COLORS[colorIndex].hex);
   banner(`${theme.name}<small>${theme.tag}</small>`, 2.6);
   // The pads are gone, so a player's first few races say how to steer.
@@ -712,14 +711,38 @@ function put(id, prop, value) {
   else el(id).classList.toggle(prop, value);
 }
 
+// The running order, top right: every racer by place with their color, and how many
+// seconds ahead of (▲) or behind (▼) the bike on screen they are. A wrecked racer drops to
+// the bottom, struck out. The player's row is always lit. Redrawn a few times a second.
+const ORDER_EVERY = 0.2;
+let orderT = 0;
+function drawOrder(ref) {
+  // Living racers by distance, then the wrecked, the latest to go out first.
+  const order = [...race.bikes].sort((a, b) => (b.alive - a.alive) || (a.alive ? b.s - a.s : b.wreckT - a.wreckT));
+  // Seconds, at the speed the bike on screen is riding.
+  const pace = Math.max(ref.v, 20);
+  const rows = order.map((b, i) => {
+    let gap = '', cls = '';
+    if (!b.alive) { gap = 'OUT'; cls = ' out'; }
+    else if (b !== ref) {
+      const secs = (b.s - ref.s) / pace;
+      gap = `${secs >= 0 ? '▲' : '▼'}${Math.min(99.9, Math.abs(secs)).toFixed(1)}s`;
+      cls = secs >= 0 ? ' up' : ' dn';
+    }
+    return `<div class="o${b.id === PLAYER ? ' me' : ''}${b === ref ? ' ref' : ''}${cls}"><b>${i + 1}</b><i style="background:${b.color}"></i><span class="n">${b.name}</span><span class="g">${gap}</span></div>`;
+  });
+  put('hud-order-lbl', 'text', ref.id === PLAYER ? 'GAP TO YOU' : `GAP TO ${ref.name}`);
+  put('hud-order', 'html', rows.join(''));
+}
+
 function updateHud(dt) {
   const me = race.bikes.find((b) => b.id === PLAYER);
   const left = Math.max(0, RACE.DURATION - Math.max(0, race.t));
   put('hud-time', 'text', `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`);
-  put('hud-alive', 'text', `${aliveCount(race)}/${race.bikes.length}`);
   // Distance to the finish line for the bike on screen, in steps of 10 m so it isn't a blur.
   const lineOf = race.bikes.find((b) => b.id === follow) || me;
   const toLine = Math.max(0, race.finishS - lineOf.s);
+  if ((orderT -= dt) <= 0) { orderT = ORDER_EVERY; drawOrder(lineOf); }
   put('hud-line', 'text', toLine > 0 ? `${fmt(Math.ceil(toLine / 10) * 10)} M` : 'CROSSED');
   put('hud-line', 'near', toLine < 600);
 

@@ -225,7 +225,21 @@ button.track-card {
 .hud-box .val { font-family: var(--display); font-weight: 700; font-size: 22px; letter-spacing: 1px; color: #fff; text-shadow: 0 0 10px rgba(41, 230, 255, 0.8); }
 .hud-box .sub { font-size: 11px; letter-spacing: 2px; color: var(--mute); margin-top: 1px; }
 .hud-box .sub span { color: var(--yellow); }
-#hud-rider { color: var(--pick) !important; }
+/* The running order: place, color, name, and seconds ahead (▲) or behind (▼) the bike on screen. */
+#hud-order { margin-top: 3px; font-size: 11px; letter-spacing: 1px; line-height: 1.55; text-align: left; }
+#hud-order .o { display: flex; align-items: center; gap: 6px; white-space: nowrap; padding: 0 4px; color: #c9c0f2; }
+#hud-order .o b { width: 9px; font-weight: normal; color: var(--mute); }
+#hud-order .o i { width: 8px; height: 8px; flex: none; transform: skewX(-10deg); }
+#hud-order .o .n { max-width: 9ch; overflow: hidden; text-overflow: ellipsis; }
+#hud-order .o .g { margin-left: auto; padding-left: 10px; min-width: 6ch; text-align: right; font-variant-numeric: tabular-nums; }
+#hud-order .o.up .g { color: var(--pink); }
+#hud-order .o.dn .g { color: var(--cyan); }
+#hud-order .o.me { color: #fff; background: rgba(255, 212, 0, 0.16); box-shadow: inset 2px 0 0 var(--yellow); }
+#hud-order .o.me .n { color: var(--yellow); }
+#hud-order .o.ref:not(.me) { background: rgba(255, 255, 255, 0.1); }
+#hud-order .o.out { opacity: 0.5; }
+#hud-order .o.out .n { text-decoration: line-through; }
+#hud-order .o.out .g { color: var(--mute); }
 .hud-box .sub.line span { color: #c9c0f2; }
 .hud-box .sub.line span.near { color: var(--yellow); text-shadow: 0 0 8px var(--yellow); }
 #res-pot b.bonus { color: var(--yellow); }

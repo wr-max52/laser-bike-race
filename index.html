@@ -138,7 +138,8 @@
   <section id="hud" class="hidden">
     <div class="hud-top">
       <div class="hud-box"><div class="lbl">TIME</div><div class="val" id="hud-time">1:00</div><div class="sub">BET <span id="hud-bet"></span></div><div class="sub line">FINISH <span id="hud-line"></span></div></div>
-      <div class="hud-box right"><div class="lbl">ALIVE</div><div class="val" id="hud-alive">5/5</div><div class="sub"><span id="hud-rider"></span></div></div>
+      <!-- The running order: every racer by place, with the gap in seconds to the bike on screen. -->
+      <div class="hud-box right"><div class="lbl" id="hud-order-lbl">GAP TO YOU</div><div id="hud-order"></div></div>
     </div>
     <div id="countdown"></div>
     <div id="banner"></div>

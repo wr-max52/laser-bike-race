@@ -222,12 +222,18 @@ export function step(race, inputs) {
     b.wallX = near ? near.x : 0;
     b.wallOf = near ? near.id : null;
     const want = slipGain(b.wallDist);
-    b.slip += (want - b.slip) * Math.min(1, (want > b.slip ? SLIP.BUILD : SLIP.FADE) * dt);
-    if (want === 0 && b.slip < 0.002) b.slip = 0;
+    // A jump does not break a slipstream: for the first SLIP.AIR_HOLD seconds in the air
+    // the gain and the charge stay exactly as they were, so a rider can hop a wall and
+    // carry on. A longer flight loses them like any other break.
+    const flying = b.air && b.airTime <= SLIP.AIR_HOLD;
+    if (!flying) {
+      b.slip += (want - b.slip) * Math.min(1, (want > b.slip ? SLIP.BUILD : SLIP.FADE) * dt);
+      if (want === 0 && b.slip < 0.002) b.slip = 0;
+    }
     // A slipstream held without a break charges up and pays out a boost, again and again.
     // What counts is where the bike is now, not the gain still fading from where it was.
-    // A short break (a hop, a gap in the wall) is forgiven.
-    if (want >= SLIP.HOLD_GAIN) {
+    // A short break (a gap in the wall) is forgiven.
+    if (flying) { /* held */ } else if (want >= SLIP.HOLD_GAIN) {
       b.slipGap = 0;
       b.slipHold += dt;
       if (b.slipHold >= SLIP.HOLD_TIME - 1e-9) {

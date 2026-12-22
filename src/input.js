@@ -104,13 +104,13 @@ export function pressCurve(held, sens = tiltSens) {
 
 // ---------- Touch schemes ----------
 // Two ways to steer by touch, chosen in settings:
-//   sides   hold the left or right half of the screen (optionally: both sides = jump)
+//   sides   hold the left or right half of the screen (both sides = jump can be turned on)
 //   finger  one finger slides left and right of where it landed; a double tap jumps
 // The jump bar can be shown with either. Everything is remembered per scheme.
 const flag = (key, fallback) => { const v = store && store.getItem(key); return v === null || v === undefined ? fallback : v === '1'; };
 const controls = {
   scheme: store && store.getItem('lbr.scheme') === 'finger' ? 'finger' : 'sides',
-  bothJump: flag('lbr.bothJump', true),
+  bothJump: flag('lbr.bothJump', false), // off until the player turns it on: a second thumb landing by accident was a jump
   jumpBtn: { sides: flag('lbr.jumpBtn.sides', true), finger: flag('lbr.jumpBtn.finger', false) },
 };
 export const touchScheme = () => controls.scheme;

@@ -30,10 +30,11 @@ function beside(away, seconds, each = () => {}) {
 test('a bot drifts over to a wall that is out of slipstream reach and rides beside it', () => {
   const away = SLIP.RANGE + 4;
   assert.ok(away < SLIP.BOT_SEEK, 'the wall is close enough to notice');
-  const { bot, dist, inSlip } = beside(away, 5);
+  // Checked before its boost pays out, since after that it stops seeking.
+  const { bot, dist, inSlip } = beside(away, 2.5);
   assert.ok(bot.alive, 'it did not hit the wall');
   assert.ok(dist < SLIP.RANGE && dist >= TRAIL.HALF_WIDTH, `riding ${dist.toFixed(1)} m from the wall`);
-  assert.ok(inSlip > 2, `in the slipstream for ${inSlip.toFixed(1)} s of 5`);
+  assert.ok(inSlip > 1, `in the slipstream for ${inSlip.toFixed(1)} s of 2.5`);
 });
 
 test('a bot that has had its slipstream kick does not go looking for more', () => {

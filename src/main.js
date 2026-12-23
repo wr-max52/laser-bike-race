@@ -800,10 +800,15 @@ function updateHud(dt) {
   // in three steps and as the speed it is adding.
   const slipStep = watched.alive ? Math.min(3, Math.ceil(watched.slip * 3 - 0.15)) : 0;
   const inRange = watched.alive && !watched.air && watched.wallOf !== null && watched.wallDist < SLIP.RANGE;
-  if (slipStep > 0 || inRange) {
+  // The tag fills from the left as a held slipstream charges toward its boost.
+  const charge = watched.alive ? Math.round((watched.slipHold / SLIP.HOLD_TIME) * 20) * 5 : 0;
+  // Away from the wall the charge and the chain wait for a few seconds: the tag stays up,
+  // dashed, with the fill it had and the seconds left to get back.
+  const kept = watched.alive && (watched.slipHold > 0 || watched.slipChain > 0) && watched.slipGap > 0 && watched.slipGap <= SLIP.HOLD_GRACE;
+  if (kept) {
+    pw.push(`<span class="pw slip kept${charge > 0 ? ' charging' : ''}" style="--charge:${charge}%">SLIPSTREAM HELD ${Math.max(0, SLIP.HOLD_GRACE - watched.slipGap).toFixed(1)}s</span>`);
+  } else if (slipStep > 0 || inRange) {
     const plus = Math.round(SLIP.SPEED * watched.slip * 3.6);
-    // The tag fills from the left as a held slipstream charges toward its boost.
-    const charge = Math.round((watched.slipHold / SLIP.HOLD_TIME) * 20) * 5;
     pw.push(`<span class="pw slip s${slipStep}${charge > 0 ? ' charging' : ''}" style="--charge:${charge}%">SLIPSTREAM ${'›'.repeat(slipStep)}${plus > 0 ? ` +${plus}` : ''}</span>`);
   }
   put('hud-speedbar', 'slip', slipStep > 0 && !(watched.boost > 0));

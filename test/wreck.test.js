@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { createRace } from '../src/sim/race.js';
 import { makeBike } from '../src/render/bike.js';
 import { Wreckage } from '../src/render/wreckage.js';
-import { COLORS } from '../src/config.js';
+import { COLORS, WRECKS } from '../src/config.js';
 
 // Wreck a bike at `th` around the pipe (`h` meters past the lip if it was in the air
 // there) and say how far apart rider and machine are after `seconds`.
@@ -57,5 +57,33 @@ test('rider and machine come apart in a wreck in the air past the lip', () => {
   for (const side of [-1, 1]) {
     const least = closest({ th: side * race.track.thMax, h: 2.5, hv: 6 });
     assert.ok(least.last > 4, `closest ${least.last} m after a second`);
+  }
+});
+
+test('a thrown rider thrashes a little, goes limp, and no joint turns further than it can', () => {
+  for (const c of COLORS) {
+    const race = createRace({ seed: 7, racers: [{ id: 'a' }, { id: 'b' }] });
+    race.t = 9;
+    const b = race.bikes[0];
+    Object.assign(b, { s: 600, th: 0.1, v: 55, alive: false });
+    const wreckage = new Wreckage(new THREE.Group());
+    const model = makeBike(c.hex, { loose: true });
+    wreckage.throw(race, b, { s: b.s, th: b.th, hop: 0 }, model);
+    const limbs = model.rider.userData.limbs;
+    let moved = 0;
+    const turn = () => limbs.map((l) => [l.pivot.rotation.x - (l.base || 0), l.pivot.rotation.z]);
+    for (let i = 0; i < 12 * 60; i++) {
+      const was = turn();
+      wreckage.update(race, 1 / 60);
+      const now = turn();
+      limbs.forEach((l, k) => {
+        const [back, fwd, sideways] = WRECKS.JOINTS[l.kind].lim;
+        assert.ok(now[k][0] >= back - 1e-9 && now[k][0] <= fwd + 1e-9, `${c.model} ${l.kind} bent to ${now[k][0]}`);
+        assert.ok(Math.abs(now[k][1]) <= sideways + 1e-9, `${c.model} ${l.kind} splayed to ${now[k][1]}`);
+        if (i === 12 * 60 - 1) moved = Math.max(moved, Math.abs(now[k][0] - was[k][0]), Math.abs(now[k][1] - was[k][1]));
+      });
+    }
+    // Twelve seconds on, lying on the deck (or long gone over the side), nothing is still swinging.
+    assert.ok(moved < 0.01, `${c.model} is still swinging: ${moved}`);
   }
 });

@@ -69,7 +69,7 @@ export class Wreckage {
       });
       this.parent.add(holder);
       // `over` is how hard this piece is flung if it goes over a lip.
-      parts.push({ holder, piece, limbs, flail: 1, phase: rnd() * 6, over: between(over, rnd()) });
+      parts.push({ holder, piece, limbs, phase: rnd() * 6, over: between(over, rnd()) });
     };
     add(model.machine, c.BIKE_UP, model.rider ? c.BIKE_AHEAD : [0.9, 1.1], null, model.rider ? -(1 - c.RIDER_SHARE) : 0, c.BIKE_AIR, c.BIKE_OVER);
     if (model.rider) add(model.rider, c.RIDER_UP, c.RIDER_AHEAD, model.rider.userData.limbs, c.RIDER_SHARE, c.RIDER_AIR, c.RIDER_OVER);
@@ -151,16 +151,27 @@ export class Wreckage {
         }
         if (hit > c.BUMP_MIN) this.bumps.push({ id: wreck.id, hit, at: part.holder.position.clone(), color: wreck.color });
         if (!part.limbs) continue;
-        // Limbs swing while the rider is in the air and go limp once they are down.
-        part.flail += ((piece.air ? 1 : 0) - part.flail) * (1 - Math.exp(-dt * (piece.air ? 12 : 4)));
-        const f = part.flail, t = piece.life * c.FLAIL + part.phase;
+        // A moment of thrashing, then limp: each joint swings on a soft spring about
+        // where it hangs. The body's spin flings the limbs outward, and a sudden change
+        // in that spin (a bounce) whips them.
+        const w = piece.w, was = part.spin || w;
+        const jolt = [w[0] - was[0], w[2] - was[2]];
+        part.spin = [w[0], w[1], w[2]];
+        const thrash = Math.exp(-piece.life / c.FLAIL_TIME) * c.FLAIL_SWING, t = piece.life * c.FLAIL + part.phase;
+        const fling = Math.min(1, (w[0] * w[0] + w[1] * w[1] + w[2] * w[2]) * c.LIMP_FLING);
+        const h = Math.min(dt, 1 / 30);
         for (const [i, l] of part.limbs.entries()) {
-          const swing = Math.sin(t + i * 1.9) * c.FLAIL_SWING * f;
-          if (l.kind === 'head') l.pivot.rotation.x = l.base + swing * 0.35;
-          else {
-            l.pivot.rotation.x = swing + (l.kind === 'arm' ? -0.5 : 0.25) * (1 - f);
-            l.pivot.rotation.z = l.side * ((l.kind === 'arm' ? 0.9 : 0.3) * (1 - f) + Math.abs(Math.cos(t * 0.7 + i)) * 0.6 * f);
+          const J = c.JOINTS[l.kind], side = l.side || 1;
+          const st = l.swing || (l.swing = [0, 0, 0, 0]); // angle and speed, fore-and-aft then sideways
+          const want = [J.rest[0] + Math.sin(t + i * 1.9) * thrash * J.flail, l.side * (J.rest[1] + J.fling * fling) + side * Math.cos(t * 0.7 + i) * thrash * J.flail * 0.5];
+          for (const k of [0, 1]) {
+            st[k + 2] += ((want[k] - st[k]) * c.LIMP_SPRING - st[k + 2] * c.LIMP_DAMP) * h - jolt[k] * J.whip;
+            st[k] += st[k + 2] * h;
+            const lo = k ? -J.lim[2] : J.lim[0], hi = k ? J.lim[2] : J.lim[1];
+            if (st[k] < lo || st[k] > hi) { st[k] = Math.max(lo, Math.min(hi, st[k])); st[k + 2] *= -0.3; } // the joint will go no further
           }
+          l.pivot.rotation.x = (l.base || 0) + st[0];
+          l.pivot.rotation.z = st[1];
         }
       }
       // The wheels run down.

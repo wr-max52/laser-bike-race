@@ -26,8 +26,189 @@ const TAU = Math.PI * 2;
 const BLANK = new THREE.MeshBasicMaterial();
 
 // A paint is a colour and how it is drawn: 'lit' takes the scene lights, 'glow' is
-// unlit neon, 'line' is a 1px edge, 'glass' is see-through.
-const paint = (c, kind = 'lit') => ({ c: new THREE.Color(c), kind });
+// unlit neon, 'line' is a 1px edge, 'glass' is see-through. A lit paint also has a
+// surface: 'body' for painted panels and armour, 'metal' for bare metal, 'soft' for
+// cloth and rubber. Each surface is drawn with its own pixel texture and shine.
+const paint = (c, kind = 'lit', surf = 'body') => ({ c: new THREE.Color(c), kind, surf });
+
+// ---------- Paint jobs ----------
+// Small tiling pixel textures, made from numbers so they need no canvas. Each is
+// shades of grey laid over the paint colour (and over its shine, so scratches and
+// seams catch the light differently). `v` is the brightness of each pixel, 0 to 1.
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const N = 32; // pixels along a tile's side
+const PATTERNS = {
+  // Brushed metal: long streaks, some bright, some dark.
+  brushed({ put, rand }) {
+    for (let y = 0; y < N; y++) {
+      const base = 0.84 + rand() * 0.1;
+      for (let x = 0; x < N;) {
+        const run = 2 + Math.floor(rand() * 9), r = rand();
+        const val = r < 0.12 ? 1 : r > 0.9 ? 0.68 : base + (rand() - 0.5) * 0.1;
+        for (let i = 0; i < run && x < N; i++, x++) put(x, y, val);
+      }
+    }
+  },
+  // Polished metal: a bright sky, a dark horizon line and a dimmer floor, as chrome
+  // is drawn in pixel art, with a few hairline scratches.
+  chrome({ put, rand }) {
+    for (let y = 0; y < N; y++) {
+      const val = y < 10 ? 1 - y * 0.012 : y < 13 ? 0.6 : y < 15 ? 0.74 : 0.8 + (y - 15) * 0.009;
+      for (let x = 0; x < N; x++) put(x, y, val);
+    }
+    for (let i = 0; i < 7; i++) {
+      const y = Math.floor(rand() * N), x0 = Math.floor(rand() * N), len = 4 + Math.floor(rand() * 12);
+      for (let x = 0; x < len; x++) put(x0 + x, y, i % 2 ? 1 : 0.7);
+    }
+  },
+  // Raw iron plate: blotchy and pitted, a seam along two sides with a rivet in each
+  // corner, and a few streaks of grime running down it.
+  iron({ put, mul, rand }) {
+    for (let by = 0; by < N; by += 4) for (let bx = 0; bx < N; bx += 4) {
+      const base = 0.76 + rand() * 0.18;
+      for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) put(bx + x, by + y, base + (rand() - 0.5) * 0.1);
+    }
+    for (let i = 0; i < 16; i++) { const x = Math.floor(rand() * N), y = Math.floor(rand() * N); put(x, y, 0.5); put(x + 1, y + 1, 1); }
+    for (let i = 0; i < 4; i++) {
+      const x = 3 + Math.floor(rand() * 26), y0 = Math.floor(rand() * N), len = 5 + Math.floor(rand() * 8);
+      for (let y = 0; y < len; y++) mul(x, y0 - y, 0.8);
+    }
+    for (let i = 0; i < N; i++) { put(i, 0, 0.5); put(i, N - 1, 1); put(0, i, 0.5); put(1, i, 1); }
+    for (const [x, y] of [[5, 5], [26, 5], [5, 26], [26, 26]]) { put(x, y, 1); put(x + 1, y, 1); put(x, y - 1, 0.45); put(x + 1, y - 1, 0.45); }
+  },
+  // Snake scales: rows of rounded plates, each row half a scale out of step.
+  scales({ put }) {
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const row = Math.floor(y / 8), cy = 7 - (y % 8), cx = ((x + (row % 2) * 4) % 8) - 3.5;
+      const d = Math.hypot(cx / 4.2, cy / 7.4);
+      put(x, y, d > 1.02 ? 0.95 : d > 0.84 ? 0.55 : 1 - cy * 0.035);
+    }
+  },
+  // Carbon fibre: a two-by-two twill weave.
+  carbon({ put }) {
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      put(x, y, ((x >> 1) + (y >> 1)) & 1 ? (x & 1 ? 0.98 : 0.86) : (y & 1 ? 0.76 : 0.66));
+    }
+  },
+  // Stealth skin: flat, with the faint outlines of access panels.
+  stealth({ put, rand }) {
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) put(x, y, 0.9 + rand() * 0.05);
+    for (const [x0, y0, w, h] of [[2, 3, 13, 9], [18, 7, 11, 15], [4, 17, 10, 12], [19, 26, 9, 4]]) {
+      for (let x = 0; x < w; x++) { put(x0 + x, y0, 0.66); put(x0 + x, y0 + h - 1, 0.66); }
+      for (let y = 0; y < h; y++) { put(x0, y0 + y, 0.66); put(x0 + w - 1, y0 + y, 0.66); }
+      put(x0 + 2, y0 + h - 3, 1);
+    }
+  },
+  // Lacquer: deep and even, with only a mote of dust here and there.
+  lacquer({ put, rand }) {
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) put(x, y, 0.95 + 0.04 * Math.sin(((x + y) * Math.PI) / 16));
+    for (let i = 0; i < 10; i++) put(Math.floor(rand() * N), Math.floor(rand() * N), i % 3 ? 1 : 0.8);
+  },
+  // Metal-flake paint: a dark base full of bright specks.
+  flake({ put, rand }) {
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const r = rand(); put(x, y, r < 0.1 ? 1 : r > 0.93 ? 0.72 : 0.86 + rand() * 0.04); }
+  },
+  // Pearl: slow bands of sheen with a scatter of sparkle.
+  pearl({ put, rand }) {
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) put(x, y, 0.9 + 0.07 * Math.sin(((x + y * 0.5) * Math.PI) / 8) + (rand() < 0.05 ? 0.1 : 0));
+  },
+  // Hammered steel: shallow dimples, bright in the middle and dark where they meet.
+  hammered({ put, rand }) {
+    const pts = Array.from({ length: 14 }, () => [rand() * N, rand() * N]);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      let d = 99;
+      for (const [px, py] of pts) {
+        const dx = Math.abs(x - px), dy = Math.abs(y - py);
+        d = Math.min(d, Math.hypot(Math.min(dx, N - dx), Math.min(dy, N - dy)));
+      }
+      put(x, y, Math.max(0.62, 1 - d * 0.075));
+    }
+  },
+  // Woven suit cloth with a stitched seam.
+  cloth({ put }) {
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) put(x, y, (x + y) & 1 ? 0.96 : 0.8);
+    for (let i = 0; i < N; i++) { if (i % 4 < 3) { put(i, 15, 0.6); put(15, i, 0.6); } put(i, 16, 1); }
+  },
+};
+
+// How each machine is finished: [pattern, metres per tile, how strongly it shines
+// (0 to 1), how tight the highlight is]. `soft` is the rider's suit and the tyres.
+const SOFT = ['cloth', 0.25, 0.08, 12];
+const SURFACES = {
+  spectre: { body: ['carbon', 0.2, 0.5, 60], metal: ['chrome', 0.5, 1, 90] },
+  viper: { body: ['scales', 0.3, 0.6, 50], metal: ['chrome', 0.5, 1, 90] },
+  hornet: { body: ['flake', 0.3, 0.7, 70], metal: ['brushed', 0.4, 0.8, 40] },
+  mantis: { body: ['pearl', 0.4, 0.8, 90], metal: ['brushed', 0.4, 0.9, 50] },
+  juggernaut: { body: ['iron', 0.5, 0.25, 14], metal: ['iron', 0.3, 0.5, 22] },
+  ronin: { body: ['lacquer', 0.4, 1, 120], metal: ['hammered', 0.3, 0.8, 45] },
+  phantom: { body: ['stealth', 0.6, 0.15, 18], metal: ['brushed', 0.4, 0.5, 30] },
+  seraph: { body: ['pearl', 0.4, 0.7, 80], metal: ['chrome', 0.5, 1, 100] },
+};
+
+const maps = {};
+function surfaceMap(name) {
+  if (maps[name]) return maps[name];
+  const v = new Float32Array(N * N).fill(1);
+  const at = (x, y) => (((y % N) + N) % N) * N + (((x % N) + N) % N);
+  PATTERNS[name]({ rand: rng(name.length * 977 + name.charCodeAt(0)), put: (x, y, val) => { v[at(x, y)] = val; }, mul: (x, y, by) => { v[at(x, y)] *= by; } });
+  const data = new Uint8Array(N * N * 4);
+  let sum = 0;
+  for (let i = 0; i < N * N; i++) {
+    const b = Math.round(Math.max(0, Math.min(1, v[i])) * 255);
+    data.set([b, b, b, 255], i * 4);
+    sum += b / 255;
+  }
+  const t = new THREE.DataTexture(data, N, N);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.NearestFilter; // the pixels stay pixels up close
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  // The texture can only darken the paint under it, so the material makes up the difference.
+  t.userData.gain = (N * N) / sum;
+  return (maps[name] = t);
+}
+
+// Give one of a model's lit materials ('lit', 'metal' or 'soft') a surface. `tint`
+// colours the highlights, as paint does; bare metal shines white.
+export function setSurface(mats, which, [pattern, tile, shine, tight], tint) {
+  const m = mats[which], base = surfaceMap(pattern);
+  // Parts are mapped in metres, and each material has its own copy of the texture
+  // (the pixels themselves are shared) to say how many metres a tile covers.
+  const map = base.clone();
+  map.repeat.setScalar(1 / tile);
+  map.needsUpdate = true;
+  m.map?.dispose();
+  m.map = m.specularMap = map;
+  m.color.setScalar(base.userData.gain);
+  // A tight highlight is drawn brighter than a broad one, so it is turned down to
+  // match: `shine` then sets how bright the glint is whatever its size.
+  m.specular.set('#ffffff');
+  if (tint) m.specular.lerp(tint, 0.6);
+  m.specular.multiplyScalar((shine * 0.42) / (tight / 2 + 1));
+  m.shininess = tight;
+  m.needsUpdate = true;
+}
+
+// Bare metal differs from machine to machine: [bright parts, dark parts].
+const METALS = {
+  spectre: ['#a6b0d8', '#454a6c'],   // chrome
+  viper: ['#a2a8cc', '#40446a'],
+  mantis: ['#8fa0a4', '#3a4a50'],    // titanium
+  juggernaut: ['#77717c', '#3a363e'], // cast iron
+  ronin: ['#6f79a0', '#2e3350'],     // blued steel
+  phantom: ['#625f90', '#2c2a4c'],   // dark anodised
+  seraph: ['#bcc3e4', '#5a6088'],    // polished silver
+};
 
 function makeKit(hex, design) {
   const color = new THREE.Color(hex);
@@ -39,11 +220,11 @@ function makeKit(hex, design) {
     hull: paint(pale ? '#8f96bd' : new THREE.Color('#17172c').lerp(color, 0.05)),
     dark: paint(pale ? '#4a5078' : '#0e0e1c'),
     paint: paint(pale ? '#a8822e' : tint(0.2)),
-    metal: paint('#8b92b8'),
-    steel: paint('#3c4060'),
-    suit: paint(pale ? '#9aa1c6' : '#1c1c32'),
-    tyre: paint('#0a0a14'),
-    tread: paint('#34364e'),
+    metal: paint(METALS[design]?.[0] || '#8b92b8', 'lit', 'metal'),
+    steel: paint(METALS[design]?.[1] || '#3c4060', 'lit', 'metal'),
+    suit: paint(pale ? '#9aa1c6' : new THREE.Color('#1c1c32').lerp(color, 0.012), 'lit', 'soft'),
+    tyre: paint('#0a0a14', 'lit', 'soft'),
+    tread: paint('#34364e', 'lit', 'soft'),
     neon: paint(color, 'glow'),
     dim: paint(pale ? '#8a6a20' : tint(0.42), 'glow'),
     hot: paint('#ffffff', 'glow'),
@@ -328,7 +509,7 @@ const POSES = {
   // Cafe racer crouch over a long flat tank.
   ronin: { hip: [0.98, 0.42], chest: [1.06, -0.14], head: [1.22, -0.4], look: -0.25, knee: [0.68, 0.02], foot: [0.5, 0.42], toe: [-0.1, 0.14], hand: [0.96, -0.62], reach: 0.22, bars: 'clip' },
   // Lying back feet first, a lever in each hand.
-  phantom: { hip: [0.76, 0.2], chest: [1.02, 0.72], head: [1.23, 0.78], look: -0.1, knee: [0.96, -0.3], foot: [0.72, -0.76], toe: [0.16, -0.1], hand: [0.82, -0.14], reach: 0.34, bars: 'levers' },
+  phantom: { hip: [0.76, 0.2], chest: [1.02, 0.72], head: [1.28, 0.76], look: 0.12, knee: [0.96, -0.3], foot: [0.72, -0.76], toe: [0.16, -0.1], hand: [0.82, -0.14], reach: 0.34, bars: 'levers' },
   // Sat back and proud, boots forward, hands on pulled-back bars.
   seraph: { hip: [0.86, 0.34], chest: [1.34, 0.42], head: [1.58, 0.38], look: 0, knee: [0.88, -0.16], foot: [0.48, -0.36], toe: [0.02, -0.2], hand: [1.1, -0.12], reach: 0.34, bars: 'ape' },
 };
@@ -364,166 +545,378 @@ function controls(k, m, design) {
 }
 
 // ---------- Riders ----------
-// What sets each rider apart: the helmet, the armour and where their bike's colour
-// shows. `t` is the torso (y runs up the back, +z is the rider's back), `head` looks
-// along its own -z.
+// A stretch of limb: a group that sits at `a` with its own y running on to `b`.
+// `f` says which way along the group's z the joint bends outward (the kneecap side
+// of a leg, the elbow side of an arm), so armour can be put on the right face.
+function seg(parent, a, b, out) {
+  const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A);
+  const g = new THREE.Group();
+  const len = d.length();
+  g.position.copy(A);
+  g.quaternion.setFromUnitVectors(UP, d.normalize());
+  parent.add(g);
+  const z = new THREE.Vector3(0, 0, 1).applyQuaternion(g.quaternion);
+  return { g, len, f: z.dot(new THREE.Vector3(...out)) < 0 ? -1 : 1 };
+}
+
+// A box that tapers along y: w0 × t0 at its foot, w1 × t1 at its top, `len` tall,
+// its foot at (x, y, z).
+function tbox(parent, p, w0, t0, w1, t1, len, x = 0, y = 0, z = 0) {
+  const geo = new THREE.BoxGeometry(1, len, 1), pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const top = pos.getY(i) > 0;
+    pos.setXYZ(i, pos.getX(i) * (top ? w1 : w0), pos.getY(i), pos.getZ(i) * (top ? t1 : t0));
+  }
+  const m = part(parent, geo, p);
+  m.position.set(x, y + len / 2, z);
+  return m;
+}
+
+// A faceted ball, stretched to sx × sy × sz.
+function ball(parent, p, r, x, y, z, sx = 1, sy = 1, sz = 1, detail = 1) {
+  const m = part(parent, new THREE.IcosahedronGeometry(r, detail), p);
+  m.position.set(x, y, z);
+  m.scale.set(sx, sy, sz);
+  return m;
+}
+
+// A spike standing at (x, y, z), then tipped by the rotation given.
+function spike(parent, p, r, h, x, y, z, rx = 0, ry = 0, rz = 0, sides = 4) {
+  const m = part(parent, new THREE.ConeGeometry(r, h, sides), p);
+  m.position.set(x, y, z);
+  m.rotation.set(rx, ry, rz);
+  return m;
+}
+
+// What sets each rider apart: the helmet, the armour and what they carry. `t` is the
+// torso (y runs up the spine from the hips, +z is the rider's back, -z their chest),
+// `head` looks along its own -z, and `arm(sx)` and `leg(sx)` are the limbs, which
+// take parts placed in the rider's own space (`arm` is the forearm and hand, `leg`
+// the thigh). In a race the camera sits behind, so
+// each rider's back is where most of the character goes.
 const GEAR = {
-  // Smooth teardrop helmet with one visor band and a fin that runs on down the back.
-  spectre(k, { t, head, len }) {
-    const shell = part(head, new THREE.IcosahedronGeometry(0.19, 1), k.suit);
-    shell.scale.set(0.86, 0.84, 1.5);
-    shell.position.z = 0.06;
-    box(head, k.neon, 0.3, 0.05, 0.2, 0, 0.0, -0.16);
-    slab(head, k.paint, [[-0.16, 0.14], [0.36, 0.2], [0.42, 0.06], [0.1, 0.12]], 0.03, { bevel: 0 });
-    slab(t, k.paint, [[0.14, len * 0.2], [0.3, len * 0.72], [0.14, len * 0.98]], 0.03, { bevel: 0 });
-    box(t, k.neon, 0.035, len * 0.7, 0.02, 0, len * 0.56, 0.305, -0.1);
-    mirror((sx) => box(t, k.paint, 0.1, 0.07, 0.3, sx * 0.25, len - 0.04, 0.06, -0.3));
-  },
-  // Snub helmet with small swept-back cheek fins (the bike wears the big cobra hood),
-  // slit eyes, scale plates down the spine.
-  viper(k, { t, head, len }) {
-    outline(box(head, k.suit, 0.24, 0.24, 0.3, 0, 0, 0), k.seam);
-    box(head, k.neon, 0.26, 0.035, 0.1, 0, 0.03, -0.12);
+  // The ghost runner: a slim light-suit, a teardrop helmet whose visor wraps right
+  // round, and a blade of a fin from the crown of the head down the spine.
+  spectre(k, { t, head, len, tw }) {
+    ball(head, k.suit, 0.19, 0, 0, 0.06, 0.86, 0.84, 1.5);
+    box(head, k.neon, 0.3, 0.05, 0.2, 0, 0.0, -0.16);                       // visor
+    box(head, k.paint, 0.2, 0.07, 0.14, 0, -0.1, -0.17, 0.25);              // chin
     mirror((sx) => {
-      plate(head, k.paint, [[0, -0.12], [0.1, -0.02], [0.08, 0.15], [0, 0.13]], 0.03, sx * 0.1, 0.01, 0.12, 0.25, sx > 0 ? 0 : Math.PI, 0);
-      box(head, k.hot, 0.03, 0.08, 0.03, sx * 0.07, -0.15, -0.14, 0.3);
+      box(head, k.neon, 0.02, 0.03, 0.3, sx * 0.158, 0.0, 0.06, 0, sx * 0.12);   // the visor's light runs on down each side
+      box(head, k.paint, 0.03, 0.1, 0.22, sx * 0.15, -0.07, 0.1, -0.2, sx * 0.1);
+      // Shoulder blades swept back, and a bar of light either side of the spine.
+      box(t, k.paint, 0.1, 0.07, 0.34, sx * (tw / 2 + 0.03), len - 0.02, 0.08, -0.3);
+      box(t, k.neon, 0.022, len * 0.66, 0.02, sx * 0.1, len * 0.55, 0.185);
+      box(t, k.hot, 0.04, 0.03, 0.02, sx * 0.1, len * 0.9, 0.187);
     });
-    for (let i = 0; i < 4; i++) box(t, k.paint, 0.24 - i * 0.03, 0.1, 0.07, 0, len * (0.2 + i * 0.22), 0.18, 0.5);
-    for (let i = 0; i < 4; i++) box(t, k.neon, 0.06, 0.02, 0.02, 0, len * (0.26 + i * 0.22), 0.225);
+    slab(head, k.paint, [[-0.16, 0.14], [0.36, 0.26], [0.52, 0.08], [0.1, 0.12]], 0.03, { bevel: 0 });
+    tbox(t, k.paint, tw * 0.46, 0.05, tw * 0.82, 0.05, len * 0.86, 0, len * 0.14, 0.16);        // back plate
+    outline(slab(t, k.paint, [[0.17, len * 0.16], [0.38, len * 0.74], [0.17, len * 1.04]], 0.03, { bevel: 0 }), k.edge);
+    box(t, k.dim, tw * 0.5, 0.03, 0.02, 0, len * 0.3, 0.19);
   },
-  // Round helmet with big compound eyes and feelers, and a banded back.
-  hornet(k, { t, head, len }) {
-    const dome = part(head, new THREE.IcosahedronGeometry(0.21, 1), k.paint);
-    dome.scale.set(0.95, 0.9, 1.08);
+
+  // The serpent: a snake's flat head with slit eyes, fangs and a flicking tongue, a
+  // cobra hood flared behind it, and scales lapped down the spine.
+  viper(k, { t, head, len, tw }) {
+    outline(slab(head, k.paint, [[-0.36, -0.05], [-0.32, 0.05], [-0.04, 0.16], [0.2, 0.14], [0.22, -0.1], [-0.1, -0.1]], 0.27, { bevel: 0.03 }), k.seam);
+    box(head, k.dark, 0.2, 0.05, 0.28, 0, -0.125, -0.15, -0.1);            // lower jaw
+    box(head, k.red, 0.02, 0.012, 0.12, 0, -0.09, -0.42);                  // tongue
     mirror((sx) => {
-      const eye = part(head, new THREE.IcosahedronGeometry(0.085, 0), k.neon);
-      eye.position.set(sx * 0.12, 0.02, -0.15);
-      eye.scale.set(0.8, 1.1, 0.8);
-      tube(head, k.dark, [sx * 0.06, 0.16, -0.1], [sx * 0.15, 0.36, -0.26], 0.012, 4);
-      box(head, k.neon, 0.035, 0.035, 0.035, sx * 0.15, 0.37, -0.27);
-      box(t, k.glass, 0.012, 0.5, 0.15, sx * 0.14, len * 0.4, 0.27, -0.35, 0, sx * 0.3);
+      box(head, k.red, 0.014, 0.012, 0.07, sx * 0.022, -0.09, -0.5, 0, sx * -0.45);
+      box(head, k.neon, 0.02, 0.04, 0.1, sx * 0.168, 0.06, -0.17, 0.3);     // slit eye
+      box(head, k.dark, 0.05, 0.03, 0.18, sx * 0.15, 0.105, -0.16, 0.3);    // brow
+      spike(head, k.hot, 0.022, 0.12, sx * 0.07, -0.15, -0.3, Math.PI);     // fang
+      box(head, k.dark, 0.02, 0.02, 0.02, sx * 0.05, 0.045, -0.35);         // nostril
+      // The hood: spread wide either side of the neck, an eye-spot on the back of it.
+      outline(plate(head, k.paint, [[0, -0.24], [0.2, -0.14], [0.3, 0.1], [0.18, 0.28], [0, 0.2]], 0.03, sx * 0.06, -0.03, 0.2, 0.2, sx > 0 ? 0 : Math.PI, 0), k.edge);
+      ring(head, k.neon, 0.03, 0.055, sx * 0.17, 0.03, 0.225, 'z', 1, 8);
+      box(t, k.paint, 0.11, 0.06, 0.26, sx * (tw / 2 + 0.03), len - 0.01, 0.04, -0.2);
     });
-    box(head, k.dark, 0.16, 0.1, 0.1, 0, -0.12, -0.16);
-    for (const f of [0.28, 0.62]) box(t, k.paint, 0.46, len * 0.17, 0.33, 0, len * f, 0.0);
-    box(t, k.neon, 0.2, 0.03, 0.02, 0, len * 0.45, 0.165);
+    box(head, k.dim, 0.03, 0.4, 0.02, 0, 0.0, 0.222);
+    // Scales down the spine, each with a stud of light.
+    for (let i = 0; i < 5; i++) {
+      box(t, k.paint, 0.28 - i * 0.03, 0.12, 0.07, 0, len * (0.1 + i * 0.2), 0.17, 0.5);
+      box(t, k.neon, 0.05, 0.02, 0.02, 0, len * (0.16 + i * 0.2), 0.225);
+      mirror((sx) => box(t, k.paint, 0.1, 0.08, 0.05, sx * 0.14, len * (0.2 + i * 0.2), 0.15, 0.5, 0, sx * 0.5));
+    }
   },
-  // Wedge head with eyes out on the corners, long feelers, blades on the forearms.
+
+  // The wasp: a round head with big compound eyes, jaws and feelers, a ruff of fur,
+  // a banded thorax and two pairs of glassy wings laid back along it.
+  hornet(k, { t, head, len, tw }) {
+    ball(head, k.paint, 0.21, 0, 0, 0, 0.95, 0.9, 1.08);
+    box(head, k.dark, 0.13, 0.2, 0.1, 0, -0.03, -0.17);                    // face
+    box(head, k.dark, 0.03, 0.03, 0.4, 0, 0.185, 0.0);                     // a stripe over the crown
+    mirror((sx) => {
+      ball(head, k.neon, 0.1, sx * 0.125, 0.03, -0.13, 0.75, 1.15, 0.9, 0);                // eye
+      tube(head, k.dark, [sx * 0.06, 0.16, -0.1], [sx * 0.13, 0.36, -0.18], 0.012, 4);     // feeler
+      tube(head, k.dark, [sx * 0.13, 0.36, -0.18], [sx * 0.17, 0.4, -0.36], 0.01, 4);
+      box(head, k.neon, 0.035, 0.035, 0.035, sx * 0.17, 0.4, -0.37);
+      spike(head, k.metal, 0.03, 0.14, sx * 0.055, -0.17, -0.2, Math.PI - 0.5, 0, sx * -0.35);   // jaw
+      // Wings: a long pair over a short pair.
+      outline(box(t, k.glass, 0.012, 0.64, 0.17, sx * 0.14, len * 0.34, 0.31, -0.42, 0, sx * 0.3), k.seam);
+      outline(box(t, k.glass, 0.012, 0.42, 0.13, sx * 0.19, len * 0.46, 0.22, -0.2, 0, sx * 0.55), k.seam);
+      box(t, k.dark, 0.07, 0.08, 0.1, sx * 0.12, len * 0.86, 0.19);        // where the wings are rooted
+    });
+    ball(t, k.paint, 0.17, 0, len + 0.09, 0.02, 1.35, 0.5, 1.15, 0);       // ruff
+    // Thorax: black and colour, band about.
+    [0.14, 0.36, 0.58, 0.8].forEach((f, i) => box(t, i % 2 ? k.dark : k.paint, tw + 0.03, len * 0.16, 0.35, 0, len * f + 0.06, 0));
+    box(t, k.neon, 0.2, 0.03, 0.02, 0, len * 0.5 + 0.03, 0.18);
+  },
+
+  // The mantis: a wedge of a head with eyes out on its corners and long feelers, a
+  // hooked blade along each forearm, and wing cases folded down a narrow back.
   mantis(k, { t, head, len, p, arm }) {
-    slab(head, k.suit, [[-0.3, -0.12], [-0.1, 0.14], [0.2, 0.16], [0.2, -0.1]], 0.2, { bevel: 0.02 });
+    outline(slab(head, k.paint, [[-0.32, -0.12], [-0.1, 0.15], [0.2, 0.17], [0.2, -0.1]], 0.2, { bevel: 0.02 }), k.seam);
+    box(head, k.metal, 0.07, 0.07, 0.07, 0, -0.12, -0.26);                 // mouthparts
     mirror((sx) => {
-      const eye = part(head, new THREE.IcosahedronGeometry(0.085, 0), k.neon);
-      eye.position.set(sx * 0.15, 0.06, -0.06);
-      eye.scale.set(0.7, 1, 1.3);
-      tube(head, k.dim, [sx * 0.07, 0.14, -0.08], [sx * 0.2, 0.34, 0.5], 0.01, 3);
-      const [hy, hz] = p.hand;
-      limb(arm(sx), k.paint, [sx * (p.reach + 0.08), hy + 0.06, hz + 0.02], [sx * (p.reach + 0.1), hy + 0.24, hz + 0.44], 0.02, 0.1);
+      ball(head, k.neon, 0.095, sx * 0.15, 0.07, -0.05, 0.7, 1, 1.3, 0);
+      box(head, k.metal, 0.02, 0.09, 0.02, sx * 0.04, -0.16, -0.24, 0.3, 0, sx * -0.3);
+      tube(head, k.dim, [sx * 0.07, 0.15, -0.1], [sx * 0.16, 0.4, 0.14], 0.012, 3);
+      tube(head, k.dim, [sx * 0.16, 0.4, 0.14], [sx * 0.24, 0.34, 0.62], 0.008, 3);
+      // Forearm blades, toothed along the edge, the points past the elbow.
+      const [hy, hz] = p.hand, x = sx * (p.reach + 0.09);
+      outline(limb(arm(sx), k.paint, [x, hy + 0.05, hz], [x + sx * 0.02, hy + 0.27, hz + 0.5], 0.02, 0.11), k.edge);
+      for (let i = 0; i < 4; i++) spike(arm(sx), k.hot, 0.018, 0.07, x + sx * 0.005 * i, hy + 0.15 + i * 0.05, hz + 0.1 + i * 0.1, -0.5);
+      spike(t, k.paint, 0.05, 0.2, sx * 0.2, len + 0.1, 0.06, 0.5, 0, sx * -0.5);                 // shoulder spines
+      // Wing cases over glass wings.
+      outline(box(t, k.paint, 0.13, len * 0.8, 0.03, sx * 0.075, len * 0.52, 0.19, 0.1, 0, sx * 0.06), k.seam);
+      box(t, k.glass, 0.15, len * 0.9, 0.012, sx * 0.1, len * 0.1, 0.24, 0.3, 0, sx * 0.12);
     });
-    for (let i = 0; i < 3; i++) box(t, k.paint, 0.3 - i * 0.05, len * 0.26, 0.06, 0, len * (0.2 + i * 0.3), 0.17, 0.18);
-    box(t, k.neon, 0.03, len * 0.8, 0.02, 0, len * 0.5, 0.215);
+    box(t, k.neon, 0.022, len * 0.8, 0.02, 0, len * 0.52, 0.2, 0.1);
+    for (let i = 0; i < 3; i++) box(t, k.dark, 0.3, 0.025, 0.03, 0, len * (0.3 + i * 0.22), 0.2, 0.1);
   },
-  // Blast helmet with a slit visor and respirator, slab shoulders and a tank pack.
-  juggernaut(k, { t, head, len }) {
+
+  // The heavy: a blast helmet with a slit visor and a crest plate, a respirator
+  // piped to the tanks on the back, and spiked slab shoulders.
+  juggernaut(k, { t, head, len, tw, arm, p }) {
     outline(box(head, k.suit, 0.38, 0.34, 0.4, 0, 0, 0), k.seam);
-    box(head, k.neon, 0.4, 0.045, 0.14, 0, 0.05, -0.15);
-    box(head, k.metal, 0.2, 0.14, 0.14, 0, -0.12, -0.19);
-    box(head, k.paint, 0.42, 0.06, 0.44, 0, 0.19, 0.0);
+    box(head, k.neon, 0.4, 0.045, 0.14, 0, 0.05, -0.15);                   // visor
+    box(head, k.paint, 0.42, 0.06, 0.44, 0, 0.19, 0.0);                    // brow plate
+    outline(slab(head, k.paint, [[-0.24, 0.2], [-0.16, 0.34], [0.2, 0.3], [0.24, 0.2]], 0.07, { bevel: 0 }), k.edge);   // crest
+    box(head, k.metal, 0.22, 0.15, 0.14, 0, -0.12, -0.19);                 // respirator
+    for (const y of [-0.08, -0.12, -0.16]) box(head, k.dark, 0.14, 0.015, 0.02, 0, y, -0.265);
     mirror((sx) => {
-      tube(head, k.metal, [sx * 0.1, -0.14, -0.14], [sx * 0.16, -0.16, 0.1], 0.035, 5);
-      outline(box(t, k.paint, 0.26, 0.2, 0.36, sx * 0.34, len - 0.02, 0.02, 0, 0, sx * -0.2), k.seam);
-      box(t, k.neon, 0.2, 0.025, 0.03, sx * 0.34, len - 0.04, 0.21);
-      tube(t, k.metal, [sx * 0.11, len * 0.15, 0.27], [sx * 0.11, len * 0.85, 0.27], 0.085, 6);
-      box(t, k.dim, 0.12, 0.03, 0.03, sx * 0.11, len * 0.5, 0.35);
+      tube(head, k.steel, [sx * 0.08, -0.14, -0.2], [sx * 0.2, -0.14, -0.2], 0.055, 6);          // filters
+      tube(head, k.dark, [sx * 0.19, -0.14, -0.16], [sx * 0.2, -0.2, 0.2], 0.035, 5);            // hoses
+      box(head, k.metal, 0.03, 0.05, 0.05, sx * 0.2, 0.08, 0.12);
+      // Shoulders: a slab each, a strip of light, three spikes and a row of bolts.
+      const sh = part(t, new THREE.BoxGeometry(0.3, 0.2, 0.4), k.paint);
+      sh.position.set(sx * (tw / 2 + 0.09), len + 0.0, 0.02);
+      sh.rotation.z = sx * -0.22;
+      outline(sh, k.seam);
+      box(sh, k.neon, 0.22, 0.025, 0.03, 0, -0.02, 0.2);
+      for (const z of [-0.12, 0, 0.12]) { spike(sh, k.metal, 0.035, 0.13, sx * 0.07, 0.16, z); box(sh, k.metal, 0.03, 0.03, 0.03, sx * -0.08, 0.105, z); }
+      // Tanks, strapped either side of the spine.
+      tube(t, k.metal, [sx * 0.11, len * 0.12, 0.28], [sx * 0.11, len * 0.86, 0.28], 0.09, 6);
+      tube(t, k.steel, [sx * 0.11, len * 0.86, 0.28], [sx * 0.11, len * 0.98, 0.28], 0.05, 6);
+      box(t, k.neon, 0.05, 0.03, 0.05, sx * 0.11, len * 1.0, 0.28);
+      box(t, k.dim, 0.13, 0.03, 0.03, sx * 0.11, len * 0.5, 0.365);
+      // Gauntlets with studded knuckles.
+      const [hy, hz] = p.hand, x = sx * p.reach;
+      outline(box(arm(sx), k.paint, 0.19, 0.17, 0.22, x, hy + 0.02, hz + 0.05), k.seam);
+      for (const dx of [-0.05, 0.05]) spike(arm(sx), k.metal, 0.025, 0.07, x + dx, hy + 0.04, hz - 0.08, -Math.PI / 2);
+    });
+    box(t, k.dark, 0.34, len * 0.7, 0.1, 0, len * 0.5, 0.2);               // the pack the tanks hang on
+    box(t, k.steel, 0.4, 0.05, 0.14, 0, len * 0.3, 0.26);
+    box(t, k.steel, 0.4, 0.05, 0.14, 0, len * 0.72, 0.26);
+    // Breastplate with hazard stripes.
+    outline(box(t, k.paint, tw * 0.9, len * 0.5, 0.06, 0, len * 0.7, -0.17), k.seam);
+    for (const x of [-0.12, 0, 0.12]) box(t, k.dim, 0.04, len * 0.3, 0.02, x, len * 0.7, -0.205, 0, 0, 0.6);
+  },
+
+  // The samurai: a crested war helmet with a layered neck guard and a snarling
+  // mask, shoulder and thigh guards of laced plates, headband tails and two swords.
+  ronin(k, { t, head, len, tw, leg, p }) {
+    ball(head, k.paint, 0.2, 0, 0.03, 0, 0.95, 0.8, 1.05);
+    box(head, k.metal, 0.05, 0.05, 0.05, 0, 0.2, 0);                       // the knob on the crown
+    box(head, k.paint, 0.38, 0.03, 0.14, 0, 0.06, -0.21, -0.25);            // peak
+    // Mask: glowing eyes, bared teeth.
+    box(head, k.dark, 0.3, 0.16, 0.14, 0, -0.07, -0.12);
+    box(head, k.paint, 0.16, 0.06, 0.08, 0, -0.17, -0.15, 0.3);
+    for (const x of [-0.045, -0.015, 0.015, 0.045]) box(head, k.metal, 0.018, 0.035, 0.02, x, -0.105, -0.195);
+    // Neck guard: three plates, each wider and lower than the last.
+    for (let i = 0; i < 3; i++) {
+      slab(head, k.paint, [[0.04, -0.0 - i * 0.06], [0.3 + i * 0.05, -0.14 - i * 0.07], [0.27 + i * 0.05, -0.19 - i * 0.07], [0.02, -0.06 - i * 0.06]], 0.42 + i * 0.08, { bevel: 0 });
+      box(head, k.dim, 0.36 + i * 0.08, 0.015, 0.02, 0, -0.165 - i * 0.07, 0.29 + i * 0.05);   // lacing
+    }
+    mirror((sx) => {
+      box(head, k.neon, 0.07, 0.025, 0.03, sx * 0.07, -0.03, -0.19, 0, 0, sx * 0.3);          // eye
+      plate(head, k.neon, [[0.02, 0], [0.11, 0.24], [0.24, 0.36], [0.08, 0.27], [0, 0.07]], 0.02, sx * 0.02, 0.12, -0.19, -0.2, sx > 0 ? 0 : Math.PI, 0);   // crest
+      outline(box(head, k.paint, 0.03, 0.14, 0.1, sx * 0.21, -0.02, -0.08, 0, sx * -0.5), k.edge);   // the helmet's turned-back wings
+      // Headband tails, streaming.
+      limb(head, k.red, [sx * 0.05, 0.0, 0.2], [sx * 0.11, 0.02, 0.56], 0.05, 0.012);
+      limb(head, k.red, [sx * 0.11, 0.02, 0.56], [sx * 0.2, -0.08, 0.84], 0.04, 0.012);
+      // Shoulder guards: four plates stepping down the arm.
+      for (let i = 0; i < 4; i++) {
+        box(t, k.paint, 0.22, 0.035, 0.32, sx * (tw / 2 + 0.07 + i * 0.022), len - 0.0 - i * 0.07, 0.03, 0, 0, sx * -0.38);
+        box(t, k.dim, 0.02, 0.02, 0.3, sx * (tw / 2 + 0.17 + i * 0.022), len - 0.065 - i * 0.07, 0.03);
+      }
+      // Thigh guards hanging from the belt.
+      const hip = [sx * 0.27, p.hip[0] + 0.1, p.hip[1] - 0.02], to = [sx * 0.34, p.hip[0] + (p.knee[0] - p.hip[0]) * 0.6 + 0.09, p.hip[1] + (p.knee[1] - p.hip[1]) * 0.6];
+      outline(limb(leg(sx), k.paint, hip, to, 0.035, 0.2), k.seam);
+      limb(leg(sx), k.dim, [hip[0] + sx * 0.02, (hip[1] + to[1]) / 2, (hip[2] + to[2]) / 2 - 0.1], [hip[0] + sx * 0.02, (hip[1] + to[1]) / 2, (hip[2] + to[2]) / 2 + 0.1], 0.02, 0.02);
+    });
+    // Body armour: laced bands right round.
+    for (let i = 0; i < 4; i++) {
+      box(t, k.paint, tw + 0.02 - (3 - i) * 0.025, len * 0.17, 0.33, 0, len * (0.16 + i * 0.22) + 0.06, 0);
+      box(t, k.dim, tw * 0.7, 0.015, 0.345, 0, len * (0.27 + i * 0.22) + 0.06, 0);
+    }
+    // The long sword across the back, hilt over the right shoulder; the short one at the hip.
+    limb(t, k.dark, [-0.24, len * 0.0, 0.22], [0.22, len * 1.06, 0.22], 0.055, 0.04);
+    box(t, k.metal, 0.13, 0.03, 0.1, 0.225, len * 1.08, 0.22, 0, 0, -0.42);
+    limb(t, k.paint, [0.23, len * 1.1, 0.22], [0.31, len * 1.4, 0.22], 0.045, 0.04);
+    for (const f of [1.17, 1.25, 1.33]) box(t, k.neon, 0.055, 0.02, 0.05, 0.23 + (f - 1.1) * 0.27, len * f, 0.22, 0, 0, -0.42);
+    limb(t, k.dark, [-0.25, 0.1, -0.2], [-0.27, -0.06, 0.34], 0.045, 0.035);
+    limb(t, k.paint, [-0.25, 0.1, -0.2], [-0.245, 0.14, -0.36], 0.04, 0.035);
+    box(t, k.metal, 0.09, 0.09, 0.025, -0.25, 0.1, -0.2, 0.3);
+  },
+
+  // The wraith: a helmet shaped like a skull, its visor a cross (a bar across the
+  // eyes, a bar down through the nose and teeth) with light behind it; ribs showing
+  // on the chest, clawed gauntlets and a torn cloak streaming out behind.
+  phantom(k, { r, t, head, len, tw, arm, p }) {
+    const bone = { ...paint('#b4b0d6', 'lit', 'metal'), name: 'metal' };
+    ball(head, bone, 0.19, 0, 0.1, 0.03, 0.97, 0.84, 1.12);                // cranium
+    outline(tbox(head, bone, 0.11, 0.13, 0.27, 0.23, 0.21, 0, -0.17, -0.06), k.seam);   // cheeks narrowing to the chin
+    box(head, bone, 0.3, 0.03, 0.05, 0, 0.068, -0.165, 0.2);               // brow
+    box(head, k.dark, 0.285, 0.07, 0.06, 0, 0.02, -0.16);                  // the bar across the eyes
+    box(head, k.dark, 0.05, 0.2, 0.05, 0, -0.085, -0.15, -0.2);            // the bar down the face
+    box(head, k.dim, 0.016, 0.15, 0.02, 0, -0.09, -0.172, -0.2);
+    box(head, k.paint, 0.035, 0.03, 0.3, 0, 0.26, 0.05);                   // a ridge over the crown
+    mirror((sx) => {
+      box(head, k.neon, 0.075, 0.03, 0.02, sx * 0.075, 0.02, -0.19, 0, 0, sx * 0.2);          // eyes
+      box(head, bone, 0.06, 0.04, 0.06, sx * 0.115, -0.04, -0.15, 0, 0, sx * 0.45);           // cheekbone
+      for (const x of [0.04, 0.062]) box(head, k.dark, 0.01, 0.055, 0.02, sx * x, -0.125, -0.142, -0.2);   // teeth
+      box(head, k.steel, 0.03, 0.09, 0.09, sx * 0.18, 0.02, 0.04);                           // where the visor hinges
+      // Ribs.
+      for (let i = 0; i < 3; i++) box(t, k.dim, tw * 0.36, 0.03, 0.02, sx * tw * 0.21, len * (0.5 + i * 0.16), -0.195, 0, 0, sx * 0.3);
+      // The mantle over the shoulders, a spine standing on each.
+      outline(box(t, k.suit, 0.28, 0.07, 0.4, sx * (tw / 2 + 0.02), len + 0.05, 0.03, 0, 0, sx * -0.3), k.seam);
+      spike(t, k.paint, 0.045, 0.2, sx * (tw / 2 + 0.1), len + 0.14, 0.03, 0, 0, sx * -0.5);
+      // Claws.
+      const [hy, hz] = p.hand, x = sx * p.reach;
+      for (const dx of [-0.04, 0, 0.04]) spike(arm(sx), k.metal, 0.016, 0.11, x + dx, hy + 0.11, hz - 0.07, -0.6);
+    });
+    box(t, k.dim, 0.03, len * 0.44, 0.02, 0, len * 0.66, -0.195);          // breastbone
+    box(t, k.neon, 0.07, 0.07, 0.02, 0, len * 0.94, -0.2, 0, 0, Math.PI / 4);   // the clasp
+    // The cloak: tatters from the back of the helmet, streaming back between the tail fins.
+    const y0 = p.head[0] - 0.02, z0 = p.head[1] + 0.2;
+    [[-0.1, 0.78, 0.1, 0.02], [0, 1.1, 0.14, 0.1], [0.1, 0.9, 0.11, 0.05]].forEach(([x, far, w, lift], i) => {
+      const a = [x, y0, z0], b = [x * 1.5, y0 + 0.1 + lift, z0 + far * 0.5], c = [x * 1.9, y0 + lift - 0.02, z0 + far];
+      limb(r, k.suit, a, b, w, 0.014);
+      limb(r, k.suit, b, c, w * 0.75, 0.014);
+      box(r, i === 1 ? k.neon : k.dim, w * 0.6, 0.02, 0.02, c[0], c[1], c[2]);
     });
   },
-  // Crested war helmet with a flared neck guard, layered shoulder plates and a sword.
-  ronin(k, { t, head, len }) {
-    const bowl = part(head, new THREE.IcosahedronGeometry(0.2, 1), k.paint);
-    bowl.scale.set(0.95, 0.8, 1.05);
-    bowl.position.y = 0.03;
-    box(head, k.dark, 0.3, 0.14, 0.14, 0, -0.07, -0.12);
-    box(head, k.neon, 0.24, 0.03, 0.03, 0, -0.03, -0.19);
-    box(head, k.paint, 0.36, 0.03, 0.12, 0, 0.06, -0.21, -0.25);
-    slab(head, k.paint, [[0.06, 0.0], [0.34, -0.22], [0.3, -0.26], [0.04, -0.1]], 0.46, { bevel: 0 });
-    mirror((sx) => {
-      plate(head, k.neon, [[0.02, 0], [0.1, 0.22], [0.2, 0.3], [0.07, 0.24], [0, 0.06]], 0.02, sx * 0.02, 0.12, -0.19, -0.2, sx > 0 ? 0 : Math.PI, 0);
-      for (let i = 0; i < 3; i++) box(t, k.paint, 0.2, 0.035, 0.3, sx * (0.29 + i * 0.02), len - 0.02 - i * 0.075, 0.03, 0, 0, sx * -0.35);
-      box(t, k.neon, 0.02, 0.02, 0.3, sx * 0.4, len - 0.2, 0.03);
-    });
-    limb(t, k.dark, [-0.22, len * 0.05, 0.2], [0.26, len * 1.25, 0.2], 0.05, 0.035);
-    limb(t, k.metal, [0.2, len * 1.1, 0.2], [0.26, len * 1.25, 0.2], 0.06, 0.045);
-  },
-  // Deep hood over a blank mask, a cloak that trails off the shoulders.
-  phantom(k, { t, head, len }) {
-    const hood = part(head, new THREE.ConeGeometry(0.26, 0.56, 5), k.suit);
-    hood.rotation.set(1.15, 0, 0);
-    hood.position.set(0, 0.03, 0.1);
-    box(head, k.dark, 0.22, 0.24, 0.1, 0, -0.03, -0.13);
-    box(head, k.neon, 0.16, 0.025, 0.03, 0, 0.0, -0.185);
-    mirror((sx) => {
-      plate(t, k.suit, [[0, 0], [0.26, -0.04], [0.2, -0.6], [0.04, -0.82], [0, -0.5]], 0.025, sx * 0.03, len + 0.04, 0.17, 0.12, sx > 0 ? 0 : Math.PI, 0);
-      box(t, k.neon, 0.03, 0.03, 0.03, sx * 0.22, len + 0.0, 0.2);
-    });
-    box(t, k.dim, 0.16, 0.03, 0.02, 0, len * 0.55, -0.16);
-  },
-  // Smooth helm with a laurel band and a small gold crown, small wings folded on the back.
-  seraph(k, { t, head, len }) {
-    const helm = part(head, new THREE.IcosahedronGeometry(0.2, 1), k.suit);
-    helm.scale.set(0.9, 1, 1.05);
-    box(head, k.dark, 0.2, 0.1, 0.1, 0, 0.0, -0.16);
-    box(head, k.paint, 0.38, 0.04, 0.3, 0, 0.09, -0.02);
+
+  // The angel: a winged helm with a cross-slit visor under a gold crown, gold
+  // shoulder plates, and a pair of feathered wings spread from the back.
+  seraph(k, { t, head, len, tw }) {
+    ball(head, k.suit, 0.2, 0, 0, 0, 0.9, 1, 1.05);
+    box(head, k.dark, 0.2, 0.035, 0.1, 0, 0.02, -0.165);                   // visor: a cross
+    box(head, k.dark, 0.035, 0.2, 0.1, 0, -0.04, -0.165);
+    box(head, k.dim, 0.14, 0.012, 0.02, 0, 0.02, -0.217);
+    box(head, k.paint, 0.38, 0.04, 0.3, 0, 0.09, -0.02);                   // brow band
     // The crown: a gold band on the crown of the helm, five points, a glowing tip on each.
     const band = part(head, new THREE.CylinderGeometry(0.1, 0.09, 0.05, 10, 1, true), k.paint);
     band.position.y = 0.19;
     for (let i = 0; i < 5; i++) {
       const a = (i / 5) * TAU - Math.PI / 2, x = Math.cos(a) * 0.095, z = Math.sin(a) * 0.095;
-      const pt = part(head, new THREE.ConeGeometry(0.024, 0.07, 4), k.paint);
-      pt.position.set(x, 0.245, z);
-      const gem = part(head, new THREE.OctahedronGeometry(0.014), k.dim);
-      gem.position.set(x, 0.285, z);
+      spike(head, k.paint, 0.024, 0.07, x, 0.245, z);
+      part(head, new THREE.OctahedronGeometry(0.014), k.dim).position.set(x, 0.285, z);
     }
     mirror((sx) => {
-      outline(box(t, k.paint, 0.2, 0.14, 0.3, sx * 0.3, len - 0.02, 0.02), k.seam);
-      for (let i = 0; i < 3; i++) box(t, k.suit, 0.03, 0.5 - i * 0.1, 0.12, sx * (0.12 + i * 0.07), len * 0.62 - i * 0.02, 0.24 + i * 0.05, 0.5 + i * 0.25, 0, sx * -0.25);
+      // Helm wings: three feathers swept back from each temple.
+      for (let i = 0; i < 3; i++) box(head, i ? k.suit : k.paint, 0.02, 0.07, 0.26 - i * 0.05, sx * 0.19, 0.06 + i * 0.065, 0.08 + i * 0.02, 0.35 + i * 0.25, sx * 0.25);
+      // Shoulder plates, two deep.
+      outline(box(t, k.paint, 0.22, 0.12, 0.32, sx * (tw / 2 + 0.07), len + 0.02, 0.02, 0, 0, sx * -0.25), k.seam);
+      outline(box(t, k.paint, 0.16, 0.09, 0.28, sx * (tw / 2 + 0.15), len - 0.08, 0.02, 0, 0, sx * -0.6), k.seam);
+      // A wing: five feathers fanned from a gold root on the shoulder blade, splayed
+      // out clear of the bike's halo.
+      const wing = new THREE.Group();
+      wing.position.set(sx * 0.13, len * 0.74, 0.17);
+      wing.rotation.y = sx * 0.75;
+      t.add(wing);
+      box(wing, k.paint, 0.07, 0.2, 0.14, 0, 0, 0.04);
+      [[1.3, 0.4], [1.05, 0.52], [0.8, 0.64], [0.55, 0.72], [0.3, 0.66]].forEach(([a, l], i) => {
+        const f = box(wing, k.suit, 0.022, l, 0.13, i * 0.012, Math.sin(a) * (l / 2 + 0.04), Math.cos(a) * (l / 2 + 0.04), Math.PI / 2 - a);
+        outline(f, k.seam);
+        box(f, i === 2 ? k.neon : k.paint, 0.028, 0.07, 0.1, 0, l / 2, 0);
+      });
     });
-    box(t, k.paint, 0.08, len * 0.7, 0.03, 0, len * 0.5, 0.16);
+    // A gold spine and a sun on the back.
+    box(t, k.paint, 0.08, len * 0.7, 0.03, 0, len * 0.45, 0.165);
+    const sun = part(t, new THREE.CylinderGeometry(0.09, 0.09, 0.03, 8), k.paint);
+    sun.position.set(0, len * 0.8, 0.17);
+    sun.rotation.x = Math.PI / 2;
+    box(t, k.dim, 0.06, 0.06, 0.02, 0, len * 0.8, 0.19, 0, 0, Math.PI / 4);
   },
 };
 
+// How each rider is built: shoulder and waist width, how thick the limbs are, the
+// size of the shoulder caps (0 for riders whose gear brings its own) and whether the
+// piping down the limbs is fully lit.
 const BUILD = {
-  viper: { torso: 0.4, limb: 0.9 },
-  mantis: { torso: 0.34, limb: 0.72 },
-  juggernaut: { torso: 0.54, limb: 1.25 },
-  phantom: { torso: 0.4, limb: 0.9 },
+  spectre: { waist: 0.3, pad: 0.85, lit: true },
+  viper: { torso: 0.4, waist: 0.3, limb: 0.9, pad: 0 },
+  hornet: { waist: 0.28, pad: 1 },
+  mantis: { torso: 0.34, waist: 0.24, limb: 0.72, pad: 0 },
+  juggernaut: { torso: 0.54, waist: 0.46, limb: 1.25, pad: 0 },
+  ronin: { pad: 0 },
+  phantom: { torso: 0.4, waist: 0.28, limb: 0.9, pad: 0 },
+  seraph: { pad: 0 },
 };
 
-// `loose` hangs each arm, each leg and the head on its own joint (listed in
-// `userData.limbs`), so a thrown rider can flail. A riding rider is one welded piece.
+// Every rider shares one body: a tapered torso with a breastplate, armoured limbs
+// with piping down the outside, boots with soles and fists on the controls.
+// `loose` gives the rider joints (listed in `userData.limbs`): shoulders, elbows,
+// hips, knees and the neck, each a pivot that everything below it hangs from, so a
+// thrown rider can go limp. A riding rider is one welded piece.
 function makeRider(k, design, loose = false) {
   const p = POSES[design];
-  const { torso: tw = 0.44, limb: lw = 1 } = BUILD[design] || {};
+  const { torso: tw, waist, limb: lw, pad, lit } = { torso: 0.44, waist: 0.32, limb: 1, pad: 1, lit: false, ...BUILD[design] };
+  const pipe = lit ? k.neon : k.dim;
   const r = new THREE.Group();
   const limbs = [];
   // A group that turns about `joint`; parts go in it at their usual coordinates.
-  const hang = (joint, kind, side) => {
+  // `from` is the limb this one grows out of (an elbow hangs from the upper arm).
+  const hang = (joint, kind, side, from = r) => {
     if (!loose) return r;
     const pivot = new THREE.Group(), inner = new THREE.Group();
     pivot.position.set(...joint);
+    pivot.userData.joint = true;
     inner.position.set(-joint[0], -joint[1], -joint[2]);
     pivot.add(inner);
-    r.add(pivot);
+    from.add(pivot);
     limbs.push({ pivot, kind, side });
     return inner;
   };
   const at = (joint, x = 0) => [x, joint[0], joint[1]];
+  // Which way a joint sticks out: from the middle of the limb to the joint.
+  const bend = (a, j, b) => j.map((v, i) => v - (a[i] + b[i]) / 2);
+  const legs = {}, arms = {};
   // Legs
   mirror((sx) => {
-    const x = sx * 0.3;
-    const leg = hang(at(p.hip, sx * 0.2), 'leg', sx);
-    limb(leg, k.suit, at(p.hip, sx * 0.2), at(p.knee, x), 0.15 * lw, 0.17 * lw);
-    limb(leg, k.suit, at(p.knee, x), at(p.foot, x), 0.13 * lw, 0.14 * lw);
-    box(leg, k.paint, 0.16 * lw, 0.14, 0.18 * lw, x, p.knee[0], p.knee[1]);                           // knee guard
-    limb(leg, k.dim, at(p.knee, x + sx * 0.07 * lw), at(p.foot, x + sx * 0.07 * lw), 0.02, 0.04);      // trim
-    limb(leg, k.dark, at(p.foot, x), [x, p.foot[0] + p.toe[0], p.foot[1] + p.toe[1]], 0.15 * lw, 0.12); // boot
+    const x = sx * 0.3, hip = at(p.hip, sx * 0.19), knee = at(p.knee, x), foot = at(p.foot, x);
+    const thigh = legs[sx] = hang(hip, 'leg', sx), leg = hang(knee, 'shin', sx, thigh);
+    const out = bend(hip, knee, foot);
+    const th = seg(thigh, hip, knee, out), sh = seg(leg, knee, foot, out);
+    tbox(th.g, k.suit, 0.19 * lw, 0.2 * lw, 0.14 * lw, 0.15 * lw, th.len);
+    tbox(th.g, k.paint, 0.15 * lw, 0.03, 0.12 * lw, 0.03, th.len * 0.62, 0, th.len * 0.16, th.f * 0.095 * lw);   // thigh plate
+    box(th.g, pipe, 0.02, th.len * 0.6, 0.03, sx * 0.088 * lw, th.len * 0.5, 0);
+    tbox(sh.g, k.suit, 0.14 * lw, 0.15 * lw, 0.1 * lw, 0.11 * lw, sh.len);
+    tbox(sh.g, k.paint, 0.13 * lw, 0.04, 0.1 * lw, 0.04, sh.len * 0.8, 0, sh.len * 0.08, sh.f * 0.075 * lw);    // shin guard
+    box(sh.g, pipe, 0.02, sh.len * 0.6, 0.03, sx * 0.066 * lw, sh.len * 0.5, 0);
+    const cap = box(leg, k.paint, 0.15 * lw, 0.12 * lw, 0.12 * lw, ...knee, Math.PI / 4);                       // kneecap
+    cap.position.addScaledVector(new THREE.Vector3(...out).normalize(), 0.05 * lw);
+    const toe = [x, p.foot[0] + p.toe[0], p.foot[1] + p.toe[1]];
+    const bt = seg(leg, foot, toe, bend(foot, knee, foot));
+    box(leg, k.dark, 0.16 * lw, 0.13, 0.16 * lw, ...foot);                                                    // ankle
+    tbox(bt.g, k.dark, 0.15 * lw, 0.13, 0.13 * lw, 0.09, bt.len + 0.04, 0, -0.02, 0);                         // boot
+    box(bt.g, k.tyre, 0.155 * lw, bt.len + 0.06, 0.025, 0, bt.len / 2, -bt.f * 0.06);                         // sole
+    box(bt.g, k.steel, 0.13 * lw, 0.05, 0.05, 0, 0, -bt.f * 0.08);                                            // heel
+    box(bt.g, k.paint, 0.14 * lw, 0.06, 0.07, 0, bt.len, bt.f * 0.015);                                       // toecap
   });
   // Torso runs from the hips to the shoulders, its back facing away from the bike.
   const dy = p.chest[0] - p.hip[0], dz = p.chest[1] - p.hip[1], len = Math.hypot(dy, dz);
@@ -531,26 +924,37 @@ function makeRider(k, design, loose = false) {
   t.position.set(0, p.hip[0], p.hip[1]);
   t.rotation.x = Math.atan2(dz, dy);
   r.add(t);
-  outline(box(t, k.suit, tw, len + 0.12, 0.3, 0, len / 2, 0), k.seam);
-  box(t, k.dark, tw * 0.8, 0.14, 0.32, 0, 0.02, 0);                                                  // belt
+  box(t, k.dark, waist + 0.07, 0.16, 0.3, 0, 0.03, 0);                                                        // hips and belt
+  box(t, k.metal, 0.1, 0.07, 0.03, 0, 0.05, -0.16);
+  tbox(t, k.suit, waist, 0.25, tw * 0.88, 0.29, len * 0.55, 0, 0.06, 0);                                      // waist
+  outline(tbox(t, k.suit, tw * 0.88, 0.29, tw, 0.31, len * 0.45 + 0.06, 0, 0.06 + len * 0.55, 0), k.seam);    // chest
+  for (const f of [0.2, 0.36]) box(t, k.dark, waist * 0.8, 0.02, 0.02, 0, 0.06 + len * f, -0.135);
+  tbox(t, k.paint, tw * 0.66, 0.05, tw * 0.84, 0.05, len * 0.36, 0, len * 0.62, -0.155);                      // breastplate
+  box(t, k.dark, tw * 0.5, 0.07, 0.26, 0, len + 0.13, 0);                                                     // collar
   // Arms bend at the elbow on the way to the controls.
   const [hy, hz] = p.hand;
-  const arms = {};
   mirror((sx) => {
     const sh = [sx * (tw / 2 + 0.05), p.chest[0], p.chest[1]], hand = [sx * p.reach, hy, hz];
     const el = [(sh[0] + hand[0]) / 2 + sx * 0.07, (sh[1] + hand[1]) / 2 - 0.07, (sh[2] + hand[2]) / 2 + 0.07];
-    const arm = arms[sx] = hang(sh, 'arm', sx);
-    limb(arm, k.suit, sh, el, 0.12 * lw);
-    limb(arm, k.suit, el, hand, 0.1 * lw);
-    box(arm, k.paint, 0.12 * lw, 0.12, 0.14, hand[0], hy, hz + 0.01);                                  // gauntlet
+    const upper = hang(sh, 'arm', sx), arm = arms[sx] = hang(el, 'fore', sx, upper);
+    const out = bend(sh, el, hand);
+    const up = seg(upper, sh, el, out), fo = seg(arm, el, hand, out);
+    tbox(up.g, k.suit, 0.14 * lw, 0.14 * lw, 0.11 * lw, 0.11 * lw, up.len);
+    box(up.g, pipe, 0.02, up.len * 0.5, 0.03, sx * 0.064 * lw, up.len * 0.5, 0);
+    tbox(fo.g, k.suit, 0.1 * lw, 0.1 * lw, 0.085 * lw, 0.085 * lw, fo.len);
+    tbox(fo.g, k.paint, 0.13 * lw, 0.13 * lw, 0.105 * lw, 0.105 * lw, fo.len * 0.5, 0, fo.len * 0.2, 0);      // bracer
+    box(arm, k.dark, 0.11 * lw, 0.11 * lw, 0.11 * lw, ...el);                                                 // elbow
+    box(arm, k.dark, 0.11 * lw, 0.1, 0.13, hand[0], hy, hz + 0.01);                                           // fist
+    box(arm, k.paint, 0.12 * lw, 0.035, 0.1, hand[0], hy + 0.06, hz);                                         // knuckles
+    if (pad) ball(upper, k.paint, 0.11 * pad, sh[0] + sx * 0.02, sh[1] + 0.03, sh[2], 1.1, 0.8, 1.25, 0);       // shoulder cap
   });
-  limb(r, k.dark, at(p.chest), at(p.head), 0.14);                                                    // neck
+  limb(r, k.dark, at(p.chest), at(p.head), 0.13);                                                             // neck
   const head = new THREE.Group();
   head.position.set(0, p.head[0], p.head[1]);
   head.rotation.x = p.look; // eyes on the road whatever the crouch
   r.add(head);
-  if (loose) limbs.push({ pivot: head, kind: 'head', side: 0, base: p.look });
-  GEAR[design](k, { r, t, head, len, p, arm: (sx) => arms[sx] });
+  if (loose) { head.userData.joint = true; limbs.push({ pivot: head, kind: 'head', side: 0, base: p.look }); }
+  GEAR[design](k, { r, t, head, len, tw, p, arm: (sx) => arms[sx], leg: (sx) => legs[sx] });
   r.userData.limbs = limbs;
   return r;
 }
@@ -946,25 +1350,58 @@ const additive = (color, opacity) =>
 
 // The materials one bike is drawn with. Colours live in the vertices, so the whole
 // machine shares these few.
-function makeMats(k) {
+function makeMats(k, design) {
+  const mats = makeMatsBare(k);
+  const look = SURFACES[design];
+  setSurface(mats, 'lit', look.body, k.color);
+  setSurface(mats, 'metal', look.metal);
+  setSurface(mats, 'soft', SOFT);
+  return mats;
+}
+
+function makeMatsBare(k) {
   return {
-    lit: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
+    lit: new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true }),
+    metal: new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true }),
+    soft: new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true }),
     glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
     line: new THREE.LineBasicMaterial({ vertexColors: true }),
     glass: new THREE.MeshBasicMaterial({ color: k.color, transparent: true, opacity: 0.15, depthWrite: false, side: THREE.DoubleSide }),
   };
 }
 
+const LIT = ['lit', 'metal', 'soft'];
+
+// Texture coordinates for a welded part: each triangle is mapped flat along the axis
+// it faces most, in metres.
+function flatUVs(pos) {
+  const uv = new Float32Array(pos.count * 2), a = pos.array;
+  for (let t = 0; t + 2 < pos.count; t += 3) {
+    const i = t * 3;
+    const ux = a[i + 3] - a[i], uy = a[i + 4] - a[i + 1], uz = a[i + 5] - a[i + 2];
+    const vx = a[i + 6] - a[i], vy = a[i + 7] - a[i + 1], vz = a[i + 8] - a[i + 2];
+    const nx = Math.abs(uy * vz - uz * vy), ny = Math.abs(uz * vx - ux * vz), nz = Math.abs(ux * vy - uy * vx);
+    // Facing sideways: along the bike and up. Facing up: across and along. Else across and up.
+    const [p, q] = nx >= ny && nx >= nz ? [2, 1] : ny >= nz ? [2, 0] : [0, 1];
+    for (let k = 0; k < 3; k++) {
+      uv[(t + k) * 2] = a[(t + k) * 3 + p];
+      uv[(t + k) * 2 + 1] = a[(t + k) * 3 + q];
+    }
+  }
+  return uv;
+}
+
 // A group is modelled from dozens of small parts. Once built, every part that never
 // moves on its own is welded into one mesh per kind of paint, so a bike costs a
 // handful of draws instead of a hundred. Parts that spin (anything with
-// userData.spin) are left alone and welded separately; so are sprites.
+// userData.spin) and a loose rider's joints are left alone and welded separately; so
+// are sprites.
 function weld(container, mats) {
   container.updateWorldMatrix(true, true);
   const inv = new THREE.Matrix4().copy(container.matrixWorld).invert();
   const byKind = new Map(), parts = [];
   const visit = (o) => {
-    if (o !== container && o.userData.spin) return;
+    if (o !== container && (o.userData.spin || o.userData.joint)) return;
     if (o.material === BLANK) parts.push(o);
     for (const c of o.children) visit(c);
   };
@@ -995,14 +1432,18 @@ function weld(container, mats) {
       for (let i = 0; i < count; i++) col.set([p.c.r, p.c.g, p.c.b], i * 3);
       geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     }
-    if (!byKind.has(p.kind)) byKind.set(p.kind, { geos: [], paints: [], at: 0 });
-    const group = byKind.get(p.kind);
+    // Lit parts are kept apart by surface, and each gets its texture laid on flat
+    // from whichever side it mostly faces, so a pattern runs unbroken across parts.
+    const kind = p.kind === 'lit' && p.surf !== 'body' ? p.surf : p.kind;
+    if (p.kind === 'lit') geo.setAttribute('uv', new THREE.BufferAttribute(flatUVs(geo.attributes.position), 2));
+    if (!byKind.has(kind)) byKind.set(kind, { geos: [], paints: [], at: 0 });
+    const group = byKind.get(kind);
     group.geos.push(geo);
     group.paints.push({ name: p.name, start: group.at, count });
     group.at += count;
   }
   for (const o of parts) { o.removeFromParent(); o.geometry.dispose(); }
-  for (const kind of ['lit', 'glow', 'glass', 'line']) {
+  for (const kind of ['lit', 'metal', 'soft', 'glow', 'glass', 'line']) {
     const { geos, paints } = byKind.get(kind) || {};
     if (!geos) continue;
     const geo = geos.length > 1 ? mergeGeometries(geos) : geos[0];
@@ -1010,7 +1451,7 @@ function weld(container, mats) {
     const mesh = kind === 'line' ? new THREE.LineSegments(geo, mats.line) : new THREE.Mesh(geo, mats[kind]);
     mesh.name = kind;
     // Which run of vertices wears which paint (see applyFinish in looks.js).
-    if (kind === 'lit') mesh.userData.paints = paints;
+    if (LIT.includes(kind)) mesh.userData.paints = paints;
     container.add(mesh);
   }
 }
@@ -1024,7 +1465,7 @@ export function designFor(hex) {
 export function makeBike(hex, { rider: withRider = true, loose = false } = {}) {
   const design = designFor(hex);
   const k = makeKit(hex, design);
-  const mats = makeMats(k);
+  const mats = makeMats(k, design);
   const root = new THREE.Group();
   const lean = new THREE.Group();
   const machine = new THREE.Group();
@@ -1041,7 +1482,7 @@ export function makeBike(hex, { rider: withRider = true, loose = false } = {}) {
     rider = makeRider(k, design, loose);
     rider.name = 'rider';
     lean.add(rider);
-    // Each loose limb is welded on its own first, so it can turn on its joint.
+    // Each stretch of a loose limb is welded on its own, so it can turn on its joint.
     for (const l of rider.userData.limbs) weld(l.pivot, mats);
     weld(rider, mats);
   }
@@ -1062,7 +1503,7 @@ export function makeBike(hex, { rider: withRider = true, loose = false } = {}) {
   }
   machine.add(flame);
 
-  return { root, lean, machine, rider, wheels, flame, color: k.color, hover, design };
+  return { root, lean, machine, rider, wheels, flame, color: k.color, hover, design, mats };
 }
 
 // Turn the wheels (or rotors) for a distance travelled.
@@ -1074,6 +1515,6 @@ export function disposeBike(model) {
   const seen = new Set();
   model.root.traverse((o) => {
     o.geometry?.dispose();
-    for (const m of [].concat(o.material || [])) if (!seen.has(m)) { seen.add(m); m.dispose(); }
+    for (const m of [].concat(o.material || [])) if (!seen.has(m)) { seen.add(m); if (m.specularMap) m.map.dispose(); m.dispose(); }
   });
 }

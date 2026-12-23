@@ -71,16 +71,59 @@ test('a paint finish repaints bodywork and armour, and leaves tyres and glowing 
   const plain = makeBike(COLORS[0].hex), gold = makeBike(COLORS[0].hex);
   applyFinish(gold, 'gold');
   for (const group of ['machine', 'rider']) {
-    const a = plain[group].children.find((o) => o.name === 'lit'), b = gold[group].children.find((o) => o.name === 'lit');
-    const changed = new Set();
-    for (const { name, start } of a.userData.paints) {
-      const same = [0, 1, 2].every((k) => a.geometry.attributes.color.array[start * 3 + k] === b.geometry.attributes.color.array[start * 3 + k]);
-      if (!same) changed.add(name);
-    }
-    if (group === 'machine') assert.ok(changed.has('hull') && !changed.has('tyre'));
+    const changed = new Set(), kept = new Set();
+    // Lit parts are welded by surface (painted bodywork, bare metal, cloth and rubber),
+    // and the wheels are welded on their own. Both bikes are built alike, part for part.
+    const lit = (model) => { const out = []; model[group].traverse((o) => { if (o.userData.paints) out.push(o); }); return out; };
+    const theirs = lit(gold);
+    lit(plain).forEach((a, i) => {
+      const b = theirs[i];
+      for (const { name, start } of a.userData.paints) {
+        const same = [0, 1, 2].every((k) => a.geometry.attributes.color.array[start * 3 + k] === b.geometry.attributes.color.array[start * 3 + k]);
+        (same ? kept : changed).add(name);
+      }
+    });
+    if (group === 'machine') assert.ok(kept.has('tyre'), 'tyres stay rubber');
+    if (group === 'machine') assert.ok(changed.has('hull') && changed.has('metal'));
     else assert.ok(changed.has('paint'), 'armour takes the finish');
   }
   // Glowing parts keep the bike's own color.
   const glowA = plain.machine.children.find((o) => o.name === 'glow'), glowB = gold.machine.children.find((o) => o.name === 'glow');
   assert.deepEqual([...glowA.geometry.attributes.color.array], [...glowB.geometry.attributes.color.array]);
 });
+
+for (const c of COLORS) {
+  test(`${c.model}: every lit part has a textured, shining surface`, () => {
+    const model = makeBike(c.hex);
+    let lit = 0;
+    model.root.traverse((o) => {
+      if (!o.userData.paints) return;
+      lit++;
+      assert.ok(o.material.isMeshPhongMaterial && o.material.map, `${o.name} has a texture`);
+      assert.equal(o.geometry.attributes.uv.count, o.geometry.attributes.position.count);
+    });
+    assert.ok(lit >= 4, 'bodywork, metal and rubber on the machine, and the rider');
+    // A shop finish brings its own surface for the bodywork.
+    const own = model.mats.lit.specular.getHex();
+    applyFinish(model, 'gold');
+    assert.notEqual(model.mats.lit.specular.getHex(), own, 'gold glints gold');
+    disposeBike(model);
+  });
+
+  test(`${c.model}: a loose rider has shoulders, elbows, hips, knees and a neck`, () => {
+    const { rider } = makeBike(c.hex, { loose: true });
+    const kinds = rider.userData.limbs.map((l) => l.kind + (l.side || '')).sort();
+    assert.deepEqual(kinds, ['arm-1', 'arm1', 'fore-1', 'fore1', 'head', 'leg-1', 'leg1', 'shin-1', 'shin1']);
+    for (const l of rider.userData.limbs) {
+      assert.ok(drawn(l.pivot) > 0, `the ${l.kind} has something to draw`);
+      // A forearm hangs from its upper arm and a shin from its thigh, so they move with them.
+      const from = { fore: 'arm', shin: 'leg' }[l.kind];
+      if (!from) continue;
+      const parent = rider.userData.limbs.find((o) => o.kind === from && o.side === l.side);
+      let up = l.pivot; while (up && up !== parent.pivot) up = up.parent;
+      assert.equal(up, parent.pivot);
+    }
+    // Riding, the same rider is one welded piece with no joints.
+    assert.equal(makeBike(c.hex).rider.userData.limbs.length, 0);
+  });
+}

@@ -1,6 +1,7 @@
 // Shop looks: laser wall styles, paint finishes and wreck effects. Looks only.
 // Each table is keyed by the `look` name on an item in SHOP (src/config.js).
 import * as THREE from 'three';
+import { setSurface } from './bike.js';
 
 const tmp = new THREE.Color();
 
@@ -50,18 +51,21 @@ export function wallTint(out, style, base, s, t) {
 // bike.js). A finish gives new colours to the paints it names and leaves the rest:
 // tyres stay rubber and glowing parts (unlit materials) are never touched, so the
 // bike keeps its color identity. The rider's suit is kept apart from the bodywork;
-// only their armour takes the finish.
+// only their armour takes the finish. A finish also brings its own surface for the
+// bodywork (`surface`: pattern, metres per tile, shine, how tight the highlight is)
+// in place of the machine's own, and the colour its highlights take (`glint`).
 export const FINISHES = {
-  midnight: { hull: '#050508', paint: '#101018', dark: '#020204', steel: '#08080c', metal: '#2a2c3a', suit: '#060609' },
-  chrome: { hull: '#7d84a8', paint: '#a4abd0', dark: '#3a3f5c', steel: '#565c7c', metal: '#b8bede', suit: '#1c1e30' },
-  gold: { hull: '#a87a14', paint: '#d2a02a', dark: '#553a0a', steel: '#6e4e10', metal: '#e0c070', suit: '#241a0c' },
+  midnight: { hull: '#050508', paint: '#101018', dark: '#020204', steel: '#08080c', metal: '#2a2c3a', suit: '#060609', surface: ['stealth', 0.6, 0.3, 30], glint: '#8890c0' },
+  chrome: { hull: '#7d84a8', paint: '#a4abd0', dark: '#3a3f5c', steel: '#565c7c', metal: '#b8bede', suit: '#1c1e30', surface: ['chrome', 0.5, 1, 90], glint: '#ffffff' },
+  gold: { hull: '#a87a14', paint: '#d2a02a', dark: '#553a0a', steel: '#6e4e10', metal: '#e0c070', suit: '#241a0c', surface: ['chrome', 0.5, 1, 70], glint: '#ffe9a0' },
 };
 export function applyFinish(model, look) {
   const f = FINISHES[look];
   if (!f) return;
+  setSurface(model.mats, 'lit', f.surface, tmp.set(f.glint));
   model.root.traverse((o) => {
     const paints = o.userData.paints, attr = o.geometry?.attributes.color;
-    if (!paints || !attr || !o.material.isMeshLambertMaterial) return;
+    if (!paints || !attr) return;
     for (const { name, start, count } of paints) {
       if (!f[name]) continue;
       tmp.set(f[name]);

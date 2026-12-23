@@ -648,6 +648,9 @@ function finish(race) {
   race.phase = 'finished';
   const ids = race.bikes.map((b) => b.id);
   const survivors = race.bikes.filter((b) => b.alive).map((b) => b.id);
-  race.result = settle(ids, survivors, race.bet.ante, undefined, race.finisher, race.bet.bonus);
+  // The living rider furthest up the track, who earns part of the bonus if nobody made the line.
+  let lead = null;
+  for (const b of race.bikes) if (b.alive && (!lead || b.s > lead.s)) lead = b;
+  race.result = settle(ids, survivors, race.bet.ante, undefined, race.finisher, race.bet.bonus, lead && lead.id);
   race.events.push({ type: 'finish', line: race.finisher !== null, id: race.finisher });
 }

@@ -360,6 +360,13 @@ export const SLIP = {
 // How power-ups look: on the track, when taken and while they are working. Looks
 // only; nothing here changes how the game plays. Each kind's shape and colours are
 // in POWERUP_LOOKS (src/render/powerups.js); the sizes and timings are here.
+// The neon glow: how strongly bright things spill light past their own edges. The slider
+// in settings scales it, 0 (no glow) to 1 (STRENGTH in full). The colors stay the same.
+export const GLOW = {
+  STRENGTH: 0.8,
+  DEFAULT: 0.75,           // where the slider starts
+};
+
 export const FX = {
   // Sparks thrown behind a bike by a wall style that asks for them (Ember).
   SPARKS: {

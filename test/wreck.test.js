@@ -70,7 +70,7 @@ test('a thrown rider thrashes a little, goes limp, and no joint turns further th
     const model = makeBike(c.hex, { loose: true });
     wreckage.throw(race, b, { s: b.s, th: b.th, hop: 0 }, model);
     const limbs = model.rider.userData.limbs;
-    let moved = 0;
+    let moved = 0, flopped = 0;
     const turn = () => limbs.map((l) => [l.pivot.rotation.x - (l.base || 0), l.pivot.rotation.z]);
     for (let i = 0; i < 12 * 60; i++) {
       const was = turn();
@@ -80,10 +80,13 @@ test('a thrown rider thrashes a little, goes limp, and no joint turns further th
         const [back, fwd, sideways] = WRECKS.JOINTS[l.kind].lim;
         assert.ok(now[k][0] >= back - 1e-9 && now[k][0] <= fwd + 1e-9, `${c.model} ${l.kind} bent to ${now[k][0]}`);
         assert.ok(Math.abs(now[k][1]) <= sideways + 1e-9, `${c.model} ${l.kind} splayed to ${now[k][1]}`);
+        // Well after the thrashing has died away, still tumbling, the limbs are still flopping.
+        if (i > 60 && i < 100) flopped = Math.max(flopped, Math.abs(now[k][0] - was[k][0]), Math.abs(now[k][1] - was[k][1]));
         if (i === 12 * 60 - 1) moved = Math.max(moved, Math.abs(now[k][0] - was[k][0]), Math.abs(now[k][1] - was[k][1]));
       });
     }
     // Twelve seconds on, lying on the deck (or long gone over the side), nothing is still swinging.
     assert.ok(moved < 0.01, `${c.model} is still swinging: ${moved}`);
+    assert.ok(flopped > 0.03, `${c.model} went stiff in the air: ${flopped}`);
   }
 });

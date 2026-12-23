@@ -351,7 +351,9 @@ export const SLIP = {
   BUILD: 3,                // how fast the gain builds, per second
   FADE: 0.9,               // how fast it fades after leaving the wall: slow, so the speed carries a rider past the rival whose wall it was
   BOT_MARGIN: 1.3,         // bots chase slipstream but stay at least this far from the wall
-  BOT_WANT: 10,            // how much the best bot values full slipstream when choosing a line
+  BOT_WANT: 18,            // how much the best bot values full slipstream when choosing a line
+  BOT_SEEK: 16,            // meters to the side that a bot notices a wall and starts to drift toward it
+  BOT_PULL: 0.5,           // how strongly a wall it has noticed draws it in, as a share of full slipstream
 };
 
 // How power-ups look: on the track, when taken and while they are working. Looks

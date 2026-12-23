@@ -211,6 +211,9 @@ button.track-card {
 
 /* ---------- HUD ---------- */
 #hud { position: fixed; inset: 0; pointer-events: none; }
+/* The film after the race: the readouts fade out and leave the picture clear. */
+#hud .hud-top, #hud .hud-bottom, #hud #jump-bar { transition: opacity 0.3s; }
+#hud.film .hud-top, #hud.film .hud-bottom, #hud.film #jump-bar, #hud.film #warn, #hud.film #hint, #hud.film #hint-jump { opacity: 0; pointer-events: none; }
 .hud-top {
   position: absolute; top: max(10px, env(safe-area-inset-top)); left: 12px; right: 12px;
   display: flex; justify-content: space-between; gap: 8px;

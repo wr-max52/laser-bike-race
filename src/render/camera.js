@@ -3,13 +3,14 @@
 // The camera rides at the bike's exact distance along the track (no lag at speed);
 // only its sideways angle, height and up vector are smoothed.
 import * as THREE from 'three';
-import { FX, WRECKS } from '../config.js';
+import { FX, WRECKS, FILM } from '../config.js';
 import { frameAt, newFrame, surfacePoint } from '../sim/track.js';
 
 const f = newFrame();
 const P = [0, 0, 0], N = [0, 0, 0];
 const U = new THREE.Vector3(), n = new THREE.Vector3(), T = new THREE.Vector3();
-const up = new THREE.Vector3(), base = new THREE.Vector3();
+const up = new THREE.Vector3(), base = new THREE.Vector3(), B = new THREE.Vector3();
+const ease = (k) => { k = Math.min(1, Math.max(0, k)); return k * k * (3 - 2 * k); };
 
 export class ChaseCam {
   constructor(camera) {
@@ -139,6 +140,89 @@ export class ChaseCam {
     this.camera.up.copy(this.up);
     this.camera.lookAt(this.look);
     if (roll) this.camera.rotateZ(roll);
+  }
+
+  // The film of the lap of honour: once the race is over the view cuts from shot to
+  // shot of the bike on screen, like race coverage. Two are still cameras that pan
+  // and zoom with the bike as it comes past (one on the lip, one far off on a tower);
+  // the rest travel with it (alongside, far above, ahead looking back, low behind).
+  // `v` is where the bike is drawn ({ s, th, h, hop }), `speed` how fast it is going
+  // and `t` the seconds since the film began.
+  filmShot(track, R, v, speed, t, dt, c = FILM) {
+    if (!this.film || t < this.film.t) this.film = { n: -1, until: 0, endS: Infinity, side: 1, pos: new THREE.Vector3(), up: new THREE.Vector3() };
+    const film = this.film;
+    film.t = t;
+    const x = v.th * R, sg = x >= 0 ? 1 : -1;
+    frameAt(track, v.s, f);
+    const inSplit = f.split > 0;
+    surfacePoint(track, f, v.th, v.h, P, N);
+    B.set(...P).addScaledVector(n.set(...N), c.AIM + (v.hop || 0));
+    // The middle of the deck the bike is on: the whole pipe, or its half of a split.
+    const mid = inSplit ? (sg * track.thMax * R) / 2 : 0;
+
+    let cut = false;
+    for (let tries = 0; (t >= film.until || v.s > film.endS) && tries < c.ORDER.length; tries++) {
+      cut = true;
+      film.n++;
+      film.kind = c.ORDER[film.n % c.ORDER.length];
+      film.from = t;
+      film.endS = Infinity;
+      const k = c[film.kind.toUpperCase()];
+      if (!k.LEAD) {
+        // A travelling shot. Close ones sit toward the middle of the deck, where there
+        // is room; the far one starts over the side the bike is not on.
+        film.side = film.kind === 'heli' ? -sg : x > mid ? -1 : 1;
+        film.until = t + k.TIME;
+        continue;
+      }
+      // A still camera, set up where the bike will be in k.LEAD seconds.
+      const pace = Math.max(speed, c.MIN_SPEED);
+      const s = Math.min(v.s + pace * k.LEAD, track.length - 20);
+      frameAt(track, s, f);
+      if (film.kind === 'pass') {
+        // In a split it stands on the bike's own side. If the split is still ahead,
+        // nobody knows which side that will be, so this shot is passed over.
+        if (f.split > 0 && !inSplit) { film.until = t; continue; }
+        film.side = inSplit ? sg : Math.abs(x) > 2 ? -sg : -film.side;
+        this.stand(track, R, s, film.side * (track.thMax * R - k.LIP), k.HEIGHT);
+        // Level with the track, as a camera on a stand would be, not leaning with the wall.
+        film.pos.copy(base); film.up.set(...f.u);
+      } else {
+        film.side = -sg;
+        for (let i = 0; i < 3; i++) film.pos.setComponent(i, f.p[i] + f.u[i] * k.UP + f.r[i] * film.side * k.OUT);
+        film.up.set(...f.u);
+      }
+      film.until = t + k.MAX;
+      film.endS = s + pace * k.PAST;
+    }
+
+    const k = c[film.kind.toUpperCase()];
+    const e = ease((t - film.from) / (k.TIME || k.MAX));
+    let zoom = k.ZOOM;
+    if (k.LEAD) {
+      base.copy(film.pos); up.copy(film.up);
+      zoom = Math.min(k.ZOOM_MAX, Math.max(1, base.distanceTo(B) / k.ZOOM_DIST));
+    } else if (film.kind === 'heli') {
+      // It drifts across over the top of the pipe as it flies.
+      frameAt(track, v.s - k.BACK, f);
+      for (let i = 0; i < 3; i++) base.setComponent(i, f.p[i] + f.u[i] * k.UP + f.r[i] * film.side * k.OUT * (1 - 1.4 * e));
+      up.set(...f.u);
+    } else {
+      const along = k.AHEAD ? k.AHEAD[0] + (k.AHEAD[1] - k.AHEAD[0]) * e : -k.BACK;
+      const cx = x + film.side * k.OUT;
+      // The bike has gone into a split with the camera on the far side of the ridge: cut.
+      if (inSplit && (cx * sg < 1 || frameAt(track, v.s + along, f).split <= 0)) film.until = t;
+      this.stand(track, R, v.s + along, cx, k.HEIGHT);
+    }
+    this.pos.copy(base);
+    this.up.copy(up);
+    // A travelling shot holds the bike dead centre; a still camera pans after it.
+    this.look.lerp(B, cut || !k.LEAD ? 1 : 1 - Math.exp(-dt * c.LOOK_RATE));
+    this.zoomTo(zoom, cut ? Infinity : dt, c.ZOOM_RATE);
+    this.ready = false; // the chase camera, if it comes back, starts afresh
+    this.camera.position.copy(this.pos);
+    this.camera.up.copy(this.up);
+    this.camera.lookAt(this.look);
   }
 
   // Ease the lens toward `zoom`.

@@ -365,7 +365,7 @@ body.tilt .hud-top { top: calc(max(8px, env(safe-area-inset-top)) + 46px); }
 /* ---------- Settings ---------- */
 .panel.settings { width: min(460px, 100%); text-align: left; }
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 2px; border-bottom: 1px solid rgba(143, 134, 198, 0.22); }
-.set-row.col { flex-direction: column; align-items: stretch; gap: 10px; }
+.set-row.col { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 10px; }
 .set-name { font-family: var(--display); font-weight: 700; font-size: 14px; letter-spacing: 2px; text-transform: uppercase; color: #fff; }
 .set-name small { display: block; margin-top: 3px; font-family: var(--mono); font-weight: normal; font-size: 11px; letter-spacing: 1px; text-transform: none; color: #8f86c9; }
 /* A two-way choice in settings. */
@@ -450,7 +450,7 @@ body.touch .tilt-meter i::after { top: 0; height: 100%; }
   #countdown { top: 22%; font-size: 64px; }
   .panel.settings { width: min(640px, 100%); display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; }
   .panel.settings > .panel-bar, .panel.settings > #settings-back { grid-column: 1 / -1; }
-  .panel.settings > #set-steer-rows { grid-row: 2 / span 2; }
+  .panel.settings > #set-steer-rows { grid-row: 2 / span 3; }
   .set-row { padding: 7px 2px; }
   .set-row.col { gap: 6px; }
   .slider input { height: 26px; }

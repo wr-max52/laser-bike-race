@@ -9,7 +9,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { ECONOMY, RACE, COLORS, BOT_NAMES, INPUT, HOP, FINISH, PICKUPS, FX, SLIP, SHOP, SHOP_KINDS, WRECKS, BUMP, BETS, betFor } from './config.js';
+import { ECONOMY, RACE, COLORS, BOT_NAMES, INPUT, HOP, FINISH, PICKUPS, FX, SLIP, SHOP, SHOP_KINDS, WRECKS, BUMP, BETS, betFor, GLOW } from './config.js';
 import { createRace, step } from './sim/race.js';
 import { createBrain, botInput } from './sim/bot.js';
 import { mulberry32 } from './sim/rng.js';
@@ -79,7 +79,17 @@ const shotFx = new ShotFx(scene);
 // Neon glow. The scene is drawn into a multisampled buffer so edges come out smooth.
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: PHONE ? 2 : 4 }));
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.8, 0.35, 0.6);
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), GLOW.STRENGTH, 0.35, 0.6);
+// The player's glow setting, 0..1.
+let glow = (() => {
+  const v = localStorage.getItem('lbr.glow');
+  return v === null || !Number.isFinite(Number(v)) ? GLOW.DEFAULT : Math.max(0, Math.min(1, Number(v)));
+})();
+function applyGlow(v = glow) {
+  bloom.strength = GLOW.STRENGTH * v;
+  bloom.enabled = v > 0; // at zero the whole pass is skipped, which also saves the work
+}
+applyGlow();
 // The glow is a blur, so it can be worked out on a smaller picture and nobody can tell.
 const BLOOM_SCALE = PHONE ? 0.5 : 1;
 const bloomSize = bloom.setSize.bind(bloom);
@@ -123,7 +133,7 @@ resize();
 
 if (PHONE) document.body.classList.add('touch');
 
-// ---------- Settings: tilt steer and its sensitivity, music, sound FX ----------
+// ---------- Settings: tilt steer and its sensitivity, glow, music, sound FX ----------
 // The RE-CENTER button only shows during a race with tilt on (see the CSS for body.tilt).
 function renderTilt() {
   document.body.classList.toggle('tilt', tiltActive());
@@ -170,6 +180,8 @@ function renderSettings() {
   document.body.classList.toggle('no-jump-bar', PHONE && !jumpButton());
   const jumps = [jumpButton() && 'the bar along the bottom', !finger && bothSidesJump() && 'press both sides', finger && 'double tap'].filter(Boolean);
   $('controls-touch').innerHTML = `Steer: ${finger ? 'slide <b>one finger</b> left or right' : 'hold the <b>left</b> or <b>right</b> side of the screen'}, or turn on <b>tilt steer</b> in settings. Jump: ${jumps.join(', or ') || 'turn one on in settings'}. More ways to play are in <b>settings</b>.`;
+  $('set-glow').value = glow;
+  $('set-glow-note').textContent = `${Math.round(glow * 100)}%. How much the neon lights glow.`;
   setSwitch('set-music', sfx.isMusicOn());
   setSwitch('set-sfx', !sfx.isMuted());
 }
@@ -193,6 +205,12 @@ $('settings-back').onclick = () => show('menu');
 $('set-music').onclick = () => { sfx.initAudio(); sfx.toggleMusic(); renderSettings(); };
 $('set-sfx').onclick = () => { sfx.initAudio(); sfx.toggleMute(); renderSettings(); };
 $('set-sens').oninput = (e) => { setTiltSensitivity(e.target.value); renderSettings(); };
+$('set-glow').oninput = (e) => {
+  glow = Number(e.target.value);
+  localStorage.setItem('lbr.glow', String(glow));
+  applyGlow();
+  renderSettings();
+};
 $('set-scheme-sides').onclick = () => { setTouchScheme('sides'); renderSettings(); };
 $('set-scheme-finger').onclick = () => { setTouchScheme('finger'); renderSettings(); };
 $('set-both').onclick = () => { setBothSidesJump(!bothSidesJump()); renderSettings(); };
@@ -346,7 +364,7 @@ function pickColor(i) {
 // ---------- Track picker ----------
 // A small picture of each circuit, rendered once from the real scene: the same stretch
 // of the same track, a few bikes on it, a roadblock ahead.
-const THUMBS_KEY = 'lbr.thumbs.3';
+const THUMBS_KEY = 'lbr.thumbs.4';
 let thumbs = null;
 try { thumbs = JSON.parse(localStorage.getItem(THUMBS_KEY)); } catch { /* no saved pictures */ }
 if (!thumbs || THEMES.some((t) => !thumbs[t.id])) thumbs = null;
@@ -367,6 +385,7 @@ function shootThumbs() {
   renderer.setPixelRatio(1); renderer.setSize(W, H, false);
   composer.setPixelRatio(1); composer.setSize(W, H);
   camera.aspect = W / H; camera.fov = 72; camera.updateProjectionMatrix();
+  applyGlow(GLOW.DEFAULT); // the pictures are kept, so they don't take on the slider's setting
   for (const t of THEMES) {
     applyTheme(t);
     world.build(demo, { from: at - 40, to: at + 520 });
@@ -380,6 +399,7 @@ function shootThumbs() {
     thumbs[t.id] = shot.toDataURL('image/jpeg', 0.86);
   }
   try { localStorage.setItem(THUMBS_KEY, JSON.stringify(thumbs)); } catch { /* storage full or off */ }
+  applyGlow();
   resize();
   // Back to the race that was running behind the menu.
   applyTheme(showing);

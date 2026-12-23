@@ -404,6 +404,12 @@ export class World {
     const blockCols = { glow: new THREE.Color(block.glow || block.edge), base: new THREE.Color(block.base || '#000000') };
     const edgeMat = new THREE.LineBasicMaterial({ color: block.edge });
     const pos = new THREE.Vector3();
+    // A stretch's roadblocks are kept apart from the rest of it, so they can all be
+    // taken off the track at once when the race is over.
+    const blocksOf = (c) => {
+      if (!c.blocks) { c.blocks = new THREE.Group(); c.blockGlow = []; c.group.add(c.blocks); }
+      return c.blocks;
+    };
     // One group per moving roadblock, pivoting on the pipe's axis beside it.
     const moverOf = new Map();
     const mover = (o, c) => {
@@ -419,9 +425,9 @@ export class World {
       const at = (th) => { basisAt(track, o.s + o.len / 2, th, 0, pos, null); return pos.clone().sub(axis).normalize(); };
       const v0 = at(mid), v1 = at(mid + 0.2);
       const spin = new THREE.Vector3().crossVectors(v0, v1).normalize();
-      this.movers.push({ o, grp, axis, spin });
+      this.movers.push({ o, grp, axis, spin, chunk: c.group });
       moverOf.set(o, grp);
-      c.group.add(grp);
+      blocksOf(c).add(grp);
       return grp;
     };
     const rand = mulberry32((race.seed ^ 0xb10c5) >>> 0);
@@ -448,9 +454,9 @@ export class World {
         if (key === 'main') {
           const mesh = new THREE.Mesh(geo, blockMat);
           mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 20), edgeMat));
-          (o.move ? mover(o, c) : c.group).add(mesh);
+          (o.move ? mover(o, c) : blocksOf(c)).add(mesh);
         } else if (o.move) mover(o, c).add(new THREE.Mesh(painted(geo, blockCols[key]), glowMat));
-        else c.glow.push(painted(geo, blockCols[key]));
+        else { blocksOf(c); c.blockGlow.push(painted(geo, blockCols[key])); }
       }
       if (o.move && c) {
         // Fair warning: a lit rail across the deck along its whole path, and a lamp on
@@ -463,7 +469,7 @@ export class World {
             const nn = basisAt(track, sm + ds + rp.getY(i) * 0.5, mid + rp.getX(i) * 2 * reach, 0, pos, null);
             rp.setXYZ(i, pos.x + nn[0] * 0.06, pos.y + nn[1] * 0.06, pos.z + nn[2] * 0.06);
           }
-          c.glow.push(painted(rail, warnCol));
+          c.blockGlow.push(painted(rail, warnCol));
         }
         const nn = basisAt(track, sm, mid, 0, pos, null);
         const lamp = new THREE.Mesh(lampGeo2, lampMat);
@@ -481,7 +487,11 @@ export class World {
         c.group.add(new THREE.Mesh(mergeGeometries(list), mat));
         for (const geo of list) geo.dispose();
       }
-      c.glow = c.frame = null;
+      if (c.blockGlow?.length) {
+        c.blocks.add(new THREE.Mesh(mergeGeometries(c.blockGlow), glowMat));
+        for (const geo of c.blockGlow) geo.dispose();
+      }
+      c.glow = c.frame = c.blockGlow = null;
     }
     this.chunks = chunks.filter(Boolean);
     this.reach = theme.fog[2] + 5;
@@ -493,10 +503,16 @@ export class World {
     this.scene.add(g);
   }
 
+  // Take every roadblock off the track: the race is over and the road is clear.
+  clearBlocks() {
+    for (const c of this.chunks || []) if (c.blocks) c.blocks.visible = false;
+    this.movers = [];
+  }
+
   // Slide the moving roadblocks to where the race says they are at race time t.
   moveBlocks(t) {
     for (const mv of this.movers || []) {
-      if (!mv.grp.parent.visible) continue;
+      if (!mv.chunk.visible) continue;
       const shift = blockShift(mv.o, t);
       mv.grp.matrix.makeTranslation(mv.axis.x, mv.axis.y, mv.axis.z)
         .multiply(tmpM.makeRotationAxis(mv.spin, shift))

@@ -99,6 +99,7 @@ export function createRace({ seed, racers, bet: ante }) {
     shots: [], shotId: 0,
     finishS: RACE.START_S + bet.finish,
     finisher: null,          // id of the first rider across the finish line, if anyone made it
+    after: false,            // the race is over and the living bikes are on their lap of honour
     events: [],
     result: null,
     opened: 0,               // how many of the bet's opening list have been placed
@@ -188,7 +189,14 @@ export function step(race, inputs) {
     if (race.t >= 0) { race.phase = 'racing'; race.events.push({ type: 'go' }); }
     return;
   }
-  if (race.phase === 'finished') return;
+  // After the flag the living bikes ride on, a lap of honour: nothing counts any more.
+  const after = race.phase === 'finished';
+  if (after && !race.after) {
+    race.after = true;
+    race.pickups.length = 0;
+    race.shots.length = 0;
+    race.obstacles.length = 0; // the roadblocks come off the track
+  }
 
   if (wallsWereOff && race.t >= TRAIL.ARM_AFTER) race.events.push({ type: 'walls' });
 
@@ -242,7 +250,9 @@ export function step(race, inputs) {
       }
     } else if ((b.slipGap += dt) > SLIP.HOLD_GRACE) { b.slipHold = 0; b.slipChain = 0; }
 
-    const target = baseSpeed + (b.boost > 0 ? PICKUPS.BOOST_TIERS[b.boostTier - 1].speed : 0) + SLIP.SPEED * b.slip - (b.slow > 0 ? PICKUPS.SLOW_SPEED : 0);
+    let target = baseSpeed + (b.boost > 0 ? PICKUPS.BOOST_TIERS[b.boostTier - 1].speed : 0) + SLIP.SPEED * b.slip - (b.slow > 0 ? PICKUPS.SLOW_SPEED : 0);
+    // On the lap of honour a bike eases off and rolls to a stop before the road runs out.
+    if (after) target = Math.min(target, Math.max(0, (race.track.length - FINISH.STOP_BEFORE - b.s) * FINISH.STOP_RATE));
     b.slow = Math.max(0, b.slow - dt);
     b.v += (target - b.v) * Math.min(1, BIKE.SPEED_RESPONSE * dt);
     b.boost = Math.max(0, b.boost - dt);
@@ -296,7 +306,7 @@ export function step(race, inputs) {
     b.trailClock += dt;
     if (b.air) {
       if (b.trail.length && !b.trail[b.trail.length - 1].gap) b.trail.push({ s: b.s, x: b.th * R, t: race.t, gap: true });
-    } else if (b.trailClock >= TRAIL.SAMPLE && race.t >= TRAIL.ARM_AFTER) {
+    } else if (b.trailClock >= TRAIL.SAMPLE && race.t >= TRAIL.ARM_AFTER && b.v > 1) {
       b.trailClock = 0;
       b.trail.push({ s: b.s, x: b.th * R, t: race.t, gap: false });
     }
@@ -308,6 +318,8 @@ export function step(race, inputs) {
   }
 
   collide(race);
+  // After the flag nothing is picked up and nobody can win.
+  if (after) return;
 
   // Pickups
   for (const b of race.bikes) {
@@ -577,7 +589,8 @@ const unstableTime = (b) => BUMP.UNSTABLE * (b.isBot ? BUMP.BOT_UNSTABLE : 1);
 // rival while unstable is only another rub. Riders trade paint; walls do not give.
 function sideHit(race, b, speed, cause, other = null) {
   const bike = other !== null, soft = b.isBot ? BUMP.BOT_SLAM : 1;
-  if (speed >= (bike ? BUMP.BIKE_SLAM * soft : slamSpeed(b)) || (!bike && b.unstable > 0 && b.bumpGrace <= 0)) { wreck(race, b, cause); return true; }
+  // After the flag any touch is only a bump: nobody wrecks on the lap of honour.
+  if (!race.after && (speed >= (bike ? BUMP.BIKE_SLAM * soft : slamSpeed(b)) || (!bike && b.unstable > 0 && b.bumpGrace <= 0))) { wreck(race, b, cause); return true; }
   if (b.bumpGrace > 0) return false;
   b.unstable = Math.max(b.unstable, unstableTime(b) * (bike ? BUMP.BIKE_UNSTABLE / BUMP.UNSTABLE : 1));
   b.bumpGrace = BUMP.GRACE;

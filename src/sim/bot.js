@@ -2,22 +2,36 @@
 // look-ahead and keeps the one that survives longest, with a pull toward pickups.
 // Skill (0..1) sets how far ahead it looks, how fast it reacts and how often it slips.
 import { BIKE, PICKUPS, HOP, SLIP, BUMP } from '../config.js';
-import { hitsSomething, nearestWall, slipGain, lateralPush, keepSide, slopeAt } from './race.js';
+import { hitsSomething, nearestWall, slipGain, lateralPush, keepSide, slopeAt, shotTarget } from './race.js';
 
 const PLANS = [
   [-1, -1], [0, 0], [1, 1],
   [-1, 0], [1, 0],
   [-1, 1], [1, -1],
 ];
+// A bot with a lift from its bet sometimes weighs short taps too, the more often the
+// bigger the lift: steer for this share of the look-ahead (a plan's third number), then
+// let go or steer back.
+const SHARP_PLANS = [...PLANS, [-1, 0, 0.2], [1, 0, 0.2], [-1, 1, 0.25], [1, -1, 0.25]];
+const switchAt = (plan) => plan[2] ?? 0.5;
 
 export function createBrain(skill, rand) {
   return { skill, rand, next: 0, plan: PLANS[1], planT: 0, half: 0.4, jump: false, salt: Math.floor(rand() * 4294967296) };
 }
 
+// How sharp a bot rides right now, and how much of that comes from the bet. The bet lifts
+// its own skill part of the way to a perfect rider's, and further while the player is ahead
+// of it. `lift` is the share of the way, 0 to 1.
+export function witsOf(race, b, brain) {
+  const { all, chase } = race.bet.wits;
+  const lift = !b.isBot ? 0 : race.bikes.some((o) => !o.isBot && o.alive && o.s > b.s) ? chase : all;
+  return { lift, skill: brain.skill + (1 - brain.skill) * lift };
+}
+
 // Does this bot overlook this pickup? Decided once per bot and pickup, so it does
 // not change its mind halfway there. It can still ride through one by luck.
-function overlooks(brain, p) {
-  return (Math.imul(p.id + 1, 2654435761) ^ brain.salt) >>> 0 < PICKUPS.BOT_MISS * 4294967296;
+function overlooks(brain, p, lift) {
+  return (Math.imul(p.id + 1, 2654435761) ^ brain.salt) >>> 0 < PICKUPS.BOT_MISS * (1 - lift) * 4294967296;
 }
 
 // Distance from a point to the wall another bike will have laid by time t,
@@ -35,13 +49,29 @@ function nearPredictedBike(o, t, s, x) {
   return Math.abs(s - (o.s + o.v * t)) < BUMP.BOT_ROOM_S && Math.abs(x - (o.x + o.vx * t)) < BUMP.BOT_ROOM_X;
 }
 
+// How many meters to the side of the next boost or shot a plan leaves the bike, or 0 with
+// none coming up. Of a pair, the nearer one counts. A shot is only for a bot with someone
+// ahead to fire at.
+function offLine(race, b, brain, s, th, lift) {
+  let first = Infinity, off = 0;
+  for (const p of race.pickups) {
+    if (p.h || p.type === 'shield' || p.s <= s || p.s - b.s > PICKUPS.BOT_LINE_AHEAD || p.s > first) continue;
+    if ((p.pair !== null && b.takenPairs.has(p.pair)) || overlooks(brain, p, lift)) continue;
+    if (p.type === 'shot' && !shotTarget(race, b)) continue;
+    const d = Math.abs(p.th - th) * race.R;
+    off = p.s < first ? d : Math.min(off, d);
+    first = p.s;
+  }
+  return off;
+}
+
 const at = { th: 0 };
 
-function simulatePlan(race, b, brain, plan, horizon, dt, others, slipWant = 0) {
+function simulatePlan(race, b, brain, plan, horizon, dt, others, slipWant = 0, lift = 0) {
   const R = race.R;
   const thMax = race.track.thMax;
   let s = b.s, th = b.th, om = b.om;
-  const half = horizon / 2;
+  const half = horizon * switchAt(plan);
   let score = 0, flown = false;
   // A shot is worth more the further back the bot is: the leader only wants to deny it.
   let ahead = 0, alive = 0;
@@ -76,10 +106,11 @@ function simulatePlan(race, b, brain, plan, horizon, dt, others, slipWant = 0) {
       if (w && w.d >= SLIP.BOT_MARGIN) score += (slipGain(w.d) + SLIP.BOT_PULL * (1 - w.d / SLIP.BOT_SEEK)) * slipWant * dt;
     }
     for (const p of race.pickups) {
-      if (p.h || (p.pair !== null && b.takenPairs.has(p.pair)) || overlooks(brain, p)) continue;
-      if (Math.abs(p.s - s) < PICKUPS.RADIUS_S && Math.abs((p.th - th) * R) < PICKUPS.RADIUS_X) score += p.type === 'shot' ? shotWant : 25;
+      if (p.h || (p.pair !== null && b.takenPairs.has(p.pair)) || overlooks(brain, p, lift)) continue;
+      if (Math.abs(p.s - s) < PICKUPS.RADIUS_S && Math.abs((p.th - th) * R) < PICKUPS.RADIUS_X) score += p.type === 'shot' ? shotWant : 25 * (1 + lift);
     }
   }
+  if (lift > 0) score -= offLine(race, b, brain, s, th, lift) * PICKUPS.BOT_LINE_WANT * lift;
   // Mild preference for the lower part of the pipe, where there is room to dodge.
   return score - Math.abs(th) * 3;
 }
@@ -111,7 +142,8 @@ export function botInput(race, b, brain) {
   if (race.t < brain.next) {
     return brain.planT < brain.half ? brain.plan[0] : brain.plan[1];
   }
-  const { skill, rand } = brain;
+  const { rand } = brain;
+  const { skill, lift } = witsOf(race, b, brain);
   brain.next = race.t + 0.25 - skill * 0.17 + rand() * 0.05;
 
   const horizon = 0.55 + skill * 0.6;
@@ -129,10 +161,10 @@ export function botInput(race, b, brain) {
   // its kick, the bot stops seeking walls until that chain has ended.
   const slipWant = b.slipChain > 0 ? 0 : skill * SLIP.BOT_WANT / horizon;
   let best = PLANS[1], bestScore = -Infinity;
-  for (const plan of PLANS) {
-    let sc = simulatePlan(race, b, brain, plan, horizon, 1 / 30, others, slipWant);
+  for (const plan of lift > 0 && rand() < lift ? SHARP_PLANS : PLANS) {
+    let sc = simulatePlan(race, b, brain, plan, horizon, 1 / 30, others, slipWant, lift);
     if (plan === brain.plan) sc += 2; // don't dither
-    sc += (rand() - 0.5) * 6;          // personality
+    sc += (rand() - 0.5) * 6 * (1 - lift);          // personality
     if (sc > bestScore) { bestScore = sc; best = plan; }
   }
   // Lower-skill bots sometimes make a bad call.
@@ -140,7 +172,7 @@ export function botInput(race, b, brain) {
   // Every plan ends in a wreck: hop it if the hop is ready and gets the bike clear.
   if (bestScore < -500 && b.hopCd <= 0 && rand() < HOP.BOT_USE + skill * (1 - HOP.BOT_USE) && hopSurvives(race, b, 1 / 30)) brain.jump = true;
   brain.plan = best;
-  brain.half = horizon / 2;
+  brain.half = horizon * switchAt(best);
   brain.planT = 0;
   return best[0];
 }

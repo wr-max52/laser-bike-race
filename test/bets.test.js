@@ -112,7 +112,7 @@ test('every bet opens with its own list, in order', () => {
   }
 });
 
-// Lower bets are slower and less hostile by nature. The bots are not touched.
+// Lower bets are slower and less hostile by nature. Only the 1,000 bet sharpens the bots (test/botwits.test.js).
 const at1000 = betFor(1000);
 
 test('the 1,000 bet keeps the speed, walls and roadblocks it had', () => {
@@ -172,5 +172,30 @@ test('at every bet the finish line is out of reach at base speed alone, and spli
       const race = createRace({ seed, racers, bet: b.ante });
       for (const sp of race.track.splits) assert.ok(sp.start + sp.len <= race.finishS - SPLIT.BEFORE_FINISH, `${b.ante} seed ${seed}`);
     }
+  }
+});
+
+test('no roadblock stands in the last stretch before the finish line, at any bet', () => {
+  for (const b of BETS) {
+    for (let seed = 1; seed <= 20; seed++) {
+      const race = createRace({ seed, racers, bet: b.ante });
+      const from = race.finishS - OBSTACLES.FINISH_CLEAR;
+      assert.ok(race.obstacles.every((o) => o.s + o.len <= from), `${b.ante} seed ${seed}`);
+      assert.ok(race.obstacles.some((o) => o.s > from - 400), `${b.ante} seed ${seed}: roadblocks right up to it`);
+    }
+  }
+});
+
+test('the track still turns in the last stretch', () => {
+  for (const b of BETS) {
+    let total = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const { track, finishS } = createRace({ seed, racers, bet: b.ante });
+      for (let i = Math.floor((finishS - OBSTACLES.FINISH_CLEAR) / 2) * 3; i < (finishS / 2) * 3 - 3; i += 3) {
+        total += Math.acos(Math.min(1, [0, 1, 2].reduce((d, k) => d + track.fwd[i + k] * track.fwd[i + 3 + k], 0)));
+      }
+    }
+    const mean = (total / 20) * (180 / Math.PI);
+    assert.ok(mean > 80, `${b.ante}: ${mean.toFixed(0)} degrees of bend on average`);
   }
 });

@@ -88,6 +88,11 @@ export function createRace({ seed, racers, bet: ante }) {
     obstacles.push({ ...o, th0: -o.th1, th1: -o.th0 });
   });
   obstacles.sort((a, b) => a.s - b.s);
+  // The run to the finish line is clear. Taking these out last leaves the rest of the
+  // layout what it was for a seed.
+  const finishS = RACE.START_S + bet.finish;
+  const clear = obstacles.findIndex((o) => o.s + o.len > finishS - OBSTACLES.FINISH_CLEAR);
+  if (clear >= 0) obstacles.length = clear;
 
   const race = {
     seed, track, rand, R,
@@ -97,7 +102,7 @@ export function createRace({ seed, racers, bet: ante }) {
     bikes, obstacles,
     pickups: [], pickupId: 0,
     shots: [], shotId: 0,
-    finishS: RACE.START_S + bet.finish,
+    finishS,
     finisher: null,          // id of the first rider across the finish line, if anyone made it
     after: false,            // the race is over and the living bikes are on their lap of honour
     events: [],

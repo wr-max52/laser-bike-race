@@ -586,8 +586,25 @@ export const WRECKS = {
   CARRY: 0.6,           // share of the bike's own sideways speed its pieces keep
   TUMBLE: [5, 10],      // end-over-end spin, radians per second
   TWIST: 4,             // spin about the other two directions, up to this each way
-  FLAIL: 11,            // how fast the limbs swing in the air
-  FLAIL_SWING: 1.1,     // how far, radians
+  // The thrown rider. They thrash for a moment, then go limp: every joint hangs
+  // loose on a soft spring, flung outward while the body spins and whipped about
+  // whenever a bounce knocks that spin.
+  FLAIL: 11,            // how fast the limbs thrash at first
+  FLAIL_SWING: 0.4,     // how far, radians
+  FLAIL_TIME: 0.45,     // seconds for the thrashing to die away to about a third
+  LIMP_SPRING: 22,      // how firmly a joint is drawn to where it hangs
+  LIMP_DAMP: 4.5,       // how fast its swinging dies
+  LIMP_FLING: 0.012,    // how readily the body's spin throws the limbs outward
+  // Each joint: where it hangs when limp [forward and back, out to the side], how far
+  // spin flings it out, its share of the thrashing, how hard a knock whips it, and how
+  // far it can turn [back, forward, sideways], all in radians.
+  JOINTS: {
+    arm: { rest: [-0.5, 0.9], fling: 0.6, flail: 1, whip: 0.4, lim: [-2.4, 1.2, 1.7] },
+    fore: { rest: [0.5, 0], fling: 0, flail: 0.8, whip: 0.5, lim: [-0.4, 1.9, 0.25] },
+    leg: { rest: [0.25, 0.3], fling: 0.4, flail: 0.7, whip: 0.3, lim: [-1.4, 1.0, 0.9] },
+    shin: { rest: [-0.4, 0], fling: 0, flail: 0.8, whip: 0.5, lim: [-1.6, 0.9, 0.15] },
+    head: { rest: [0, 0], fling: 0, flail: 0.35, whip: 0.2, lim: [-0.6, 0.6, 0.4] },
+  },
   LINGER: 7,            // seconds the wreckage lies there before it fades
   BUMP_MIN: 4,          // a bounce harder than this throws sparks
 

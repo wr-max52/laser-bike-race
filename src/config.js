@@ -587,23 +587,24 @@ export const WRECKS = {
   TUMBLE: [5, 10],      // end-over-end spin, radians per second
   TWIST: 4,             // spin about the other two directions, up to this each way
   // The thrown rider. They thrash for a moment, then go limp: every joint hangs
-  // loose on a soft spring, flung outward while the body spins and whipped about
-  // whenever a bounce knocks that spin.
-  FLAIL: 11,            // how fast the limbs thrash at first
-  FLAIL_SWING: 0.4,     // how far, radians
-  FLAIL_TIME: 0.45,     // seconds for the thrashing to die away to about a third
-  LIMP_SPRING: 22,      // how firmly a joint is drawn to where it hangs
-  LIMP_DAMP: 4.5,       // how fast its swinging dies
+  // loose on a soft spring and is pulled toward the deck, so as the body tumbles
+  // the limbs flop over and over; they are flung outward while the body spins and
+  // whipped about whenever a bounce knocks that spin. Lying still, they drape.
+  FLAIL: 12,            // how fast the limbs thrash at first
+  FLAIL_SWING: 0.8,     // how far, radians
+  FLAIL_TIME: 0.6,      // seconds for the thrashing to die away to about a third
+  LIMP_SPRING: 30,      // how firmly a joint is drawn to where it hangs
+  LIMP_DAMP: 3.5,       // how fast its swinging dies
   LIMP_FLING: 0.012,    // how readily the body's spin throws the limbs outward
   // Each joint: where it hangs when limp [forward and back, out to the side], how far
-  // spin flings it out, its share of the thrashing, how hard a knock whips it, and how
+  // its weight swings it toward the deck (`hang`), how far spin flings it out, its share of the thrashing, how hard a knock whips it, and how
   // far it can turn [back, forward, sideways], all in radians.
   JOINTS: {
-    arm: { rest: [-0.5, 0.9], fling: 0.6, flail: 1, whip: 0.4, lim: [-2.4, 1.2, 1.7] },
-    fore: { rest: [0.5, 0], fling: 0, flail: 0.8, whip: 0.5, lim: [-0.4, 1.9, 0.25] },
-    leg: { rest: [0.25, 0.3], fling: 0.4, flail: 0.7, whip: 0.3, lim: [-1.4, 1.0, 0.9] },
-    shin: { rest: [-0.4, 0], fling: 0, flail: 0.8, whip: 0.5, lim: [-1.6, 0.9, 0.15] },
-    head: { rest: [0, 0], fling: 0, flail: 0.35, whip: 0.2, lim: [-0.6, 0.6, 0.4] },
+    arm: { hang: 1.3, rest: [-0.5, 0.9], fling: 0.6, flail: 1, whip: 0.4, lim: [-2.4, 1.2, 1.7] },
+    fore: { hang: 1.1, rest: [0.5, 0], fling: 0, flail: 0.8, whip: 0.5, lim: [-0.4, 1.9, 0.25] },
+    leg: { hang: 0.9, rest: [0.25, 0.3], fling: 0.4, flail: 0.7, whip: 0.3, lim: [-1.4, 1.0, 0.9] },
+    shin: { hang: 1.0, rest: [-0.4, 0], fling: 0, flail: 0.8, whip: 0.5, lim: [-1.6, 0.9, 0.15] },
+    head: { hang: 0.45, rest: [0, 0], fling: 0, flail: 0.35, whip: 0.2, lim: [-0.6, 0.6, 0.4] },
   },
   LINGER: 7,            // seconds the wreckage lies there before it fades
   BUMP_MIN: 4,          // a bounce harder than this throws sparks

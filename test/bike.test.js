@@ -72,8 +72,7 @@ test('a paint finish repaints bodywork and armour, and leaves tyres and glowing 
   applyFinish(gold, 'gold');
   for (const group of ['machine', 'rider']) {
     const changed = new Set(), kept = new Set();
-    // Lit parts are welded by surface (painted bodywork, bare metal, cloth and rubber),
-    // and the wheels are welded on their own. Both bikes are built alike, part for part.
+    // The wheels are welded on their own. Both bikes are built alike, part for part.
     const lit = (model) => { const out = []; model[group].traverse((o) => { if (o.userData.paints) out.push(o); }); return out; };
     const theirs = lit(gold);
     lit(plain).forEach((a, i) => {
@@ -101,12 +100,14 @@ for (const c of COLORS) {
       lit++;
       assert.ok(o.material.isMeshPhongMaterial && o.material.map, `${o.name} has a texture`);
       assert.equal(o.geometry.attributes.uv.count, o.geometry.attributes.position.count);
+      assert.equal(o.geometry.attributes.surf.count, o.geometry.attributes.position.count);
     });
-    assert.ok(lit >= 4, 'bodywork, metal and rubber on the machine, and the rider');
+    assert.equal(lit, 2 + model.wheels.length, 'one lit mesh each for the machine, the rider and every wheel');
     // A shop finish brings its own surface for the bodywork.
-    const own = model.mats.lit.specular.getHex();
+    const glint = () => model.mats.lit.userData.u.uSpec.value[0].getHex();
+    const own = glint();
     applyFinish(model, 'gold');
-    assert.notEqual(model.mats.lit.specular.getHex(), own, 'gold glints gold');
+    assert.notEqual(glint(), own, 'gold glints gold');
     disposeBike(model);
   });
 

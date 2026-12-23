@@ -28,7 +28,8 @@ const BLANK = new THREE.MeshBasicMaterial();
 // A paint is a colour and how it is drawn: 'lit' takes the scene lights, 'glow' is
 // unlit neon, 'line' is a 1px edge, 'glass' is see-through. A lit paint also has a
 // surface: 'body' for painted panels and armour, 'metal' for bare metal, 'soft' for
-// cloth and rubber. Each surface is drawn with its own pixel texture and shine.
+// cloth and rubber. Each surface has its own pixel texture and shine, and all three
+// are drawn together by one material.
 const paint = (c, kind = 'lit', surf = 'body') => ({ c: new THREE.Color(c), kind, surf });
 
 // ---------- Paint jobs ----------
@@ -154,49 +155,80 @@ const SURFACES = {
   seraph: { body: ['pearl', 0.4, 0.7, 80], metal: ['chrome', 0.5, 1, 100] },
 };
 
-const maps = {};
-function surfaceMap(name) {
-  if (maps[name]) return maps[name];
+// The three surfaces of one bike share a single texture, side by side (bodywork,
+// metal, soft), so all its lit parts can be one mesh drawn with one material.
+const SURF = ['lit', 'metal', 'soft'];
+const tones = {}, atlases = {};
+function tone(name) {
+  if (tones[name]) return tones[name];
   const v = new Float32Array(N * N).fill(1);
   const at = (x, y) => (((y % N) + N) % N) * N + (((x % N) + N) % N);
   PATTERNS[name]({ rand: rng(name.length * 977 + name.charCodeAt(0)), put: (x, y, val) => { v[at(x, y)] = val; }, mul: (x, y, by) => { v[at(x, y)] *= by; } });
-  const data = new Uint8Array(N * N * 4);
   let sum = 0;
-  for (let i = 0; i < N * N; i++) {
-    const b = Math.round(Math.max(0, Math.min(1, v[i])) * 255);
-    data.set([b, b, b, 255], i * 4);
-    sum += b / 255;
-  }
-  const t = new THREE.DataTexture(data, N, N);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.magFilter = THREE.NearestFilter; // the pixels stay pixels up close
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.generateMipmaps = true;
-  t.needsUpdate = true;
+  for (let i = 0; i < N * N; i++) sum += v[i] = Math.round(Math.max(0, Math.min(1, v[i])) * 255) / 255;
   // The texture can only darken the paint under it, so the material makes up the difference.
-  t.userData.gain = (N * N) / sum;
-  return (maps[name] = t);
+  return (tones[name] = { v, gain: (N * N) / sum });
 }
 
-// Give one of a model's lit materials ('lit', 'metal' or 'soft') a surface. `tint`
-// colours the highlights, as paint does; bare metal shines white.
+function atlas(names) {
+  const key = names.join();
+  if (atlases[key]) return atlases[key];
+  const data = new Uint8Array(N * 3 * N * 4);
+  names.forEach((name, k) => {
+    const { v } = tone(name);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const b = Math.round(v[y * N + x] * 255);
+      data.set([b, b, b, 255], (y * N * 3 + k * N + x) * 4);
+    }
+  });
+  const t = new THREE.DataTexture(data, N * 3, N);
+  // The pixels stay pixels up close. There are no smaller copies for far away: the
+  // shader fades the pattern to its average grey there instead, which costs less.
+  t.magFilter = t.minFilter = THREE.NearestFilter;
+  t.generateMipmaps = false;
+  t.needsUpdate = true;
+  return (atlases[key] = t);
+}
+
+// The lit material's own shader work. Each vertex says which surface it wears
+// (`surf`); the pixel shader tiles that surface's third of the texture, in metres,
+// and takes its shine from the same table. The texture's grey also scales the
+// highlight, so scratches and seams catch the light differently.
+function surfaceShader(shader) {
+  Object.assign(shader.uniforms, this.userData.u);
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute float surf;\nvarying float vSurf;')
+    .replace('#include <color_vertex>', '#include <color_vertex>\nvSurf = surf;');
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying float vSurf;\nuniform vec3 uTile;\nuniform vec3 uGain;\nuniform vec3 uShine;\nuniform vec3 uSpec[3];')
+    .replace('#include <map_fragment>', `
+      int si = int(vSurf + 0.5);
+      vec2 suv = vMapUv * uTile[si];
+      vec2 cuv = fract(suv);
+      cuv.x = (clamp(cuv.x, 0.5 / ${N}.0, 1.0 - 0.5 / ${N}.0) + float(si)) / 3.0;
+      // Smaller on screen than about a pixel of texture to a pixel of picture, the
+      // pattern would shimmer, so it fades to its average grey (1 / gain).
+      vec2 span = fwidth(suv) * ${N}.0;
+      float far = clamp(max(span.x, span.y) - 1.0, 0.0, 1.0);
+      float tone = mix(texture2D(map, cuv).r * uGain[si], 1.0, far);
+      diffuseColor.rgb *= tone;`)
+    .replace('#include <lights_phong_fragment>', '#include <lights_phong_fragment>\nmaterial.specularColor = uSpec[si] * tone;\nmaterial.specularShininess = uShine[si];');
+}
+
+// Give one of a model's surfaces ('lit' for bodywork, 'metal' or 'soft') a finish.
+// `tint` colours the highlights, as paint does; bare metal shines white.
 export function setSurface(mats, which, [pattern, tile, shine, tight], tint) {
-  const m = mats[which], base = surfaceMap(pattern);
-  // Parts are mapped in metres, and each material has its own copy of the texture
-  // (the pixels themselves are shared) to say how many metres a tile covers.
-  const map = base.clone();
-  map.repeat.setScalar(1 / tile);
-  map.needsUpdate = true;
-  m.map?.dispose();
-  m.map = m.specularMap = map;
-  m.color.setScalar(base.userData.gain);
+  const m = mats.lit, u = m.userData.u, i = SURF.indexOf(which);
+  m.userData.patterns[i] = pattern;
+  m.map = atlas(m.userData.patterns);
+  u.uTile.value.setComponent(i, 1 / tile);
+  u.uGain.value.setComponent(i, tone(pattern).gain);
+  u.uShine.value.setComponent(i, tight);
   // A tight highlight is drawn brighter than a broad one, so it is turned down to
   // match: `shine` then sets how bright the glint is whatever its size.
-  m.specular.set('#ffffff');
-  if (tint) m.specular.lerp(tint, 0.6);
-  m.specular.multiplyScalar((shine * 0.42) / (tight / 2 + 1));
-  m.shininess = tight;
-  m.needsUpdate = true;
+  u.uSpec.value[i].set('#ffffff');
+  if (tint) u.uSpec.value[i].lerp(tint, 0.6);
+  u.uSpec.value[i].multiplyScalar((shine * 0.42) / (tight / 2 + 1));
 }
 
 // Bare metal differs from machine to machine: [bright parts, dark parts].
@@ -776,18 +808,19 @@ const GEAR = {
   // eyes, a bar down through the nose and teeth) with light behind it; ribs showing
   // on the chest, clawed gauntlets and a torn cloak streaming out behind.
   phantom(k, { r, t, head, len, tw, arm, p }) {
-    const bone = { ...paint('#b4b0d6', 'lit', 'metal'), name: 'metal' };
-    ball(head, bone, 0.19, 0, 0.1, 0.03, 0.97, 0.84, 1.12);                // cranium
+    // Gloss black, and it stays black under any shop finish.
+    const bone = { ...paint('#15131f', 'lit', 'metal'), name: 'skull' };
+    outline(ball(head, bone, 0.19, 0, 0.1, 0.03, 0.97, 0.84, 1.12), k.seam, 30);   // cranium
     outline(tbox(head, bone, 0.11, 0.13, 0.27, 0.23, 0.21, 0, -0.17, -0.06), k.seam);   // cheeks narrowing to the chin
     box(head, bone, 0.3, 0.03, 0.05, 0, 0.068, -0.165, 0.2);               // brow
-    box(head, k.dark, 0.285, 0.07, 0.06, 0, 0.02, -0.16);                  // the bar across the eyes
-    box(head, k.dark, 0.05, 0.2, 0.05, 0, -0.085, -0.15, -0.2);            // the bar down the face
+    outline(box(head, k.dark, 0.285, 0.07, 0.06, 0, 0.02, -0.16), k.edge);  // the bar across the eyes, rimmed with light
+    outline(box(head, k.dark, 0.05, 0.2, 0.05, 0, -0.085, -0.15, -0.2), k.edge);   // the bar down the face
     box(head, k.dim, 0.016, 0.15, 0.02, 0, -0.09, -0.172, -0.2);
     box(head, k.paint, 0.035, 0.03, 0.3, 0, 0.26, 0.05);                   // a ridge over the crown
     mirror((sx) => {
       box(head, k.neon, 0.075, 0.03, 0.02, sx * 0.075, 0.02, -0.19, 0, 0, sx * 0.2);          // eyes
       box(head, bone, 0.06, 0.04, 0.06, sx * 0.115, -0.04, -0.15, 0, 0, sx * 0.45);           // cheekbone
-      for (const x of [0.04, 0.062]) box(head, k.dark, 0.01, 0.055, 0.02, sx * x, -0.125, -0.142, -0.2);   // teeth
+      for (const x of [0.04, 0.062]) box(head, k.dim, 0.01, 0.055, 0.02, sx * x, -0.125, -0.142, -0.2);    // teeth
       box(head, k.steel, 0.03, 0.09, 0.09, sx * 0.18, 0.02, 0.04);                           // where the visor hinges
       // Ribs.
       for (let i = 0; i < 3; i++) box(t, k.dim, tw * 0.36, 0.03, 0.02, sx * tw * 0.21, len * (0.5 + i * 0.16), -0.195, 0, 0, sx * 0.3);
@@ -915,7 +948,6 @@ function makeRider(k, design, loose = false) {
     box(leg, k.dark, 0.16 * lw, 0.13, 0.16 * lw, ...foot);                                                    // ankle
     tbox(bt.g, k.dark, 0.15 * lw, 0.13, 0.13 * lw, 0.09, bt.len + 0.04, 0, -0.02, 0);                         // boot
     box(bt.g, k.tyre, 0.155 * lw, bt.len + 0.06, 0.025, 0, bt.len / 2, -bt.f * 0.06);                         // sole
-    box(bt.g, k.steel, 0.13 * lw, 0.05, 0.05, 0, 0, -bt.f * 0.08);                                            // heel
     box(bt.g, k.paint, 0.14 * lw, 0.06, 0.07, 0, bt.len, bt.f * 0.015);                                       // toecap
   });
   // Torso runs from the hips to the shoulders, its back facing away from the bike.
@@ -925,10 +957,8 @@ function makeRider(k, design, loose = false) {
   t.rotation.x = Math.atan2(dz, dy);
   r.add(t);
   box(t, k.dark, waist + 0.07, 0.16, 0.3, 0, 0.03, 0);                                                        // hips and belt
-  box(t, k.metal, 0.1, 0.07, 0.03, 0, 0.05, -0.16);
   tbox(t, k.suit, waist, 0.25, tw * 0.88, 0.29, len * 0.55, 0, 0.06, 0);                                      // waist
   outline(tbox(t, k.suit, tw * 0.88, 0.29, tw, 0.31, len * 0.45 + 0.06, 0, 0.06 + len * 0.55, 0), k.seam);    // chest
-  for (const f of [0.2, 0.36]) box(t, k.dark, waist * 0.8, 0.02, 0.02, 0, 0.06 + len * f, -0.135);
   tbox(t, k.paint, tw * 0.66, 0.05, tw * 0.84, 0.05, len * 0.36, 0, len * 0.62, -0.155);                      // breastplate
   box(t, k.dark, tw * 0.5, 0.07, 0.26, 0, len + 0.13, 0);                                                     // collar
   // Arms bend at the elbow on the way to the controls.
@@ -1359,18 +1389,25 @@ function makeMats(k, design) {
   return mats;
 }
 
+function surfaceMaterial() {
+  const m = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true });
+  m.userData.patterns = ['cloth', 'cloth', 'cloth'];
+  m.userData.u = {
+    uTile: { value: new THREE.Vector3(1, 1, 1) }, uGain: { value: new THREE.Vector3(1, 1, 1) },
+    uShine: { value: new THREE.Vector3(30, 30, 30) }, uSpec: { value: [new THREE.Color(), new THREE.Color(), new THREE.Color()] },
+  };
+  m.onBeforeCompile = surfaceShader; // the same for every bike, so they all share one program
+  return m;
+}
+
 function makeMatsBare(k) {
   return {
-    lit: new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true }),
-    metal: new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true }),
-    soft: new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true }),
+    lit: surfaceMaterial(),
     glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
     line: new THREE.LineBasicMaterial({ vertexColors: true }),
     glass: new THREE.MeshBasicMaterial({ color: k.color, transparent: true, opacity: 0.15, depthWrite: false, side: THREE.DoubleSide }),
   };
 }
-
-const LIT = ['lit', 'metal', 'soft'];
 
 // Texture coordinates for a welded part: each triangle is mapped flat along the axis
 // it faces most, in metres.
@@ -1432,10 +1469,13 @@ function weld(container, mats) {
       for (let i = 0; i < count; i++) col.set([p.c.r, p.c.g, p.c.b], i * 3);
       geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     }
-    // Lit parts are kept apart by surface, and each gets its texture laid on flat
-    // from whichever side it mostly faces, so a pattern runs unbroken across parts.
-    const kind = p.kind === 'lit' && p.surf !== 'body' ? p.surf : p.kind;
-    if (p.kind === 'lit') geo.setAttribute('uv', new THREE.BufferAttribute(flatUVs(geo.attributes.position), 2));
+    // A lit part's texture is laid on flat from whichever side it mostly faces, so a
+    // pattern runs unbroken across parts, and each vertex is told which surface it wears.
+    const kind = p.kind;
+    if (kind === 'lit') {
+      geo.setAttribute('uv', new THREE.BufferAttribute(flatUVs(geo.attributes.position), 2));
+      geo.setAttribute('surf', new THREE.BufferAttribute(new Float32Array(count).fill(Math.max(0, SURF.indexOf(p.surf))), 1));
+    }
     if (!byKind.has(kind)) byKind.set(kind, { geos: [], paints: [], at: 0 });
     const group = byKind.get(kind);
     group.geos.push(geo);
@@ -1443,7 +1483,7 @@ function weld(container, mats) {
     group.at += count;
   }
   for (const o of parts) { o.removeFromParent(); o.geometry.dispose(); }
-  for (const kind of ['lit', 'metal', 'soft', 'glow', 'glass', 'line']) {
+  for (const kind of ['lit', 'glow', 'glass', 'line']) {
     const { geos, paints } = byKind.get(kind) || {};
     if (!geos) continue;
     const geo = geos.length > 1 ? mergeGeometries(geos) : geos[0];
@@ -1451,7 +1491,7 @@ function weld(container, mats) {
     const mesh = kind === 'line' ? new THREE.LineSegments(geo, mats.line) : new THREE.Mesh(geo, mats[kind]);
     mesh.name = kind;
     // Which run of vertices wears which paint (see applyFinish in looks.js).
-    if (LIT.includes(kind)) mesh.userData.paints = paints;
+    if (kind === 'lit') mesh.userData.paints = paints;
     container.add(mesh);
   }
 }
@@ -1515,6 +1555,6 @@ export function disposeBike(model) {
   const seen = new Set();
   model.root.traverse((o) => {
     o.geometry?.dispose();
-    for (const m of [].concat(o.material || [])) if (!seen.has(m)) { seen.add(m); if (m.specularMap) m.map.dispose(); m.dispose(); }
+    for (const m of [].concat(o.material || [])) if (!seen.has(m)) { seen.add(m); m.dispose(); }
   });
 }

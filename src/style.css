@@ -290,6 +290,7 @@ button.track-card {
 .pw.slip { color: #7ad7ff; }
 /* In range of a wall, before the gain has built. */
 .pw.slip.s0 { opacity: 0.6; border-style: dashed; }
+.pw.slip.kept { border-style: dashed; }
 .pw.slip.s2 { color: #b8f0ff; box-shadow: 0 0 10px rgba(122, 215, 255, 0.5); }
 .pw.slip.s3 { color: #05010d; background: #b8f0ff; border-color: #b8f0ff; box-shadow: 0 0 16px #7ad7ff; }
 /* A held slipstream charging toward its boost: the tag fills from the left in the boost's green. */

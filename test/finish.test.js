@@ -51,3 +51,48 @@ test('a wrecked finisher cannot happen: only living riders can cross', () => {
   assert.equal(r.payouts.b, 1900);
   assert.deepEqual(r.bonuses, []);
 });
+
+// ---------- After the flag: the lap of honour ----------
+function finished() {
+  const race = createRace({ seed: 11, racers: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] });
+  race.phase = 'racing';
+  race.bikes.forEach((b, i) => { b.th = (i - 1) * 0.5; b.om = 0; b.s = 2000 + i * 40; });
+  race.t = RACE.DURATION - 0.1;
+  let guard = 0;
+  while (race.phase !== 'finished' && guard++ < 120) step(race, {});
+  return race;
+}
+
+test('after the flag the living bikes ride on and the result does not change', () => {
+  const race = finished();
+  const result = JSON.stringify(race.result);
+  const from = race.bikes.map((b) => b.s);
+  for (let i = 0; i < 300; i++) step(race, {});
+  race.bikes.forEach((b, i) => assert.ok(b.s > from[i] + 200, `${b.id} rode on ${Math.round(b.s - from[i])} m in 5 s`));
+  assert.equal(race.phase, 'finished');
+  assert.equal(JSON.stringify(race.result), result);
+  assert.equal(race.finisher, null, 'crossing the line after the flag wins nothing');
+});
+
+test('after the flag the roadblocks and pickups are off the track and nothing wrecks a bike', () => {
+  const race = finished();
+  assert.ok(race.obstacles.length > 0 && race.pickups.length > 0, 'still there on the tick the race ends');
+  step(race, {});
+  assert.equal(race.obstacles.length, 0);
+  assert.equal(race.pickups.length, 0);
+  // Steer one bike hard across the others' laser walls for 10 seconds.
+  const [a] = race.bikes;
+  for (let i = 0; i < 600; i++) step(race, { a: i % 240 < 120 ? 1 : -1 });
+  assert.ok(race.bikes.every((b) => b.alive), 'everyone who finished is still riding');
+  assert.ok(race.events.every((e) => e.type !== 'wreck'));
+  assert.ok(Math.abs(a.th) <= race.track.thMax);
+});
+
+test('on the lap of honour a bike rolls to a stop before the road runs out', () => {
+  const race = finished();
+  const [a] = race.bikes;
+  a.s = race.track.length - 900;
+  for (let i = 0; i < 60 * 60; i++) step(race, {});
+  assert.ok(a.v < 0.5, `still doing ${a.v} m/s`);
+  assert.ok(a.s < race.track.length - FINISH.STOP_BEFORE + 1 && a.s > race.track.length - FINISH.STOP_BEFORE - 30, `stopped at ${Math.round(a.s)} of ${race.track.length}`);
+});

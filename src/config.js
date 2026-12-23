@@ -274,6 +274,34 @@ export const HOP = {
 export const FINISH = {
   DISTANCE: 4450,          // meters from the start grid to the line. In 300 bot races the leader at 60 s had a median of 4,148 m and a best of 4,457 m.
   BONUS: 2500,             // credits for the first rider across, on top of the normal payout
+  // After the flag the living bikes ride on (the lap of honour). The track runs on
+  // well past the line, and they roll to a stop before it ends.
+  STOP_BEFORE: 150,        // meters short of the end of the track where they come to rest
+  STOP_RATE: 0.35,         // speed they may still carry, per meter left to that point
+};
+
+// The film of the lap of honour: once the race is over the view cuts between these
+// shots of the bike on screen, like race coverage. Looks only. Distances are meters
+// and times are seconds of real time.
+export const FILM = {
+  RESULTS_AFTER: 4,        // the film plays this long before the results come up over it (SKIP or Space brings them at once)
+  AIM: 0.9,                // how far above the deck the shots aim: the rider's chest
+  ORDER: ['pass', 'side', 'heli', 'nose', 'tower', 'low'],
+  // A still camera on the lip that pans with the bike as it comes past, like a trackside camera.
+  PASS: { LEAD: 1.5, PAST: 0.9, MAX: 4, LIP: 1.3, HEIGHT: 1.5, ZOOM_DIST: 13, ZOOM_MAX: 5 },
+  // Close up, riding alongside, sliding from ahead of the front wheel back to the rider.
+  SIDE: { TIME: 3.2, AHEAD: [5, -1], OUT: 3.3, HEIGHT: 0.9, ZOOM: 1.1 },
+  // From far off and high above the open side of the pipe, flying along with the bike.
+  HELI: { TIME: 4.5, BACK: 22, UP: 32, OUT: 15, ZOOM: 2 },
+  // On the deck ahead of the bike, looking back at it as it closes in.
+  NOSE: { TIME: 3, AHEAD: [9.5, 5], OUT: 1.2, HEIGHT: 1.1, ZOOM: 1.6 },
+  // A still camera far off on a tower above the track, on a long lens.
+  TOWER: { LEAD: 2.2, PAST: 1.2, MAX: 5, UP: 40, OUT: 18, ZOOM_DIST: 16, ZOOM_MAX: 6 },
+  // Just off the deck behind the back wheel.
+  LOW: { TIME: 3, BACK: 4.5, OUT: 1.6, HEIGHT: 0.55, ZOOM: 1.2 },
+  LOOK_RATE: 18,           // how fast a still camera pans after the bike, per second
+  ZOOM_RATE: 5,            // how fast its lens follows, per second
+  MIN_SPEED: 25,           // a still camera is set up for at least this speed, so it works on a bike that has stopped
 };
 
 // The three bets. The bet sets the ante and what the race lays along the track: the

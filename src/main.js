@@ -9,7 +9,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { ECONOMY, RACE, COLORS, BOT_NAMES, INPUT, HOP, FINISH, PICKUPS, FX, SLIP, SHOP, SHOP_KINDS, WRECKS, BUMP, BETS, betFor } from './config.js';
+import { ECONOMY, RACE, COLORS, BOT_NAMES, INPUT, HOP, FINISH, PICKUPS, FX, SLIP, SHOP, SHOP_KINDS, WRECKS, BUMP, BETS, FILM, betFor } from './config.js';
 import { createRace, step } from './sim/race.js';
 import { createBrain, botInput } from './sim/bot.js';
 import { mulberry32 } from './sim/rng.js';
@@ -227,6 +227,8 @@ let follow = PLAYER;   // which bike the camera is on
 let followSince = 0;
 let wreckAt = null;    // where the followed bike blew up, for the dramatic pause
 let resultsTimer = 0;
+let flagged = false;   // the race is over and the lap of honour has begun
+let filmT = 0;         // seconds of the film of it so far
 let acc = 0;
 // Where each bike was one simulation tick ago, and where to draw it this frame.
 const before = new Map();
@@ -263,6 +265,9 @@ function setupRace(seed, racers) {
   }
   actors.build(race, looks);
   chase.ready = false;
+  chase.film = null;
+  flagged = false;
+  filmT = 0;
   wreckAt = null;
   acc = 0;
   before.clear();
@@ -658,9 +663,23 @@ function botTurn(b) {
   return brain.jump ? { steer, jump: true } : steer;
 }
 
+// The flag has fallen. The living bikes ride on, a lap of honour, each with the best
+// bot at the bars (the player's too), and the roadblocks come off the track.
+function flagFell() {
+  flagged = true;
+  world.clearBlocks();
+  const rand = mulberry32(race.seed + 99);
+  for (const b of race.bikes) if (b.alive) brains[b.id] = createBrain(1, rand);
+}
+
 // Skip: once you've wrecked, finish the rest of the race instantly and go to results.
+// Once the race is over it cuts the film short and brings the results up.
 function skipRace() {
   if (mode !== 'race' || !race) return;
+  if (race.phase === 'finished') {
+    if (!wreckAt) { resultsTimer = 0; showResults(); }
+    return;
+  }
   const me = race.bikes.find((b) => b.id === PLAYER);
   if (me.alive) return;
   for (let guard = 0; race.phase !== 'finished' && guard < 20000; guard++) {
@@ -794,7 +813,9 @@ function updateHud(dt) {
     bannerTimer -= dt;
     if (bannerTimer <= 0) $('banner').innerHTML = '';
   }
-  put('skip', 'hidden', me.alive || race.phase !== 'racing');
+  // During the film the race readouts step aside: only the banner and SKIP stay.
+  put('hud', 'film', flagged && !wreckAt);
+  put('skip', 'hidden', race.phase === 'finished' ? !!wreckAt : me.alive || race.phase !== 'racing');
   if (!me.alive && !wreckAt && follow !== PLAYER && race.phase === 'racing') {
     const f = race.bikes.find((b) => b.id === follow);
     const how = document.body.classList.contains('touch') ? 'tap to switch rider' : '◀ ▶ switch rider · SPACE skip';
@@ -959,7 +980,8 @@ function frame(now) {
   }
   const sdt = dt * slow;
 
-  if (mode === 'race' || mode === 'menu') {
+  // The race carries on behind the results: the bikes are on their lap of honour.
+  {
     acc += sdt;
     while (acc >= RACE.TICK) {
       acc -= RACE.TICK;
@@ -978,9 +1000,12 @@ function frame(now) {
         if (!o) before.set(b.id, (o = {}));
         o.s = b.s; o.th = b.th; o.h = b.h; o.om = b.om; o.hop = b.hop;
       }
+      const over = race.phase === 'finished';
       step(race, inputs);
-      if (mode === 'race') handleEvents();
-      if (race.phase === 'finished') break;
+      // Nothing that happens after the flag is called out.
+      if (mode === 'race' && !over) handleEvents();
+      if (mode === 'menu' && race.phase === 'finished') break;
+      if (race.phase === 'finished' && !flagged) flagFell();
     }
   }
   // Draw each bike part-way between its last two ticks. The simulation runs at a
@@ -1004,6 +1029,9 @@ function frame(now) {
   }
 
   // Camera: follow, pause on a wreck, then move on to a bike that is still riding.
+  let filming = false;
+  // The race ended with the view on a wrecked bike: film one that is still riding.
+  if (flagged && !wreckAt && !race.bikes.find((b) => b.id === follow)?.alive) follow = nextAlive(follow) ?? follow;
   const fb = race.bikes.find((b) => b.id === follow);
   if (wreckAt) {
     const w = actors.wreckOf(follow);
@@ -1018,6 +1046,11 @@ function frame(now) {
       if (n) { follow = n; followSince = race.t; chase.ready = false; }
       if (mode === 'race' && race.phase !== 'finished') sfx.musicScene('spectate');
     }
+  } else if (fb && fb.alive && flagged) {
+    // The race is over: the film of the lap of honour.
+    filming = true;
+    chase.filmShot(race.track, race.R, view.get(fb.id), fb.v, filmT, dt);
+    filmT += dt;
   } else if (fb) {
     const fv = view.get(fb.id);
     chase.target(race.track, fv.s, fv.th, fv.h, dt);
@@ -1031,7 +1064,7 @@ function frame(now) {
     chase.shake(WRECKS.CINE.SHAKE * Math.min(1, bump.hit / 10));
   }
   hopFx.update(race, sdt, view);
-  slipFx.update(race, sdt, view, wreckAt ? null : follow);
+  slipFx.update(race, sdt, view, wreckAt || filming ? null : follow);
   floatFx.update(race, now / 1000);
   shotFx.update(race, sdt, now / 1000);
   world.moveBlocks(Math.max(0, race.t));
@@ -1041,25 +1074,25 @@ function frame(now) {
   if (mode === 'race') {
     updateHud(dt);
     // The engine you hear is the bike on screen: yours, or the one you're watching.
-    const riding = fb && fb.alive && !wreckAt && race.phase !== 'finished';
+    const riding = fb && fb.alive && !wreckAt;
     if (riding) {
       sfx.engineSet({
         speed: fb.v, boost: fb.boost > 0, air: fb.air, steer: fb.om, t: race.t,
-        countdown: race.phase === 'countdown', level: fb.id === PLAYER ? 1 : 0.6,
+        countdown: race.phase === 'countdown', level: fb.id === PLAYER && !filming ? 1 : 0.6,
       });
       sfx.slipSet(fb.slip * (fb.id === PLAYER ? 1 : 0.6));
       if (race.phase === 'racing') passSounds(fb);
     } else { sfx.engineSet({ level: 0 }); sfx.slipSet(0); }
     if (race.phase === 'finished') {
       resultsTimer += dt;
-      if (resultsTimer > 1.5 && !wreckAt) { resultsTimer = 0; showResults(); }
+      if (resultsTimer > (filming ? FILM.RESULTS_AFTER : 1.5) && !wreckAt) { resultsTimer = 0; showResults(); }
     }
   }
 
   // Widen the view while the watched bike is boosting.
-  const boosting = fb && fb.alive && fb.boost > 0;
+  const boosting = fb && fb.alive && fb.boost > 0 && !filming;
   chase.boosting = boosting;
-  const slipping = fb && fb.alive ? fb.slip : 0;
+  const slipping = fb && fb.alive && !filming ? fb.slip : 0;
   fovKick += ((boosting ? 12 + (fb.boostTier - 1) * FX.BOOST.TIER_FOV : 0) + slipping * 7 - fovKick) * Math.min(1, dt * 4);
   if (Math.abs(camera.fov - (baseFov + fovKick)) > 0.05) { camera.fov = baseFov + fovKick; camera.updateProjectionMatrix(); }
 
@@ -1085,4 +1118,4 @@ Promise.all([Promise.race([fontsReady, new Promise((r) => setTimeout(r, 1000))])
 });
 
 // Handy for debugging in the console.
-window.__game = { get race() { return race; }, get mode() { return mode; }, get theme() { return theme; }, get follow() { return follow; }, wallet, startRace, actors, camera, renderer, get pixelRatio() { return pixelRatio; } };
+window.__game = { get race() { return race; }, get mode() { return mode; }, get theme() { return theme; }, get follow() { return follow; }, wallet, startRace, actors, camera, chase, renderer, get pixelRatio() { return pixelRatio; } };

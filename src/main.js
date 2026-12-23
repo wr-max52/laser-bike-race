@@ -587,7 +587,7 @@ function showResults() {
   const payout = r.payouts[PLAYER] || 0;
   wallet.balance = wallet.balance + payout;
   const me = race.bikes.find((b) => b.id === PLAYER);
-  const lineWin = r.bonuses.some((x) => x.id === PLAYER);
+  const lineWin = race.finisher === PLAYER;
   const title = !me.alive ? 'WRECKED' : lineWin ? 'FINISH LINE' : r.survivors === 1 && race.bikes.length > 1 ? 'WINNER' : 'SURVIVED';
   $('res-title').textContent = title;
   sfx.jingle(title === 'WINNER' || lineWin ? 'win' : title === 'SURVIVED' ? 'survive' : 'lose');
@@ -610,7 +610,7 @@ function showResults() {
   $('res-pot').innerHTML = `
     Antes: ${race.bikes.length} × ${fmt(r.ante)} = <b>${fmt(r.antes)}</b><br>
     House cut (${cutPct}%): <b>−${fmt(r.houseTake)}</b><br>
-    Pot: <b>${fmt(r.pot)}</b><br>${split}${r.bonuses.map((x) => `<br>${x.name} bonus, first across: <b class="bonus">+${fmt(x.amount)}</b> to ${race.bikes.find((b) => b.id === x.id).name}`).join('')}`;
+    Pot: <b>${fmt(r.pot)}</b><br>${split}${r.bonuses.map((x) => `<br>${x.name} bonus, ${race.finisher !== null ? 'first across' : 'in front at the end'}: <b class="bonus">+${fmt(x.amount)}</b> to ${race.bikes.find((b) => b.id === x.id).name}`).join('')}`;
   const net = payout - r.ante;
   $('res-net').textContent = (net >= 0 ? '+' : '−') + fmt(Math.abs(net));
   $('res-net').className = net >= 0 ? 'up' : 'down';

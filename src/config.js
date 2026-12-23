@@ -268,12 +268,13 @@ export const HOP = {
   BOT_USE: 0.45,           // how often the least skilled bot spots a hop; the best always does
 };
 
-// The finish line: far enough that reaching it inside the 60 seconds is rare.
-// At base speed a bike covers about 3,360 m (the average of BIKE.SPEED_START and
-// SPEED_END, 56 m/s, for 60 s). Boosts add a lot: bot leaders usually reach about 4,200 m with boosts and slipstream.
+// The finish line: past what base speed covers in the 60 seconds, but within reach of a
+// bike that uses boosts and slipstream. At base speed a bike covers about 3,360 m (the
+// average of BIKE.SPEED_START and SPEED_END, 56 m/s, for 60 s).
 export const FINISH = {
-  DISTANCE: 4450,          // meters from the start grid to the line. In 300 bot races the leader at 60 s had a median of 4,148 m and a best of 4,457 m.
+  DISTANCE: 4005,          // meters from the start grid to the line. In 142 bot races 107 ended here, at 53 s on average; the rest ended with one rider left.
   BONUS: 2500,             // credits for the first rider across, on top of the normal payout
+  LEADER_SHARE: 0.5,       // share of the bonus paid to the living rider in front when a race ends with nobody across
 };
 
 // The three bets. The bet sets the ante and what the race lays along the track: the
@@ -303,7 +304,7 @@ export const BETS = [
     shield: 0.6, shot: 0,
     opening: ['shield', 'shield', 'boost', 'boost'],
     bonus: 25,
-    pace: 0.8, finish: 3375, wallLife: 3, blockGap: 1.6, doubles: 0.1, moving: 0,
+    pace: 0.8, finish: 3040, wallLife: 3, blockGap: 1.6, doubles: 0.1, moving: 0,
   },
   {
     ante: 100, name: 'Arsenal', note: 'A bit faster. More shields and boosts, plus some shots.',
@@ -311,7 +312,7 @@ export const BETS = [
     shield: 0.6, shot: 0.12,
     opening: ['shield', 'shield', 'boost', 'boost', 'shot'],
     bonus: 250,
-    pace: 0.9, finish: 3930, wallLife: 4, blockGap: 1.25, doubles: 0.2, moving: 0.15,
+    pace: 0.9, finish: 3540, wallLife: 4, blockGap: 1.25, doubles: 0.2, moving: 0.15,
   },
   {
     ante: 1000, name: 'Classic', note: 'Full speed, full danger. Mostly boosts, with shields and shots.',

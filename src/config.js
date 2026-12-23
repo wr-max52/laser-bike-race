@@ -268,12 +268,13 @@ export const HOP = {
   BOT_USE: 0.45,           // how often the least skilled bot spots a hop; the best always does
 };
 
-// The finish line: far enough that reaching it inside the 60 seconds is rare.
-// At base speed a bike covers about 3,360 m (the average of BIKE.SPEED_START and
-// SPEED_END, 56 m/s, for 60 s). Boosts add a lot: bot leaders usually reach about 4,200 m with boosts and slipstream.
+// The finish line: past what base speed covers in the 60 seconds, but within reach of a
+// bike that uses boosts and slipstream. At base speed a bike covers about 3,360 m (the
+// average of BIKE.SPEED_START and SPEED_END, 56 m/s, for 60 s).
 export const FINISH = {
-  DISTANCE: 4450,          // meters from the start grid to the line. In 300 bot races the leader at 60 s had a median of 4,148 m and a best of 4,457 m.
+  DISTANCE: 4005,          // meters from the start grid to the line. In 142 bot races 107 ended here, at 53 s on average; the rest ended with one rider left.
   BONUS: 2500,             // credits for the first rider across, on top of the normal payout
+  LEADER_SHARE: 0.5,       // share of the bonus paid to the living rider in front when a race ends with nobody across
   // After the flag the living bikes ride on (the lap of honour). The track runs on
   // well past the line, and they roll to a stop before it ends.
   STOP_BEFORE: 150,        // meters short of the end of the track where they come to rest
@@ -331,7 +332,7 @@ export const BETS = [
     shield: 0.6, shot: 0,
     opening: ['shield', 'shield', 'boost', 'boost'],
     bonus: 25,
-    pace: 0.8, finish: 3375, wallLife: 3, blockGap: 1.6, doubles: 0.1, moving: 0,
+    pace: 0.8, finish: 3040, wallLife: 3, blockGap: 1.6, doubles: 0.1, moving: 0,
   },
   {
     ante: 100, name: 'Arsenal', note: 'A bit faster. More shields and boosts, plus some shots.',
@@ -339,7 +340,7 @@ export const BETS = [
     shield: 0.6, shot: 0.12,
     opening: ['shield', 'shield', 'boost', 'boost', 'shot'],
     bonus: 250,
-    pace: 0.9, finish: 3930, wallLife: 4, blockGap: 1.25, doubles: 0.2, moving: 0.15,
+    pace: 0.9, finish: 3540, wallLife: 4, blockGap: 1.25, doubles: 0.2, moving: 0.15,
   },
   {
     ante: 1000, name: 'Classic', note: 'Full speed, full danger. Mostly boosts, with shields and shots.',
@@ -361,22 +362,23 @@ export const SLIP = {
   RANGE: 8,                // meters to the side of a wall where the gain starts (four lanes)
   BOOST_SHARE,             // full gain is this share of a tier 1 boost: the reward for riding right on the wall
   SPEED: BOOST_SHARE * PICKUPS.BOOST_TIERS[0].speed, // m/s added at full gain: 24 m/s
-  // Above 1, the last meter is worth more than the first. At 2 the gain is about
-  // +1.7 m/s at 6 m, +6.7 at 4 m, +15.2 at 2 m, +20.6 at 1 m and the full +24 at the wall.
-  CURVE: 2,
+  // Above 1, the last meter is worth more than the first. At 1.4 the gain is about
+  // +3.7 m/s at 6 m, +9.9 at 4 m, +17.4 at 2 m, +21.6 at 1 m and the full +24 at the wall.
+  CURVE: 1.4,
   // Hold a slipstream and it pays out a boost: HOLD_TIME seconds without a break at
-  // HOLD_GAIN or more (a wall within about 4 m) gives one, exactly like a boost pickup.
+  // HOLD_GAIN or more (a wall within about 5 m) gives one, exactly like a boost pickup.
   // Keep holding and the next one chains a tier higher, as does any boost picked up
-  // meanwhile. Leaving that distance for longer than HOLD_GRACE empties the charge and
-  // ends the chain.
-  HOLD_TIME: 3,
+  // meanwhile. The charge and the chain persist: leave the slipstream and they wait,
+  // paused, for HOLD_GRACE seconds, so coming back in time picks up where it left off.
+  // Only a longer break empties the charge and ends the chain.
+  HOLD_TIME: 2,
   HOLD_GAIN: 0.25,
   // The payout kicks hard: it starts a tier above a plain boost pickup.
   HOLD_TIER: 2,            // the tier a held slipstream's first boost starts at (2.0 s at +40 m/s)
-  HOLD_GRACE: 0.4,         // seconds out of the slipstream that are forgiven: a gap in the wall
+  HOLD_GRACE: 3,           // seconds out of the slipstream that the charge and the chain are kept
   AIR_HOLD: 1.5,           // seconds in the air that the gain and the charge are held: a hop over a wall does not break them
   MIN_BEHIND: 3.6,         // meters behind a rival before their wall gives anything: a bike length and a half
-  BUILD: 3,                // how fast the gain builds, per second
+  BUILD: 8,                // how fast the gain builds, per second: nearly all of it within half a second
   FADE: 0.9,               // how fast it fades after leaving the wall: slow, so the speed carries a rider past the rival whose wall it was
   BOT_MARGIN: 1.3,         // bots chase slipstream but stay at least this far from the wall
   BOT_WANT: 18,            // how much the best bot values full slipstream when choosing a line
@@ -387,6 +389,13 @@ export const SLIP = {
 // How power-ups look: on the track, when taken and while they are working. Looks
 // only; nothing here changes how the game plays. Each kind's shape and colours are
 // in POWERUP_LOOKS (src/render/powerups.js); the sizes and timings are here.
+// The neon glow: how strongly bright things spill light past their own edges. The slider
+// in settings scales it, 0 (no glow) to 1 (STRENGTH in full). The colors stay the same.
+export const GLOW = {
+  STRENGTH: 0.8,
+  DEFAULT: 0.75,           // where the slider starts
+};
+
 export const FX = {
   // Sparks thrown behind a bike by a wall style that asks for them (Ember).
   SPARKS: {

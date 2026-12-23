@@ -9,7 +9,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { ECONOMY, RACE, COLORS, BOT_NAMES, INPUT, HOP, FINISH, PICKUPS, FX, SLIP, SHOP, SHOP_KINDS, WRECKS, BUMP, BETS, FILM, betFor } from './config.js';
+import { ECONOMY, RACE, COLORS, BOT_NAMES, INPUT, HOP, FINISH, PICKUPS, FX, SLIP, SHOP, SHOP_KINDS, WRECKS, BUMP, BETS, FILM, betFor, GLOW } from './config.js';
 import { createRace, step } from './sim/race.js';
 import { createBrain, botInput } from './sim/bot.js';
 import { mulberry32 } from './sim/rng.js';
@@ -79,7 +79,17 @@ const shotFx = new ShotFx(scene);
 // Neon glow. The scene is drawn into a multisampled buffer so edges come out smooth.
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: PHONE ? 2 : 4 }));
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.8, 0.35, 0.6);
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), GLOW.STRENGTH, 0.35, 0.6);
+// The player's glow setting, 0..1.
+let glow = (() => {
+  const v = localStorage.getItem('lbr.glow');
+  return v === null || !Number.isFinite(Number(v)) ? GLOW.DEFAULT : Math.max(0, Math.min(1, Number(v)));
+})();
+function applyGlow(v = glow) {
+  bloom.strength = GLOW.STRENGTH * v;
+  bloom.enabled = v > 0; // at zero the whole pass is skipped, which also saves the work
+}
+applyGlow();
 // The glow is a blur, so it can be worked out on a smaller picture and nobody can tell.
 const BLOOM_SCALE = PHONE ? 0.5 : 1;
 const bloomSize = bloom.setSize.bind(bloom);
@@ -123,7 +133,7 @@ resize();
 
 if (PHONE) document.body.classList.add('touch');
 
-// ---------- Settings: tilt steer and its sensitivity, music, sound FX ----------
+// ---------- Settings: tilt steer and its sensitivity, glow, music, sound FX ----------
 // The RE-CENTER button only shows during a race with tilt on (see the CSS for body.tilt).
 function renderTilt() {
   document.body.classList.toggle('tilt', tiltActive());
@@ -170,6 +180,8 @@ function renderSettings() {
   document.body.classList.toggle('no-jump-bar', PHONE && !jumpButton());
   const jumps = [jumpButton() && 'the bar along the bottom', !finger && bothSidesJump() && 'press both sides', finger && 'double tap'].filter(Boolean);
   $('controls-touch').innerHTML = `Steer: ${finger ? 'slide <b>one finger</b> left or right' : 'hold the <b>left</b> or <b>right</b> side of the screen'}, or turn on <b>tilt steer</b> in settings. Jump: ${jumps.join(', or ') || 'turn one on in settings'}. More ways to play are in <b>settings</b>.`;
+  $('set-glow').value = glow;
+  $('set-glow-note').textContent = `${Math.round(glow * 100)}%. How much the neon lights glow.`;
   setSwitch('set-music', sfx.isMusicOn());
   setSwitch('set-sfx', !sfx.isMuted());
 }
@@ -193,6 +205,12 @@ $('settings-back').onclick = () => show('menu');
 $('set-music').onclick = () => { sfx.initAudio(); sfx.toggleMusic(); renderSettings(); };
 $('set-sfx').onclick = () => { sfx.initAudio(); sfx.toggleMute(); renderSettings(); };
 $('set-sens').oninput = (e) => { setTiltSensitivity(e.target.value); renderSettings(); };
+$('set-glow').oninput = (e) => {
+  glow = Number(e.target.value);
+  localStorage.setItem('lbr.glow', String(glow));
+  applyGlow();
+  renderSettings();
+};
 $('set-scheme-sides').onclick = () => { setTouchScheme('sides'); renderSettings(); };
 $('set-scheme-finger').onclick = () => { setTouchScheme('finger'); renderSettings(); };
 $('set-both').onclick = () => { setBothSidesJump(!bothSidesJump()); renderSettings(); };
@@ -351,7 +369,7 @@ function pickColor(i) {
 // ---------- Track picker ----------
 // A small picture of each circuit, rendered once from the real scene: the same stretch
 // of the same track, a few bikes on it, a roadblock ahead.
-const THUMBS_KEY = 'lbr.thumbs.3';
+const THUMBS_KEY = 'lbr.thumbs.4';
 let thumbs = null;
 try { thumbs = JSON.parse(localStorage.getItem(THUMBS_KEY)); } catch { /* no saved pictures */ }
 if (!thumbs || THEMES.some((t) => !thumbs[t.id])) thumbs = null;
@@ -372,6 +390,7 @@ function shootThumbs() {
   renderer.setPixelRatio(1); renderer.setSize(W, H, false);
   composer.setPixelRatio(1); composer.setSize(W, H);
   camera.aspect = W / H; camera.fov = 72; camera.updateProjectionMatrix();
+  applyGlow(GLOW.DEFAULT); // the pictures are kept, so they don't take on the slider's setting
   for (const t of THEMES) {
     applyTheme(t);
     world.build(demo, { from: at - 40, to: at + 520 });
@@ -385,6 +404,7 @@ function shootThumbs() {
     thumbs[t.id] = shot.toDataURL('image/jpeg', 0.86);
   }
   try { localStorage.setItem(THUMBS_KEY, JSON.stringify(thumbs)); } catch { /* storage full or off */ }
+  applyGlow();
   resize();
   // Back to the race that was running behind the menu.
   applyTheme(showing);
@@ -592,7 +612,7 @@ function showResults() {
   const payout = r.payouts[PLAYER] || 0;
   wallet.balance = wallet.balance + payout;
   const me = race.bikes.find((b) => b.id === PLAYER);
-  const lineWin = r.bonuses.some((x) => x.id === PLAYER);
+  const lineWin = race.finisher === PLAYER;
   const title = !me.alive ? 'WRECKED' : lineWin ? 'FINISH LINE' : r.survivors === 1 && race.bikes.length > 1 ? 'WINNER' : 'SURVIVED';
   $('res-title').textContent = title;
   sfx.jingle(title === 'WINNER' || lineWin ? 'win' : title === 'SURVIVED' ? 'survive' : 'lose');
@@ -615,7 +635,7 @@ function showResults() {
   $('res-pot').innerHTML = `
     Antes: ${race.bikes.length} × ${fmt(r.ante)} = <b>${fmt(r.antes)}</b><br>
     House cut (${cutPct}%): <b>−${fmt(r.houseTake)}</b><br>
-    Pot: <b>${fmt(r.pot)}</b><br>${split}${r.bonuses.map((x) => `<br>${x.name} bonus, first across: <b class="bonus">+${fmt(x.amount)}</b> to ${race.bikes.find((b) => b.id === x.id).name}`).join('')}`;
+    Pot: <b>${fmt(r.pot)}</b><br>${split}${r.bonuses.map((x) => `<br>${x.name} bonus, ${race.finisher !== null ? 'first across' : 'in front at the end'}: <b class="bonus">+${fmt(x.amount)}</b> to ${race.bikes.find((b) => b.id === x.id).name}`).join('')}`;
   const net = payout - r.ante;
   $('res-net').textContent = (net >= 0 ? '+' : '−') + fmt(Math.abs(net));
   $('res-net').className = net >= 0 ? 'up' : 'down';
@@ -799,10 +819,15 @@ function updateHud(dt) {
   // in three steps and as the speed it is adding.
   const slipStep = watched.alive ? Math.min(3, Math.ceil(watched.slip * 3 - 0.15)) : 0;
   const inRange = watched.alive && !watched.air && watched.wallOf !== null && watched.wallDist < SLIP.RANGE;
-  if (slipStep > 0 || inRange) {
+  // The tag fills from the left as a held slipstream charges toward its boost.
+  const charge = watched.alive ? Math.round((watched.slipHold / SLIP.HOLD_TIME) * 20) * 5 : 0;
+  // Away from the wall the charge and the chain wait for a few seconds: the tag stays up,
+  // dashed, with the fill it had and the seconds left to get back.
+  const kept = watched.alive && (watched.slipHold > 0 || watched.slipChain > 0) && watched.slipGap > 0 && watched.slipGap <= SLIP.HOLD_GRACE;
+  if (kept) {
+    pw.push(`<span class="pw slip kept${charge > 0 ? ' charging' : ''}" style="--charge:${charge}%">SLIPSTREAM HELD ${Math.max(0, SLIP.HOLD_GRACE - watched.slipGap).toFixed(1)}s</span>`);
+  } else if (slipStep > 0 || inRange) {
     const plus = Math.round(SLIP.SPEED * watched.slip * 3.6);
-    // The tag fills from the left as a held slipstream charges toward its boost.
-    const charge = Math.round((watched.slipHold / SLIP.HOLD_TIME) * 20) * 5;
     pw.push(`<span class="pw slip s${slipStep}${charge > 0 ? ' charging' : ''}" style="--charge:${charge}%">SLIPSTREAM ${'›'.repeat(slipStep)}${plus > 0 ? ` +${plus}` : ''}</span>`);
   }
   put('hud-speedbar', 'slip', slipStep > 0 && !(watched.boost > 0));

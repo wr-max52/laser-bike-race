@@ -93,7 +93,7 @@
     </div>
   </section>
 
-  <!-- Settings: steering and sound. Everything here is remembered. -->
+  <!-- Settings: steering, glow and sound. Everything here is remembered. -->
   <section id="settings" class="screen hidden">
     <div class="panel settings">
       <div class="panel-bar"><span><i class="blink"></i>SETTINGS</span></div>
@@ -122,6 +122,10 @@
           <div class="slider"><span>LOW</span><input id="set-sens" type="range" min="0" max="1" step="0.02" aria-label="Steering sensitivity" /><span>HIGH</span></div>
           <div class="tilt-meter" id="try-pad" aria-hidden="true"><span class="touch-only" id="try-left">HOLD LEFT</span><span class="touch-only" id="try-right">HOLD RIGHT</span><i id="tilt-meter-dot"></i></div>
         </div>
+      </div>
+      <div class="set-row col">
+        <div class="set-name">Glow brightness<small id="set-glow-note"></small></div>
+        <div class="slider"><span>LOW</span><input id="set-glow" type="range" min="0" max="1" step="0.05" aria-label="Glow brightness" /><span>HIGH</span></div>
       </div>
       <div class="set-row">
         <div class="set-name">Music</div>

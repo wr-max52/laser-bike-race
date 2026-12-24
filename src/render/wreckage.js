@@ -1,16 +1,18 @@
 // What a wreck leaves flying: the machine and its rider, thrown apart, tumbling down
 // the pipe until they slide to a stop, or over the lip and away. Each is one piece in
-// src/render/tumble.js; this file throws them, draws them and lets the ones that left
-// the track fall. Looks only: nothing here can be hit.
+// src/render/tumble.js, and the rider's is a jointed body in src/render/ragdoll.js;
+// this file throws them, draws them and lets the ones that left the track fall.
+// Looks only: nothing here can be hit.
 import * as THREE from 'three';
 import { WRECKS } from '../config.js';
 import { basisAt } from './world.js';
 import { splitAt, frameAt, newFrame } from '../sim/track.js';
 import { newPiece, stepPiece, airKeep } from './tumble.js';
+import { newRagdoll, stepRagdoll, moveBy, pushBy, qmul, qinv } from './ragdoll.js';
 import { spinWheels } from './bike.js';
 
 const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), local = new THREE.Quaternion();
-const box = new THREE.Box3(), mid = new THREE.Vector3(), size = new THREE.Vector3(), down = new THREE.Vector3();
+const box = new THREE.Box3(), mid = new THREE.Vector3(), size = new THREE.Vector3();
 const frame = newFrame();
 const between = ([a, b], r) => a + (b - a) * r;
 
@@ -27,6 +29,44 @@ function hold(part) {
   holder.add(part);
   return { holder, mid: mid.clone(), half: [size.x * 0.42, size.y * 0.42, size.z * 0.42] };
 }
+
+// Read the piece's place and speed off the jointed body it stands for.
+function follow(piece, doll) {
+  const { com, vel } = doll;
+  piece.x = com[0]; piece.y = com[1]; piece.s = doll.s0 - com[2];
+  piece.vx = vel[0]; piece.vy = vel[1]; piece.vs = -vel[2];
+}
+
+// Move a jointed rider on by dt. Returns how hard they hit the deck, or 0.
+function fall({ piece, doll, free }, dt, { R, track }, c) {
+  if (free) return stepRagdoll(doll, dt, free.pull, 0, c.RAGDOLL);
+  // The same pull as any piece in tumble.js: toward the deck and down the wall.
+  const th = piece.x / R, slope = doll.touching > 0 ? c.SLOPE : c.SLOPE_AIR;
+  const g = [-c.GRAVITY * slope * Math.sin(th), -c.GRAVITY * (0.35 + 0.65 * Math.cos(th)), 0];
+  // (Each half of a split curves tighter than the whole pipe.)
+  const hit = stepRagdoll(doll, dt, g, R / (1 + splitAt(track, piece.s)), c.RAGDOLL);
+  follow(piece, doll);
+  piece.life += dt;
+  piece.rest = doll.rest;
+  if (Math.abs(piece.x) > track.thMax * R) { piece.off = piece.air = true; piece.rest = doll.rest = false; }
+  return hit;
+}
+
+// Set the drawn rider's joints to match the body. The holder stands at the balance point.
+function pose({ doll, body }) {
+  const { limbs, skeleton: k } = body.userData, [torso] = doll.parts;
+  const turned = (p) => qmul(p.q, qinv(p.rest)); // how far a part has turned since the saddle
+  const q = turned(torso);
+  body.quaternion.fromArray(q);
+  // The torso's middle is halfway from hips to shoulders in the rider's own space.
+  mid.set(0, (k.hip[1] + k.chest[1]) / 2, (k.hip[2] + k.chest[2]) / 2).applyQuaternion(body.quaternion);
+  body.position.set(torso.p[0] - doll.com[0], torso.p[1] - doll.com[1], torso.p[2] - doll.com[2]).sub(mid);
+  for (const j of doll.joints) {
+    const kind = PIVOT[j.kind];
+    limbs.find((l) => l.kind === kind && l.side === j.side).pivot.quaternion.fromArray(qmul(qinv(turned(j.a)), turned(j.b)));
+  }
+}
+const PIVOT = { neck: 'head', shoulder: 'arm', elbow: 'fore', hip: 'leg', knee: 'shin' };
 
 export class Wreckage {
   constructor(parent) {
@@ -55,7 +95,7 @@ export class Wreckage {
     const toward = lip - Math.abs(at.th * R) < c.EDGE * 2 || at.h ? edge : rnd() < 0.5 ? -1 : 1;
     const kick = between(c.PART, rnd()), turn = toward * between(c.PART_TILT, rnd());
     const kickX = kick * Math.sin(turn), kickY = kick * Math.cos(turn);
-    const add = (part, up, ahead, limbs, share, drag, over) => {
+    const add = (part, up, ahead, skeleton, share, drag, over) => {
       const { holder, mid: m, half } = hold(part);
       const x = at.th * R + m.x + edge * (at.h || 0);
       let vx = either() * c.SIDE + c.OUT * at.th / race.track.thMax + (at.om || 0) * R * c.CARRY + edge * (b.lip ? b.hv : 0) * c.CARRY;
@@ -67,12 +107,20 @@ export class Wreckage {
         spin: [-between(c.TUMBLE, rnd()), either() * c.TWIST, either() * c.TWIST],
         half, seed: seed + parts.length * 7919, drag,
       });
+      let doll = null;
+      if (skeleton) {
+        // The rider falls as a jointed body, starting out just as they sat. The piece
+        // follows its balance point from here on.
+        doll = newRagdoll(skeleton, { at: [x - m.x, at.hop || 0, 0], vel: [piece.vx, piece.vy, -piece.vs], spin: piece.w, seed: piece.seed }, c.RAGDOLL);
+        doll.s0 = at.s;
+        follow(piece, doll);
+      }
       this.parent.add(holder);
       // `over` is how hard this piece is flung if it goes over a lip.
-      parts.push({ holder, piece, limbs, phase: rnd() * 6, over: between(over, rnd()) });
+      parts.push({ holder, piece, doll, body: part, over: between(over, rnd()) });
     };
     add(model.machine, c.BIKE_UP, model.rider ? c.BIKE_AHEAD : [0.9, 1.1], null, model.rider ? -(1 - c.RIDER_SHARE) : 0, c.BIKE_AIR, c.BIKE_OVER);
-    if (model.rider) add(model.rider, c.RIDER_UP, c.RIDER_AHEAD, model.rider.userData.limbs, c.RIDER_SHARE, c.RIDER_AIR, c.RIDER_OVER);
+    if (model.rider) add(model.rider, c.RIDER_UP, c.RIDER_AHEAD, model.rider.userData.skeleton, c.RIDER_SHARE, c.RIDER_AIR, c.RIDER_OVER);
     // The camera stays on the rider, wherever they go.
     const wreck = { id: b.id, model, parts, star: parts[parts.length - 1], color: model.color, wheels: b.v, age: 0, stopped: 0, pos: new THREE.Vector3(), s: at.s, x: at.th * R, off: false };
     this.wrecks.set(b.id, wreck);
@@ -82,12 +130,14 @@ export class Wreckage {
   place(race, wreck) {
     for (const part of wreck.parts) {
       const { holder, piece } = part;
+      if (part.doll) pose(part);
       if (part.free) continue;
       // Past the lip the wall is carried straight on, the way a jumping bike is drawn.
       const lip = race.track.thMax, th = piece.x / race.R;
       const n = basisAt(race.track, piece.s, Math.max(-lip, Math.min(lip, th)), Math.max(0, Math.abs(th) - lip) * race.R, pos, quat);
       holder.position.set(pos.x + n[0] * piece.y, pos.y + n[1] * piece.y, pos.z + n[2] * piece.y);
-      holder.quaternion.copy(quat).multiply(local.fromArray(piece.q));
+      holder.quaternion.copy(quat);
+      if (!part.doll) holder.quaternion.multiply(local.fromArray(piece.q));
       // Over the lip: from here it falls free of the track, keeping the speed and spin
       // it left with. "Down" is the track's own down where it left.
       if (piece.off) {
@@ -105,6 +155,13 @@ export class Wreckage {
         part.free = { t: 0, vel, down: upV.negate(), axis: new THREE.Vector3(piece.w[0], piece.w[1], piece.w[2]).applyQuaternion(quat) };
         part.free.rate = part.free.axis.length();
         part.free.axis.normalize();
+        if (part.doll) {
+          // From here the body falls in the directions it had at the lip, which stay put.
+          const back = quat.clone().invert(), v = vel.clone().applyQuaternion(back), d = part.doll;
+          pushBy(d, [v.x - d.vel[0], v.y - d.vel[1], v.z - d.vel[2]]);
+          part.free.at = { com: [...d.com], pos: holder.position.clone() };
+          part.free.pull = part.free.down.clone().applyQuaternion(back).multiplyScalar(WRECKS.GRAVITY).toArray();
+        }
       }
     }
     const star = wreck.star;
@@ -132,51 +189,33 @@ export class Wreckage {
       for (const part of wreck.parts) {
         const { piece } = part;
         const side = piece.x >= 0 ? 1 : -1;
-        const hit = stepPiece(piece, dt, race.R, thMax, c);
+        const hit = part.doll ? fall(part, dt, race, c) : stepPiece(piece, dt, race.R, thMax, c);
         if (part.free) {
           const free = part.free;
           free.t += dt;
-          free.vel.addScaledVector(free.down, c.GRAVITY * dt);
-          // Gravity is the same for both, but the air holds the rider back more than
-          // the machine, so the machine falls away from them.
-          free.vel.multiplyScalar(airKeep(piece.drag, free.vel.length(), dt));
-          part.holder.position.addScaledVector(free.vel, dt);
-          part.holder.quaternion.premultiply(quat.setFromAxisAngle(free.axis, free.rate * dt));
+          if (part.doll) {
+            const { com } = part.doll, from = free.at.com;
+            part.holder.position.set(com[0] - from[0], com[1] - from[1], com[2] - from[2]).applyQuaternion(part.holder.quaternion).add(free.at.pos);
+          } else {
+            free.vel.addScaledVector(free.down, c.GRAVITY * dt);
+            // Gravity is the same for both, but the air holds the rider back more than
+            // the machine, so the machine falls away from them.
+            free.vel.multiplyScalar(airKeep(piece.drag, free.vel.length(), dt));
+            part.holder.position.addScaledVector(free.vel, dt);
+            part.holder.quaternion.premultiply(quat.setFromAxisAngle(free.axis, free.rate * dt));
+          }
           if (free.t < c.FALL_GONE) moving = true;
           else part.holder.visible = false;
         } else {
           // In a split, wreckage stays on the route it fell on: it bounces back off the ridge.
-          if (piece.x * side < 0 && splitAt(race.track, piece.s) > 0) { piece.x = side * 0.05; piece.vx *= -c.BOUNCE; }
+          if (piece.x * side < 0 && splitAt(race.track, piece.s) > 0) {
+            const to = side * 0.05, vx = piece.vx * -c.BOUNCE;
+            if (part.doll) { moveBy(part.doll, [to - piece.x, 0, 0]); pushBy(part.doll, [vx - piece.vx, 0, 0]); }
+            piece.x = to; piece.vx = vx;
+          }
           if (!piece.rest) moving = true;
         }
         if (hit > c.BUMP_MIN) this.bumps.push({ id: wreck.id, hit, at: part.holder.position.clone(), color: wreck.color });
-        if (!part.limbs || !part.holder.visible) continue;
-        // A moment of thrashing, then limp: each joint swings on a soft spring about
-        // where it hangs. Its weight pulls it toward the deck, so the limbs flop as the
-        // body turns over; the body's spin flings them outward, and a sudden change in
-        // that spin (a bounce) whips them.
-        const w = piece.w, was = part.spin || w;
-        const jolt = [w[0] - was[0], w[2] - was[2]];
-        part.spin = [w[0], w[1], w[2]];
-        const thrash = Math.exp(-piece.life / c.FLAIL_TIME) * c.FLAIL_SWING, t = piece.life * c.FLAIL + part.phase;
-        const fling = Math.min(1, (w[0] * w[0] + w[1] * w[1] + w[2] * w[2]) * c.LIMP_FLING);
-        const h = Math.min(dt, 1 / 30);
-        // Which way is down, as the rider's own body sees it.
-        if (part.free) down.copy(part.free.down).applyQuaternion(local.copy(part.holder.quaternion).invert());
-        else down.set(0, -1, 0).applyQuaternion(local.fromArray(piece.q).invert());
-        for (const [i, l] of part.limbs.entries()) {
-          const J = c.JOINTS[l.kind], side = l.side || 1;
-          const st = l.swing || (l.swing = [0, 0, 0, 0]); // angle and speed, fore-and-aft then sideways
-          const want = [J.rest[0] - down.z * J.hang + Math.sin(t + i * 1.9) * thrash * J.flail, l.side * (J.rest[1] + J.fling * fling) + down.x * J.hang + side * Math.cos(t * 0.7 + i) * thrash * J.flail * 0.5];
-          for (const k of [0, 1]) {
-            st[k + 2] += ((want[k] - st[k]) * c.LIMP_SPRING - st[k + 2] * c.LIMP_DAMP) * h - jolt[k] * J.whip;
-            st[k] += st[k + 2] * h;
-            const lo = k ? -J.lim[2] : J.lim[0], hi = k ? J.lim[2] : J.lim[1];
-            if (st[k] < lo || st[k] > hi) { st[k] = Math.max(lo, Math.min(hi, st[k])); st[k + 2] *= -0.3; } // the joint will go no further
-          }
-          l.pivot.rotation.x = (l.base || 0) + st[0];
-          l.pivot.rotation.z = st[1];
-        }
       }
       // The wheels run down.
       wreck.wheels *= Math.exp(-dt * 0.9);

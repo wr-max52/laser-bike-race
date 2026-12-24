@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { createRace } from '../src/sim/race.js';
 import { makeBike } from '../src/render/bike.js';
 import { Wreckage } from '../src/render/wreckage.js';
+import { worstGap, qmul, qinv } from '../src/render/ragdoll.js';
 import { COLORS, WRECKS } from '../src/config.js';
 
 // Wreck a bike at `th` around the pipe (`h` meters past the lip if it was in the air
@@ -60,33 +61,76 @@ test('rider and machine come apart in a wreck in the air past the lip', () => {
   }
 });
 
-test('a thrown rider thrashes a little, goes limp, and no joint turns further than it can', () => {
-  for (const c of COLORS) {
-    const race = createRace({ seed: 7, racers: [{ id: 'a' }, { id: 'b' }] });
-    race.t = 9;
-    const b = race.bikes[0];
-    Object.assign(b, { s: 600, th: 0.1, v: 55, alive: false });
-    const wreckage = new Wreckage(new THREE.Group());
-    const model = makeBike(c.hex, { loose: true });
-    wreckage.throw(race, b, { s: b.s, th: b.th, hop: 0 }, model);
-    const limbs = model.rider.userData.limbs;
-    let moved = 0, flopped = 0;
-    const turn = () => limbs.map((l) => [l.pivot.rotation.x - (l.base || 0), l.pivot.rotation.z]);
-    for (let i = 0; i < 12 * 60; i++) {
-      const was = turn();
-      wreckage.update(race, 1 / 60);
-      const now = turn();
-      limbs.forEach((l, k) => {
-        const [back, fwd, sideways] = WRECKS.JOINTS[l.kind].lim;
-        assert.ok(now[k][0] >= back - 1e-9 && now[k][0] <= fwd + 1e-9, `${c.model} ${l.kind} bent to ${now[k][0]}`);
-        assert.ok(Math.abs(now[k][1]) <= sideways + 1e-9, `${c.model} ${l.kind} splayed to ${now[k][1]}`);
-        // Well after the thrashing has died away, still tumbling, the limbs are still flopping.
-        if (i > 60 && i < 100) flopped = Math.max(flopped, Math.abs(now[k][0] - was[k][0]), Math.abs(now[k][1] - was[k][1]));
-        if (i === 12 * 60 - 1) moved = Math.max(moved, Math.abs(now[k][0] - was[k][0]), Math.abs(now[k][1] - was[k][1]));
-      });
-    }
-    // Twelve seconds on, lying on the deck (or long gone over the side), nothing is still swinging.
-    assert.ok(moved < 0.01, `${c.model} is still swinging: ${moved}`);
-    assert.ok(flopped > 0.03, `${c.model} went stiff in the air: ${flopped}`);
+// Throw one rider and call `each` with the body, its piece and the step, for `seconds`.
+function ride(hex, { th = 0.1, t = 9, seconds = 12, fps = 60 }, each) {
+  const race = createRace({ seed: 7, racers: [{ id: 'a' }, { id: 'b' }] });
+  race.t = t;
+  const b = race.bikes[0];
+  Object.assign(b, { s: 600, th, v: 55, alive: false });
+  const wreckage = new Wreckage(new THREE.Group());
+  wreckage.throw(race, b, { s: b.s, th, hop: 0 }, makeBike(hex, { loose: true }));
+  const part = wreckage.focus('a').parts[1];
+  for (let i = 0; i < seconds * fps; i++) {
+    wreckage.update(race, 1 / fps);
+    each(part, i / fps);
   }
+  return part;
+}
+// How far a joint is turned from standing straight, for every joint.
+const turns = (doll) => doll.joints.map((j) => qmul(qinv(j.a.q), j.b.q));
+const apartBy = (p, q) => 2 * Math.acos(Math.min(1, Math.abs(p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3])));
+
+for (const c of COLORS) {
+  test(`${c.model}: a thrown rider stays in one piece, bends only where a body does, and comes to rest on the deck`, () => {
+    for (const t of [9, 12.3, 15.7]) {
+      let rested = null, lowest = Infinity;
+      const part = ride(c.hex, { t }, ({ doll, piece, free }, at) => {
+        assert.ok(doll.com.every(Number.isFinite), 'its place is a number');
+        assert.ok(worstGap(doll) < 0.09, `a joint came ${worstGap(doll)} m apart`);
+        for (const j of doll.joints) {
+          if (!j.hinge) continue;
+          // Elbows bend forward and knees back, never the other way.
+          const q = qmul(qinv(j.a.q), j.b.q), [lo, hi] = WRECKS.RAGDOLL.JOINTS[j.kind].bend;
+          const bend = 2 * Math.atan2(q[0] * Math.sign(q[3] || 1), Math.abs(q[3]));
+          assert.ok(bend > lo - 0.35 && bend < hi + 0.35, `${j.kind} bent to ${bend} at ${at}`);
+        }
+        if (!free) for (const p of doll.parts) if (at > 0.5) lowest = Math.min(lowest, p.p[1]);
+        if (piece.rest && rested === null) rested = at;
+      });
+      if (part.free) continue; // over the side: there is no deck to rest on
+      assert.ok(rested !== null && rested < 9, `it came to rest after ${rested} s`);
+      assert.ok(lowest > -0.1, `no part sank into the deck (${lowest})`);
+    }
+  });
+}
+
+test('a falling rider flails, and one who has hit the deck hard goes limp', () => {
+  let was = null, swung = 0, before = null;
+  const part = ride(COLORS[0].hex, { th: 0.1 }, ({ doll }, at) => {
+    const now = turns(doll);
+    // In the air after the blast: add up how far every joint moves.
+    if (was && at > 0.3 && at < 0.8) swung += now.reduce((n, q, i) => n + apartBy(q, was[i]), 0) / now.length;
+    if (at < 0.8) before = doll.tone;
+    was = now;
+  });
+  assert.ok(swung > 1.2, `each joint swung only ${swung} radians in half a second`);
+  assert.ok(before > 0.9, 'nothing has knocked the fight out of them yet');
+  assert.ok(part.doll.tone < 0.4, `limp after landing (${part.doll.tone})`);
+});
+
+test('a rider who goes over the lip flails all the way down', () => {
+  let was = null, late = 0;
+  const part = ride(COLORS[3].hex, { th: 1.45, seconds: 4 }, ({ doll }, at) => {
+    const now = turns(doll);
+    if (was && at > 3) late += now.reduce((n, q, i) => n + apartBy(q, was[i]), 0) / now.length;
+    was = now;
+  });
+  assert.ok(part.free, 'over the side');
+  assert.ok(late > 1.5, `still kicking in the fourth second (${late})`);
+});
+
+test('the fall is much the same at any frame rate, slow motion included', () => {
+  const end = (fps) => ride(COLORS[0].hex, { seconds: 0.8, fps }, () => {}).doll.com;
+  const a = end(60), b = end(215);
+  assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 0.6, `${a} and ${b}`);
 });

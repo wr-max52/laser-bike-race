@@ -596,25 +596,47 @@ export const WRECKS = {
   CARRY: 0.6,           // share of the bike's own sideways speed its pieces keep
   TUMBLE: [5, 10],      // end-over-end spin, radians per second
   TWIST: 4,             // spin about the other two directions, up to this each way
-  // The thrown rider. They thrash for a moment, then go limp: every joint hangs
-  // loose on a soft spring and is pulled toward the deck, so as the body tumbles
-  // the limbs flop over and over; they are flung outward while the body spins and
-  // whipped about whenever a bounce knocks that spin. Lying still, they drape.
-  FLAIL: 12,            // how fast the limbs thrash at first
-  FLAIL_SWING: 0.8,     // how far, radians
-  FLAIL_TIME: 0.6,      // seconds for the thrashing to die away to about a third
-  LIMP_SPRING: 30,      // how firmly a joint is drawn to where it hangs
-  LIMP_DAMP: 3.5,       // how fast its swinging dies
-  LIMP_FLING: 0.012,    // how readily the body's spin throws the limbs outward
-  // Each joint: where it hangs when limp [forward and back, out to the side], how far
-  // its weight swings it toward the deck (`hang`), how far spin flings it out, its share of the thrashing, how hard a knock whips it, and how
-  // far it can turn [back, forward, sideways], all in radians.
-  JOINTS: {
-    arm: { hang: 1.3, rest: [-0.5, 0.9], fling: 0.6, flail: 1, whip: 0.4, lim: [-2.4, 1.2, 1.7] },
-    fore: { hang: 1.1, rest: [0.5, 0], fling: 0, flail: 0.8, whip: 0.5, lim: [-0.4, 1.9, 0.25] },
-    leg: { hang: 0.9, rest: [0.25, 0.3], fling: 0.4, flail: 0.7, whip: 0.3, lim: [-1.4, 1.0, 0.9] },
-    shin: { hang: 1.0, rest: [-0.4, 0], fling: 0, flail: 0.8, whip: 0.5, lim: [-1.6, 0.9, 0.15] },
-    head: { hang: 0.45, rest: [0, 0], fling: 0, flail: 0.35, whip: 0.2, lim: [-0.6, 0.6, 0.4] },
+  // The thrown rider: a jointed body of ten weighted parts (src/render/ragdoll.js).
+  RAGDOLL: {
+    STEP: 1 / 480,      // seconds per step of the body's physics
+    MASS: { torso: 38, head: 6, arm: 3, fore: 2.5, thigh: 8.5, shin: 5 }, // kilograms, each
+    // Air drag per meter. Light limbs catch the air more than the trunk, so they stream
+    // out behind a fast fall. Weighed together they come to about RIDER_AIR.
+    AIR: { torso: 0.006, head: 0.006, arm: 0.012, fore: 0.016, thigh: 0.008, shin: 0.012 },
+    HEAD: 0.17,         // meters from the middle of the helmet to the deck when it lies on it
+    CHEST: 0.24,        // hands, elbows, knees and feet stay this far from the spine
+    LEGS: 0.17,         // and the two knees, and the two feet, this far apart
+    BLAST: 5,           // the blast sets each limb spinning, up to this many radians per second
+    EASE_IN: 0.4,       // seconds to ease out of the saddle pose where a joint was past its stop
+    BOUNCE: 0.28,       // share of its speed a part comes back off the deck with
+    BOUNCE_MIN: 2,      // slower than this, meters per second, and it just lands
+    GRIP: 0.42,         // friction against the deck
+    DAMP: 1.5,          // how fast a joint's swinging dies in the air
+    DAMP_DOWN: 9,       // and while the body is on the deck
+    STILL: 0.25,        // slower than this, meters per second, for a moment and it lies still
+    SETTLE: 5,          // how fast the last slow movement drains away
+    // Awake and falling they windmill their arms and kick. Every knock weakens that until
+    // they are limp.
+    STUN: 0.08,         // seconds after the blast before they react
+    KNOCK_MIN: 3,       // a knock softer than this, meters per second, does not count
+    KNOCK: 5,           // this much harder than that leaves them about a third of their strength
+    FLAIL: {
+      ARM_RATE: 9.5,    // radians per second the arms go round at
+      ARM_OUT: 1.35,    // radians out from the side,
+      ARM_UP: 1.3,      // and forward, that they go round about
+      LEG_RATE: 8,      // how fast the legs kick
+      DRIFT: 2.3,       // a slower drift on top, so it never repeats
+    },
+    // `muscle`: how strongly a flailing rider drives the joint. A hinge bends between two
+    // stops (`bend`, radians). The others swing up to `swing` from the direction `about`
+    // (out to the side, up, back; straight on if there is none) and turn up to `twist`.
+    JOINTS: {
+      neck: { muscle: 40, swing: 0.75, twist: 0.9 },
+      shoulder: { muscle: 70, about: [0.8, -0.3, -0.6], swing: 1.55, twist: 1.3 },
+      elbow: { muscle: 35, bend: [0.05, 2.4] },
+      hip: { muscle: 150, about: [0.25, -0.75, -0.6], swing: 1.05, twist: 0.6 },
+      knee: { muscle: 90, bend: [-2.3, -0.05] },
+    },
   },
   LINGER: 7,            // seconds the wreckage lies there before it fades
   BUMP_MIN: 4,          // a bounce harder than this throws sparks

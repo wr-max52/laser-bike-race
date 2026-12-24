@@ -10,7 +10,7 @@ import { newPiece, stepPiece, airKeep } from './tumble.js';
 import { spinWheels } from './bike.js';
 
 const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), local = new THREE.Quaternion();
-const box = new THREE.Box3(), mid = new THREE.Vector3(), size = new THREE.Vector3();
+const box = new THREE.Box3(), mid = new THREE.Vector3(), size = new THREE.Vector3(), down = new THREE.Vector3();
 const frame = newFrame();
 const between = ([a, b], r) => a + (b - a) * r;
 
@@ -150,20 +150,24 @@ export class Wreckage {
           if (!piece.rest) moving = true;
         }
         if (hit > c.BUMP_MIN) this.bumps.push({ id: wreck.id, hit, at: part.holder.position.clone(), color: wreck.color });
-        if (!part.limbs) continue;
+        if (!part.limbs || !part.holder.visible) continue;
         // A moment of thrashing, then limp: each joint swings on a soft spring about
-        // where it hangs. The body's spin flings the limbs outward, and a sudden change
-        // in that spin (a bounce) whips them.
+        // where it hangs. Its weight pulls it toward the deck, so the limbs flop as the
+        // body turns over; the body's spin flings them outward, and a sudden change in
+        // that spin (a bounce) whips them.
         const w = piece.w, was = part.spin || w;
         const jolt = [w[0] - was[0], w[2] - was[2]];
         part.spin = [w[0], w[1], w[2]];
         const thrash = Math.exp(-piece.life / c.FLAIL_TIME) * c.FLAIL_SWING, t = piece.life * c.FLAIL + part.phase;
         const fling = Math.min(1, (w[0] * w[0] + w[1] * w[1] + w[2] * w[2]) * c.LIMP_FLING);
         const h = Math.min(dt, 1 / 30);
+        // Which way is down, as the rider's own body sees it.
+        if (part.free) down.copy(part.free.down).applyQuaternion(local.copy(part.holder.quaternion).invert());
+        else down.set(0, -1, 0).applyQuaternion(local.fromArray(piece.q).invert());
         for (const [i, l] of part.limbs.entries()) {
           const J = c.JOINTS[l.kind], side = l.side || 1;
           const st = l.swing || (l.swing = [0, 0, 0, 0]); // angle and speed, fore-and-aft then sideways
-          const want = [J.rest[0] + Math.sin(t + i * 1.9) * thrash * J.flail, l.side * (J.rest[1] + J.fling * fling) + side * Math.cos(t * 0.7 + i) * thrash * J.flail * 0.5];
+          const want = [J.rest[0] - down.z * J.hang + Math.sin(t + i * 1.9) * thrash * J.flail, l.side * (J.rest[1] + J.fling * fling) + down.x * J.hang + side * Math.cos(t * 0.7 + i) * thrash * J.flail * 0.5];
           for (const k of [0, 1]) {
             st[k + 2] += ((want[k] - st[k]) * c.LIMP_SPRING - st[k + 2] * c.LIMP_DAMP) * h - jolt[k] * J.whip;
             st[k] += st[k + 2] * h;

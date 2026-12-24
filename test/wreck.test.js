@@ -7,6 +7,7 @@ import { createRace } from '../src/sim/race.js';
 import { makeBike } from '../src/render/bike.js';
 import { Wreckage } from '../src/render/wreckage.js';
 import { worstGap, eachPoint, launch, qmul, qinv } from '../src/render/ragdoll.js';
+import { eachSpot } from '../src/render/tumble.js';
 import { COLORS, WRECKS, TRAIL } from '../src/config.js';
 
 // Wreck a bike at `th` around the pipe (`h` meters past the lip if it was in the air
@@ -215,6 +216,7 @@ function rideInto(off, hop = 0) {
   for (let i = 0; i < 9 * 60 && !part.piece.rest; i++) wreckage.update(race, 1 / 60);
   assert.ok(part.piece.rest, 'lying still');
   const from = part.piece.s;
+  wreck.parts[0].piece.s = from - 200; // the machine, well behind the bike
   Object.assign(b, { s: from - 30, th: (part.piece.x + off) / R, v: 60, hop });
   const before = { ...b };
   let top = 0, hits = 0, rested = false;
@@ -241,4 +243,42 @@ test('a living bike sends a body lying on the deck flying again', () => {
 
 test('a bike that passes to one side, or hops over, leaves the body alone', () => {
   for (const got of [rideInto(4), rideInto(0, 2)]) assert.deepEqual([got.hits, got.moved], [0, 0]);
+});
+
+test("a thrown machine never goes through a rival's laser wall either", () => {
+  let met = 0;
+  for (const line of [() => 0, (s) => (s - 600) * 0.15]) for (const side of [-1, 1]) for (let i = 0; i < 8; i++) {
+    let first = true, over = false;
+    beside({ x0: line(600) + side * 3, line, vx: -side * 15, t: 9 + i * 1.37 }, (part, at, race, wreckage) => {
+      const { piece, free } = wreckage.focus('a').parts[0];
+      // Keep it low and heading for the wall.
+      if (first) { first = false; piece.vx = -side * 20; piece.vy = 1; piece.vs = 30; return; }
+      let worst = -Infinity, lowest = Infinity;
+      eachSpot(piece, (x, y, z) => { worst = Math.max(worst, (line(-z) - x) * side); lowest = Math.min(lowest, y); });
+      if (free || lowest > TRAIL.HEIGHT) over = true;
+      if (over) return;
+      if (worst > -0.3) met++;
+      assert.ok(worst < 0.1, `${worst} m through at ${at} s`);
+    });
+  }
+  assert.ok(met > 50, `the wall was hardly touched (${met} frames)`);
+});
+
+test('a living bike sends a machine lying on the deck flying again', () => {
+  const race = createRace({ seed: 7, racers: [{ id: 'a' }, { id: 'b' }] });
+  race.t = 9;
+  const [a, b] = race.bikes;
+  Object.assign(a, { s: 600, prevS: 599, th: 0.1, prevTh: 0.1, v: 55, alive: false });
+  b.s = b.prevS = 100;
+  const wreckage = new Wreckage(new THREE.Group());
+  wreckage.throw(race, a, { s: 600, th: 0.1, hop: 0 }, makeBike(COLORS[0].hex, { loose: true }));
+  const { piece } = wreckage.focus('a').parts[0];
+  for (let i = 0; i < 12 * 60 && !piece.rest; i++) wreckage.update(race, 1 / 60);
+  assert.ok(piece.rest, 'lying still');
+  const from = piece.s;
+  Object.assign(b, { s: from - 10, th: piece.x / race.R, v: 60 });
+  let top = 0;
+  for (let i = 0; i < 5 * 60; i++) { b.s += 1; wreckage.update(race, 1 / 60); top = Math.max(top, piece.y); }
+  assert.ok(top > 1, `only ${top} m up`);
+  assert.ok(piece.s - from > 10, `only ${piece.s - from} m on`);
 });

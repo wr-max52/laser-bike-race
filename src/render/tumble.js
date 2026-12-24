@@ -126,3 +126,78 @@ export function stepPiece(p, dt, R, thMax, c = WRECKS) {
   }
   return hit;
 }
+
+// ---------- Laser walls and bikes ----------
+// The wall's line level with z: where it is (`x`) and how it leans (`dx` per meter of z).
+// `on` says whether there is wall there, or only the nearest end of it.
+export function lineAt(segs, z) {
+  let best = null, gap = Infinity;
+  for (const g of segs) {
+    const off = Math.max(g.z0 - z, z - g.z1, 0);
+    if (off < gap) { gap = off; best = g; if (!off) break; }
+  }
+  const dx = (best.x1 - best.x0) / Math.max(1e-6, best.z1 - best.z0);
+  return { x: best.x0 + dx * (Math.max(best.z0, Math.min(best.z1, z)) - best.z0), dx, on: gap === 0 };
+}
+
+// Points spread over the piece's box, turned as it is: fn(x, y, z) for each, with z back
+// down the track (z = -s). Close enough together that nothing fits between them.
+export function eachSpot(p, fn) {
+  const [x, y, z, w] = p.q, [a, b, c] = p.half;
+  for (let i = -1; i <= 1; i += 2) for (let j = -1; j <= 1; j += 2) for (let k = -1; k <= 1; k += 0.5) {
+    const vx = i * a, vy = j * b, vz = k * c;
+    const tx = 2 * (y * vz - z * vy), ty = 2 * (z * vx - x * vz), tz = 2 * (x * vy - y * vx);
+    fn(p.x + vx + w * tx + y * tz - z * ty, p.y + vy + w * ty + z * tx - x * tz, -p.s + vz + w * tz + x * ty - y * tx);
+  }
+}
+
+// How far the piece reaches through `wall` from its `side`, and the wall's lean there.
+function pastWall(p, wall, side, W) {
+  const out = { deep: 0, dx: 0 };
+  eachSpot(p, (x, y, z) => {
+    const line = lineAt(wall.segs, z);
+    if (!line.on) return;
+    const deep = W.THICK - (x - line.x) * side / Math.hypot(1, line.dx);
+    if (deep > out.deep) { out.deep = deep; out.dx = line.dx; }
+  });
+  return out;
+}
+
+// Which side of `wall` the piece is on, or 0 when it is free of it: past an end, or
+// clear over the top. As in ragdoll.js, the side holds until then. `sides` remembers it.
+function sideOf(p, wall, sides) {
+  let level = false, lowest = Infinity;
+  eachSpot(p, (x, y, z) => { lowest = Math.min(lowest, y); level = level || lineAt(wall.segs, z).on; });
+  if (!level || lowest > wall.height) { sides.delete(wall.id); return 0; }
+  if (!sides.has(wall.id)) sides.set(wall.id, p.x >= lineAt(wall.segs, -p.s).x ? 1 : -1);
+  return sides.get(wall.id);
+}
+
+// Move one piece on as stepPiece does, but bouncing off the laser `walls` near it (as
+// stepRagdoll takes them, with z = -s). Returns how hard it hit the deck or a wall.
+export function stepAmong(p, dt, R, thMax, walls, sides, c = WRECKS) {
+  if (p.rest || p.off || !walls.length) return stepPiece(p, dt, R, thMax, c);
+  const W = c.RAGDOLL.WALL;
+  const before = walls.map((wall) => { const side = sideOf(p, wall, sides); return side ? pastWall(p, wall, side, W).deep : 0; });
+  let hit = stepPiece(p, dt, R, thMax, c);
+  walls.forEach((wall, i) => {
+    const side = sideOf(p, wall, sides);
+    if (!side) return;
+    const { deep, dx } = pastWall(p, wall, side, W);
+    // What came in during this step goes straight back; what was already through is eased out.
+    const back = Math.min(deep, deep - before[i] + W.EASE * dt);
+    if (back <= 0) return;
+    // Square to the wall, pointing to the piece's side.
+    const nx = side / Math.hypot(1, dx), ns = dx * nx;
+    p.x += nx * back; p.s += ns * back;
+    const into = -(p.vx * nx + p.vs * ns);
+    if (into <= 0) return;
+    const off = into * (1 + (into > c.BOUNCE_MIN ? W.BOUNCE : 0));
+    p.vx += nx * off; p.vs += ns * off;
+    if (into > c.BOUNCE_MIN) for (let k = 0; k < 3; k++) p.w[k] = p.w[k] * 0.7 + (rand(p) - 0.5) * c.KICK * Math.min(into, 8);
+    hit = Math.max(hit, into);
+  });
+  // Pushed clear over the lip by the wall: over the side, like any other piece.
+  if (Math.abs(p.x) > thMax * R) { p.off = p.air = true; p.rest = false; }
+  return hit;
+}

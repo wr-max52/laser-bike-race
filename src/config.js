@@ -182,6 +182,10 @@ export const PICKUPS = {
   SLOW_TIME: 1.8,          // seconds a hit rider stays slowed
   SLOW_SPEED: 20,          // m/s taken off their target speed while slowed
   BOT_MISS: 0.2,           // share of deck pickups a bot overlooks: it does not steer for them
+  // A bot with a lift from the bet (`wits` in BETS) also lines up early for the next boost
+  // or shot, past the end of its look-ahead.
+  BOT_LINE_AHEAD: 140,     // meters ahead of the bike that it looks for one
+  BOT_LINE_WANT: 3,        // how much each meter nearer to its line is worth, at a full lift
   SHOT_BOT_WANT: 45,       // how much the last-placed bot values a shot pickup; the leader values it 10
   // Floating pickups hang above a lip and can only be taken by a bike in the air
   // off that lip. A plain ride from the bottom of the pipe off the lip tops out near 2.8 m.
@@ -199,6 +203,7 @@ export const OBSTACLES = {
   FIRST: 380,
   GAP_MIN: 70,
   GAP_MAX: 150,
+  FINISH_CLEAR: 500,       // no roadblocks in the last stretch this long before the finish line, at any bet
   HEIGHT: 2.4,
   HALF_ANGLE_MIN: 0.11,    // half-width of a roadblock, in radians around the pipe
   HALF_ANGLE_MAX: 0.25,
@@ -312,8 +317,7 @@ export const FILM = {
 //   shot     chance a new deck pickup is a shot, checked before the shield
 //   opening  the set deck pickups every race opens with, in order up the track (like PICKUPS.OPENING)
 //   bonus    the finish line bonus at this bet: 2.5 times the ante
-// Lower bets are also slower and less hostile, by the nature of the race; the bots
-// ride with the same skill at every bet.
+// Lower bets are also slower and less hostile, by the nature of the race.
 //   pace     share of the normal base speed (BIKE.SPEED_START to SPEED_END). Boosts, slipstream
 //            and shots add and take the same m/s at every bet.
 //   finish   meters from the start grid to the finish line (FINISH.DISTANCE at 1,000)
@@ -321,10 +325,13 @@ export const FILM = {
 //   blockGap how far apart roadblocks are, times OBSTACLES.GAP_MIN to GAP_MAX
 //   doubles  share of roadblock spots with a second roadblock (OBSTACLES.DOUBLE_SHARE at 1,000)
 //   moving   share of roadblocks that slide across the pipe (OBSTACLES.MOVE_SHARE at 1,000)
+//   wits     how much sharper the bots ride than their own skill (0..1), as a share of the way
+//            to a perfect rider: `all` of the time, and `chase` while the player is ahead of them.
+//            Only their judgement changes: a bot gets no extra speed and the same rules.
 // With 5 racers that is, on average across the slots: 10 bet 3 slots, 1.8 shields and 1.2 boost pairs;
 // 100 bet 5 slots, 2.6 shields, 1.8 boost pairs and 0.6 shots; 1,000 bet 4 slots, 0.8 shields,
 // 2.4 boost pairs and 0.8 shots.
-// The 1,000 bet is the game as it was before there was a choice.
+// The 1,000 bet is the game as it was before there was a choice, with sharper bots.
 export const BETS = [
   {
     ante: 10, name: 'Shields', note: 'Slower and calmer. Shields and some boosts, no shots.',
@@ -333,6 +340,7 @@ export const BETS = [
     opening: ['shield', 'shield', 'boost', 'boost'],
     bonus: 25,
     pace: 0.8, finish: 3040, wallLife: 3, blockGap: 1.6, doubles: 0.1, moving: 0,
+    wits: { all: 0, chase: 0 },
   },
   {
     ante: 100, name: 'Arsenal', note: 'A bit faster. More shields and boosts, plus some shots.',
@@ -341,6 +349,7 @@ export const BETS = [
     opening: ['shield', 'shield', 'boost', 'boost', 'shot'],
     bonus: 250,
     pace: 0.9, finish: 3540, wallLife: 4, blockGap: 1.25, doubles: 0.2, moving: 0.15,
+    wits: { all: 0, chase: 0 },
   },
   {
     ante: 1000, name: 'Classic', note: 'Full speed, full danger. Mostly boosts, with shields and shots.',
@@ -349,6 +358,7 @@ export const BETS = [
     opening: PICKUPS.OPENING,
     bonus: FINISH.BONUS,
     pace: 1, finish: FINISH.DISTANCE, wallLife: TRAIL.LIFE, blockGap: 1, doubles: OBSTACLES.DOUBLE_SHARE, moving: OBSTACLES.MOVE_SHARE,
+    wits: { all: 0.05, chase: 0.2 },
   },
 ];
 // The bet for an ante, or the standard 1,000 bet for anything else.

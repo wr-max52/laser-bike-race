@@ -905,7 +905,8 @@ const BUILD = {
 // with piping down the outside, boots with soles and fists on the controls.
 // `loose` gives the rider joints (listed in `userData.limbs`): shoulders, elbows,
 // hips, knees and the neck, each a pivot that everything below it hangs from, so a
-// thrown rider can go limp. A riding rider is one welded piece.
+// thrown rider can fall as a jointed body (ragdoll.js). `userData.skeleton` says where
+// those joints are. A riding rider is one welded piece.
 function makeRider(k, design, loose = false) {
   const p = POSES[design];
   const { torso: tw, waist, limb: lw, pad, lit } = { torso: 0.44, waist: 0.32, limb: 1, pad: 1, lit: false, ...BUILD[design] };
@@ -929,10 +930,12 @@ function makeRider(k, design, loose = false) {
   // Which way a joint sticks out: from the middle of the limb to the joint.
   const bend = (a, j, b) => j.map((v, i) => v - (a[i] + b[i]) / 2);
   const legs = {}, arms = {};
+  const skeleton = { hip: at(p.hip), chest: at(p.chest), head: at(p.head), look: p.look, arm: {}, leg: {} };
   // Legs
   mirror((sx) => {
     const x = sx * 0.3, hip = at(p.hip, sx * 0.19), knee = at(p.knee, x), foot = at(p.foot, x);
     const thigh = legs[sx] = hang(hip, 'leg', sx), leg = hang(knee, 'shin', sx, thigh);
+    skeleton.leg[sx] = [hip, knee, foot];
     const out = bend(hip, knee, foot);
     const th = seg(thigh, hip, knee, out), sh = seg(leg, knee, foot, out);
     tbox(th.g, k.suit, 0.19 * lw, 0.2 * lw, 0.14 * lw, 0.15 * lw, th.len);
@@ -967,6 +970,7 @@ function makeRider(k, design, loose = false) {
     const sh = [sx * (tw / 2 + 0.05), p.chest[0], p.chest[1]], hand = [sx * p.reach, hy, hz];
     const el = [(sh[0] + hand[0]) / 2 + sx * 0.07, (sh[1] + hand[1]) / 2 - 0.07, (sh[2] + hand[2]) / 2 + 0.07];
     const upper = hang(sh, 'arm', sx), arm = arms[sx] = hang(el, 'fore', sx, upper);
+    skeleton.arm[sx] = [sh, el, hand];
     const out = bend(sh, el, hand);
     const up = seg(upper, sh, el, out), fo = seg(arm, el, hand, out);
     tbox(up.g, k.suit, 0.14 * lw, 0.14 * lw, 0.11 * lw, 0.11 * lw, up.len);
@@ -978,14 +982,15 @@ function makeRider(k, design, loose = false) {
     box(arm, k.paint, 0.12 * lw, 0.035, 0.1, hand[0], hy + 0.06, hz);                                         // knuckles
     if (pad) ball(upper, k.paint, 0.11 * pad, sh[0] + sx * 0.02, sh[1] + 0.03, sh[2], 1.1, 0.8, 1.25, 0);       // shoulder cap
   });
-  limb(r, k.dark, at(p.chest), at(p.head), 0.13);                                                             // neck
+  const neck = hang(at(p.chest), 'head', 0);
+  limb(neck, k.dark, at(p.chest), at(p.head), 0.13);                                                             // neck
   const head = new THREE.Group();
   head.position.set(0, p.head[0], p.head[1]);
   head.rotation.x = p.look; // eyes on the road whatever the crouch
-  r.add(head);
-  if (loose) { head.userData.joint = true; limbs.push({ pivot: head, kind: 'head', side: 0, base: p.look }); }
+  neck.add(head);
   GEAR[design](k, { r, t, head, len, tw, p, arm: (sx) => arms[sx], leg: (sx) => legs[sx] });
   r.userData.limbs = limbs;
+  r.userData.skeleton = skeleton;
   return r;
 }
 

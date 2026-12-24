@@ -133,7 +133,8 @@ export function newRagdoll(skel, { at = [0, 0, 0], vel = [0, 0, 0], spin = [0, 0
 
   let mass = 0;
   for (const p of parts) mass += p.mass;
-  const doll = { parts, joints, mass, com: [0, 0, 0], vel: [0, 0, 0], tone: 1, life: 0, still: 0, touching: 0, rest: false, quiet: 0 };
+  const doll = { parts, joints, mass, com: [0, 0, 0], vel: [0, 0, 0], tone: 1, life: 0, still: 0, touching: 0, rest: false, quiet: 0,
+    sides: new Map() }; // which side of each laser wall it is on
   measure(doll);
   for (const p of parts) {
     p.drag = c.AIR[p.name];
@@ -174,6 +175,25 @@ function measure(doll) {
 // Slide the whole body, or change the speed of all of it at once.
 export function moveBy(doll, d) { for (const p of doll.parts) for (let i = 0; i < 3; i++) p.p[i] += d[i]; measure(doll); }
 export function pushBy(doll, dv) { for (const p of doll.parts) for (let i = 0; i < 3; i++) p.v[i] += dv[i]; measure(doll); }
+
+// Knock the whole body away at `vel`, spinning at `spin`, awake or lying still.
+export function launch(doll, vel, spin) {
+  for (const p of doll.parts) {
+    const w = cross(spin, sub(p.p, doll.com));
+    for (let i = 0; i < 3; i++) { p.v[i] = vel[i] + w[i]; p.o[i] = spin[i]; }
+  }
+  doll.rest = false;
+  doll.still = doll.touching = 0;
+  measure(doll);
+}
+
+// Every point of the body that can touch something: fn(x, y, z, r), measured as onDeck does.
+export function eachPoint(doll, R, fn) {
+  for (const p of doll.parts) for (const pt of p.points) {
+    const d = onDeck(p.p, p.q, pt.at, doll.com[0], R);
+    fn(d.x, d.y, d.z, pt.r);
+  }
+}
 
 // ---------- Solving ----------
 // One over the inertia of `b`, applied to a vector in the pipe's directions.
@@ -279,6 +299,68 @@ function keepClear(doll, c) {
   }
 }
 
+// ---------- Laser walls ----------
+// Where one point of a part is on the deck: `x` across it (measured along the curve),
+// `z` back down the track, `y` up off it, and the deck's own up direction there.
+function onDeck(p, q, at, mx, R) {
+  const r = rotate(q, at), x = p[0] + r[0] - mx, y = p[1] + r[1], far = Math.hypot(x, R - y);
+  return { r, x: mx + Math.atan2(x, R - y) * R, y: R - far, z: p[2] + r[2], up: [-x / far, (R - y) / far, 0] };
+}
+// The wall's line level with z: where it is (`x`) and how it leans (`dx` per meter of z).
+// `on` says whether there is wall there, or only the nearest end of it.
+function lineAt(segs, z) {
+  let best = null, gap = Infinity;
+  for (const g of segs) {
+    const off = Math.max(g.z0 - z, z - g.z1, 0);
+    if (off < gap) { gap = off; best = g; if (!off) break; }
+  }
+  const dx = (best.x1 - best.x0) / Math.max(1e-6, best.z1 - best.z0);
+  return { x: best.x0 + dx * (clamp(z, best.z0, best.z1) - best.z0), dx, on: gap === 0 };
+}
+
+// Which side of a wall the body is on, or 0 if it is free of it. The side is settled as
+// the body comes level with the wall and holds until all of it is past an end or over the
+// top, so nothing can slip through however hard it is pushed.
+function sideOf(doll, wall, R) {
+  let level = false, lowest = Infinity;
+  for (const p of doll.parts) for (const pt of p.points) {
+    const d = onDeck(p.p, p.q, pt.at, doll.com[0], R);
+    lowest = Math.min(lowest, d.y - pt.r);
+    level = level || lineAt(wall.segs, d.z).on;
+  }
+  if (!level || lowest > wall.height) { doll.sides.delete(wall.id); return 0; }
+  let side = doll.sides.get(wall.id);
+  if (!side) {
+    side = doll.com[0] >= lineAt(wall.segs, doll.com[2]).x ? 1 : -1;
+    doll.sides.set(wall.id, side);
+  }
+  return side;
+}
+
+// Push every part back to the body's own side of the wall, and list what touched it.
+function meetWall(doll, wall, R, h, hits, W) {
+  const side = sideOf(doll, wall, R), mx = doll.com[0];
+  if (!side) return;
+  for (const p of doll.parts) for (const pt of p.points) {
+    const d = onDeck(p.p, p.q, pt.at, mx, R), line = lineAt(wall.segs, d.z);
+    if (!line.on) continue;
+    // Square to the wall, along the deck, pointing to the body's side.
+    const k = side / Math.hypot(1, line.dx), room = pt.r + W.THICK;
+    const deep = room - (d.x - line.x) * k;
+    if (deep <= 0) continue;
+    const out = [d.up[1] * k, -d.up[0] * k, -line.dx * k];
+    // What came in during this step goes straight back. What was already through (a
+    // wreck on the wall itself, or a wall laid across them) is eased out instead.
+    const b = onDeck(p.p0, p.q0, pt.at, mx, R), was0 = lineAt(wall.segs, b.z);
+    const before = Math.max(0, room - (b.x - was0.x) * side / Math.hypot(1, was0.dx));
+    const back = Math.min(deep, deep - before + W.EASE * h);
+    if (back <= 0) continue;
+    const foot = [d.r[0] - out[0] * pt.r, d.r[1] - out[1] * pt.r, d.r[2] - out[2] * pt.r];
+    const was = dot(speedAt(p, foot), out);
+    hits.push({ p, up: out, foot, was, wall: true, push: shift(p, foot, null, null, scale(out, back)) / h });
+  }
+}
+
 const speedAt = (p, r) => { const w = cross(p.o, r); return [p.v[0] + w[0], p.v[1] + w[1], p.v[2] + w[2]]; };
 function kick(p, r, dv) {
   const len = Math.hypot(dv[0], dv[1], dv[2]);
@@ -289,8 +371,9 @@ function kick(p, r, dv) {
 
 // Move the body on by dt seconds. `g` is the pull on it, [x, y, z]. `R` is how tightly
 // the deck under it curves, or 0 when there is no deck left to hit. Returns how hard it
-// hit the deck, in meters per second, or 0 when it didn't.
-export function stepRagdoll(doll, dt, g, R, c = WRECKS.RAGDOLL) {
+// hit the deck, in meters per second, or 0 when it didn't. `walls` are the laser walls
+// near it: { id, height, segs: [{ z0, x0, z1, x1 }] }, each piece with z0 <= z1.
+export function stepRagdoll(doll, dt, g, R, c = WRECKS.RAGDOLL, walls = []) {
   if (doll.rest || dt <= 0) return 0;
   const n = Math.max(1, Math.ceil(dt / c.STEP - 1e-6)), h = dt / n, h2 = h * h;
   let knock = 0, touched = false;
@@ -324,6 +407,7 @@ export function stepRagdoll(doll, dt, g, R, c = WRECKS.RAGDOLL) {
         const was = dot(speedAt(p, foot), up);
         hits.push({ p, up, foot, was, push: shift(p, foot, null, null, scale(up, deep)) / h });
       }
+      for (const wall of walls) meetWall(doll, wall, R, h, hits, c.WALL);
     }
     // Once more without the muscles, so the deck can't force a joint past its stop.
     if (hits.length) for (const j of doll.joints) solveJoint(j, h2, 0, open, doll.life, c);
@@ -332,16 +416,17 @@ export function stepRagdoll(doll, dt, g, R, c = WRECKS.RAGDOLL) {
       const d = qmul(p.q, qinv(p.q0)), s = d[3] < 0 ? -2 / h : 2 / h;
       for (let i = 0; i < 3; i++) p.o[i] = d[i] * s;
     }
-    for (const { p, up, foot, was, push } of hits) {
-      touched = true;
+    for (const { p, up, foot, was, push, wall } of hits) {
+      if (!wall) touched = true;
+      const { BOUNCE, GRIP } = wall ? c.WALL : c;
       const v = speedAt(p, foot), out = dot(v, up);
       // Bodies hardly bounce: only a hard knock comes back up at all.
-      kick(p, foot, scale(up, (was < -c.BOUNCE_MIN ? -was * c.BOUNCE : 0) - out));
+      kick(p, foot, scale(up, (was < -c.BOUNCE_MIN ? -was * BOUNCE : 0) - out));
       const slide = speedAt(p, foot), along = dot(slide, up);
       for (let i = 0; i < 3; i++) slide[i] -= up[i] * along;
       const fast = Math.hypot(...slide);
       if (fast > 1e-6) {
-        const cr = cross(foot, slide), grip = c.GRIP * push * (p.w + dot(cr, easeOf(p, cr)) / (fast * fast));
+        const cr = cross(foot, slide), grip = GRIP * push * (p.w + dot(cr, easeOf(p, cr)) / (fast * fast));
         kick(p, foot, scale(slide, -Math.min(1, grip / fast)));
       }
       const heavy = p.name === 'torso' || p.name === 'head';

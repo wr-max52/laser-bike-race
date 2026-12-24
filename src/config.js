@@ -611,6 +611,13 @@ export const WRECKS = {
     BOUNCE: 0.28,       // share of its speed a part comes back off the deck with
     BOUNCE_MIN: 2,      // slower than this, meters per second, and it just lands
     GRIP: 0.42,         // friction against the deck
+    // A rival's laser wall is solid to a thrown rider: they bounce off it or slide along it.
+    WALL: {
+      BOUNCE: 0.45,     // share of its speed a part comes back off the wall with
+      GRIP: 0.12,       // friction along it
+      THICK: 0.06,      // meters a part is kept clear of the wall's middle
+      EASE: 5,          // a limb already through it (a wreck on the wall itself) is drawn back out this fast, meters per second
+    },
     DAMP: 1.5,          // how fast a joint's swinging dies in the air
     DAMP_DOWN: 9,       // and while the body is on the deck
     STILL: 0.25,        // slower than this, meters per second, for a moment and it lies still
@@ -637,6 +644,17 @@ export const WRECKS = {
       hip: { muscle: 150, about: [0.25, -0.75, -0.6], swing: 1.05, twist: 0.6 },
       knee: { muscle: 90, bend: [-2.3, -0.05] },
     },
+  },
+  // A thrown rider hit by a living bike is sent flying again. The bike feels nothing.
+  RUN_OVER: {
+    KEEP: [0.6, 0.8],   // share of the bike's speed the rider is knocked up the track at
+    UP: [9, 14],        // meters per second they are thrown off the deck
+    SIDE: 5,            // sideways, away from the middle of the bike, up to this fast
+    SPIN: 9,            // spin picked up, radians per second, up to this each way
+    HEIGHT: 1.2,        // how tall a bike is to a body in its way, meters
+    WIDTH: 0.4,         // half its width
+    GRACE: 0.35,        // seconds after the wreck before a bike can hit them
+    AGAIN: 0.6,         // seconds before the same bike can hit them again
   },
   LINGER: 7,            // seconds the wreckage lies there before it fades
   BUMP_MIN: 4,          // a bounce harder than this throws sparks

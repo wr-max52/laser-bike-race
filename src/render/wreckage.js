@@ -2,14 +2,14 @@
 // the pipe until they slide to a stop, or over the lip and away. Each is one piece in
 // src/render/tumble.js, and the rider's is a jointed body in src/render/ragdoll.js;
 // this file throws them, draws them and lets the ones that left the track fall.
-// The rider's body meets the race as it lies there: rivals' laser walls stop it and a
-// living bike sends it flying again. Looks only: the race itself never feels any of it.
+// Both meet the race as they lie there: rivals' laser walls stop them and a living bike
+// sends them flying again. Looks only: the race itself never feels any of it.
 import * as THREE from 'three';
 import { WRECKS, TRAIL, BIKE, SPLIT } from '../config.js';
 import { basisAt } from './world.js';
 import { splitAt, frameAt, newFrame } from '../sim/track.js';
 import { forEachWall } from '../sim/race.js';
-import { newPiece, stepPiece, airKeep, rand } from './tumble.js';
+import { newPiece, stepAmong, eachSpot, lineAt, airKeep, rand } from './tumble.js';
 import { newRagdoll, stepRagdoll, moveBy, pushBy, launch, eachPoint, qmul, qinv } from './ragdoll.js';
 import { spinWheels } from './bike.js';
 
@@ -42,19 +42,23 @@ function follow(piece, doll) {
 // Once a split has opened, the other route is across open air: nothing there is in reach.
 const apart = (track, s, x, x2) => x * x2 < 0 && splitAt(track, s) > SPLIT.OPEN;
 
-// The rival laser walls within reach of a body this frame, measured from where it was thrown.
-function wallsNear(race, id, { piece, doll }, dt) {
-  const reach = 3 + Math.abs(piece.vs) * dt, walls = [];
+// Where a part's own z is measured from, and which side of each laser wall it is on.
+const zeroOf = ({ doll }) => (doll ? doll.s0 : 0);
+const sidesOf = (part) => (part.doll || part).sides;
+
+// The rival laser walls within reach of a part this frame, in its own measure.
+function wallsNear(race, id, part, dt) {
+  const { piece } = part, s0 = zeroOf(part), reach = 3 + Math.abs(piece.vs) * dt, walls = [];
   for (const b of race.bikes) {
     if (b.id === id) continue;
     const segs = [];
     forEachWall(b, race.R, (as, ax, bs, bx) => {
       if (Math.max(as, bs) < piece.s - reach || Math.min(as, bs) > piece.s + reach) return;
       if (apart(race.track, piece.s, piece.x, (ax + bx) / 2)) return;
-      segs.push(as > bs ? { z0: doll.s0 - as, x0: ax, z1: doll.s0 - bs, x1: bx } : { z0: doll.s0 - bs, x0: bx, z1: doll.s0 - as, x1: ax });
+      segs.push(as > bs ? { z0: s0 - as, x0: ax, z1: s0 - bs, x1: bx } : { z0: s0 - bs, x0: bx, z1: s0 - as, x1: ax });
     });
     if (segs.length) walls.push({ id: b.id, height: TRAIL.HEIGHT, segs });
-    else doll.sides.delete(b.id);
+    else sidesOf(part).delete(b.id);
   }
   return walls;
 }
@@ -135,18 +139,16 @@ export class Wreckage {
         // follows its balance point from here on.
         doll = newRagdoll(skeleton, { at: [x - m.x, at.hop || 0, 0], vel: [piece.vx, piece.vy, -piece.vs], spin: piece.w, seed: piece.seed }, c.RAGDOLL);
         doll.s0 = at.s;
-        doll.struck = new Map(); // bike id -> seconds until it can hit this body again
-        // The bike may have wrecked partly through a wall: the body stays on the side it came from.
-        for (const wall of wallsNear(race, b.id, { piece, doll }, 0)) {
-          const z = doll.s0 - b.prevS, g = wall.segs.find((w) => z >= w.z0 && z <= w.z1) || wall.segs[0];
-          const wx = g.x0 + (g.x1 - g.x0) * Math.max(0, Math.min(1, (z - g.z0) / Math.max(1e-6, g.z1 - g.z0)));
-          doll.sides.set(wall.id, b.prevTh * R >= wx ? 1 : -1);
-        }
         follow(piece, doll);
       }
       this.parent.add(holder);
       // `over` is how hard this piece is flung if it goes over a lip.
-      parts.push({ holder, piece, doll, body: part, over: between(over, rnd()) });
+      const thrown = { holder, piece, doll, body: part, over: between(over, rnd()), sides: new Map(), struck: new Map() };
+      // The bike may have wrecked partly through a wall: its pieces stay on the side it came from.
+      for (const wall of wallsNear(race, b.id, thrown, 0)) {
+        sidesOf(thrown).set(wall.id, b.prevTh * R >= lineAt(wall.segs, zeroOf(thrown) - b.prevS).x ? 1 : -1);
+      }
+      parts.push(thrown);
     };
     add(model.machine, c.BIKE_UP, model.rider ? c.BIKE_AHEAD : [0.9, 1.1], null, model.rider ? -(1 - c.RIDER_SHARE) : 0, c.BIKE_AIR, c.BIKE_OVER);
     if (model.rider) add(model.rider, c.RIDER_UP, c.RIDER_AHEAD, model.rider.userData.skeleton, c.RIDER_SHARE, c.RIDER_AIR, c.RIDER_OVER);
@@ -209,32 +211,36 @@ export class Wreckage {
     return this.wrecks.get(id) || null;
   }
 
-  // Has a living bike just run into this body? Then off they fly again. Returns how hard.
+  // Has a living bike just run into this rider or machine? Then off it flies again. Returns how hard.
   // `view` is where the bikes are drawn, as in actors.js.
   runOver(race, wreck, part, dt, view, c) {
-    const { doll, piece } = part, H = c.RUN_OVER, R = race.R;
-    for (const [id, t] of doll.struck) if (t > dt) doll.struck.set(id, t - dt); else doll.struck.delete(id);
+    const { doll, piece, struck } = part, H = c.RUN_OVER, R = race.R, s0 = zeroOf(part);
+    for (const [id, t] of struck) if (t > dt) struck.set(id, t - dt); else struck.delete(id);
     if (wreck.age < H.GRACE || wreck.stopped > c.LINGER || dt <= 0) return 0;
     for (const b of race.bikes) {
-      if (!b.alive || b.id === wreck.id || b.lip || doll.struck.has(b.id)) continue;
+      if (!b.alive || b.id === wreck.id || b.lip || struck.has(b.id)) continue;
       const at = (view && view.get(b.id)) || b, x = at.th * R, hop = at.hop || 0;
       // Its whole length, and the ground it covered since the last frame.
       const front = at.s + BIKE.NOSE, back = at.s - BIKE.TAIL - b.v * dt;
       if (piece.s > front + 2 || piece.s < back - 2 || Math.abs(piece.x - x) > 3 || apart(race.track, piece.s, piece.x, x)) continue;
       let hit = false;
-      eachPoint(doll, R / (1 + splitAt(race.track, piece.s)), (px, py, pz, r) => {
-        const s = doll.s0 - pz;
+      const touch = (px, py, pz, r = 0) => {
+        const s = s0 - pz;
         if (s + r > back && s - r < front && Math.abs(px - x) < H.WIDTH + r && py - r < hop + H.HEIGHT && py + r > hop) hit = true;
-      });
+      };
+      if (doll) eachPoint(doll, R / (1 + splitAt(race.track, piece.s)), touch); else eachSpot(piece, touch);
       if (!hit) continue;
       const aside = Math.max(-1, Math.min(1, (piece.x - x) / H.WIDTH)) * H.SIDE;
-      const on = b.v * between(H.KEEP, rand(piece)), spin = () => (rand(piece) * 2 - 1) * H.SPIN;
+      const share = doll ? 1 : H.MACHINE;
+      const on = share * b.v * between(H.KEEP, rand(piece)), spin = () => share * (rand(piece) * 2 - 1) * H.SPIN;
       // They tumble head over heels the way the bike was going.
-      launch(doll, [aside + (at.om || 0) * R * 0.5, between(H.UP, rand(piece)), -on], [-H.SPIN * (0.5 + rand(piece) * 0.5), spin(), spin()]);
-      follow(piece, doll);
+      const vx = share * aside + (at.om || 0) * R * 0.5, vy = share * between(H.UP, rand(piece));
+      const turn = [-share * H.SPIN * (0.5 + rand(piece) * 0.5), spin(), spin()];
+      if (doll) { launch(doll, [vx, vy, -on], turn); follow(piece, doll); }
+      else { piece.vx = vx; piece.vy = vy; piece.vs = on; piece.w = turn; piece.air = true; }
       piece.rest = false;
       wreck.stopped = 0;
-      doll.struck.set(b.id, H.AGAIN);
+      struck.set(b.id, H.AGAIN);
       return Math.max(c.BUMP_MIN + 1, Math.abs(on));
     }
     return 0;
@@ -249,9 +255,9 @@ export class Wreckage {
       for (const part of wreck.parts) {
         const { piece } = part;
         const side = piece.x >= 0 ? 1 : -1;
-        const body = part.doll && !part.free;
-        const struck = body ? this.runOver(race, wreck, part, dt, view, c) : 0;
-        const hit = part.doll ? Math.max(struck, fall(part, dt, race, c, body ? wallsNear(race, wreck.id, part, dt) : [])) : stepPiece(piece, dt, race.R, thMax, c);
+        const struck = part.free ? 0 : this.runOver(race, wreck, part, dt, view, c);
+        const walls = part.free ? [] : wallsNear(race, wreck.id, part, dt);
+        const hit = Math.max(struck, part.doll ? fall(part, dt, race, c, walls) : stepAmong(piece, dt, race.R, thMax, walls, part.sides, c));
         if (part.free) {
           const free = part.free;
           free.t += dt;

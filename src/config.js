@@ -611,7 +611,8 @@ export const WRECKS = {
     BOUNCE: 0.28,       // share of its speed a part comes back off the deck with
     BOUNCE_MIN: 2,      // slower than this, meters per second, and it just lands
     GRIP: 0.42,         // friction against the deck
-    // A rival's laser wall is solid to a thrown rider: they bounce off it or slide along it.
+    // A rival's laser wall is solid to a thrown rider, and to the machine: they bounce off
+    // it or slide along it.
     WALL: {
       BOUNCE: 0.45,     // share of its speed a part comes back off the wall with
       GRIP: 0.12,       // friction along it
@@ -645,14 +646,16 @@ export const WRECKS = {
       knee: { muscle: 90, bend: [-2.3, -0.05] },
     },
   },
-  // A thrown rider hit by a living bike is sent flying again. The bike feels nothing.
+  // A thrown rider or machine hit by a living bike is sent flying again. The bike that
+  // hits it feels nothing.
   RUN_OVER: {
     KEEP: [0.6, 0.8],   // share of the bike's speed the rider is knocked up the track at
     UP: [9, 14],        // meters per second they are thrown off the deck
     SIDE: 5,            // sideways, away from the middle of the bike, up to this fast
     SPIN: 9,            // spin picked up, radians per second, up to this each way
     HEIGHT: 1.2,        // how tall a bike is to a body in its way, meters
-    WIDTH: 0.4,         // half its width
+    WIDTH: 0.7,         // half its width: wider than the bike itself, so a near miss still counts
+    MACHINE: 0.7,       // a heavy machine is thrown at this share of what a rider is
     GRACE: 0.35,        // seconds after the wreck before a bike can hit them
     AGAIN: 0.6,         // seconds before the same bike can hit them again
   },

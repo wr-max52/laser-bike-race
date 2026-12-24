@@ -17,7 +17,7 @@
 // Every part has its own axes: y up along the bone (away from the hand, foot or hips), x to
 // the rider's right, z out of their back. Standing to attention, all ten agree.
 import { WRECKS } from '../config.js';
-import { airKeep } from './tumble.js';
+import { airKeep, lineAt } from './tumble.js';
 
 // ---------- Small vector and turn helpers ----------
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -306,18 +306,6 @@ function onDeck(p, q, at, mx, R) {
   const r = rotate(q, at), x = p[0] + r[0] - mx, y = p[1] + r[1], far = Math.hypot(x, R - y);
   return { r, x: mx + Math.atan2(x, R - y) * R, y: R - far, z: p[2] + r[2], up: [-x / far, (R - y) / far, 0] };
 }
-// The wall's line level with z: where it is (`x`) and how it leans (`dx` per meter of z).
-// `on` says whether there is wall there, or only the nearest end of it.
-function lineAt(segs, z) {
-  let best = null, gap = Infinity;
-  for (const g of segs) {
-    const off = Math.max(g.z0 - z, z - g.z1, 0);
-    if (off < gap) { gap = off; best = g; if (!off) break; }
-  }
-  const dx = (best.x1 - best.x0) / Math.max(1e-6, best.z1 - best.z0);
-  return { x: best.x0 + dx * (clamp(z, best.z0, best.z1) - best.z0), dx, on: gap === 0 };
-}
-
 // Which side of a wall the body is on, or 0 if it is free of it. The side is settled as
 // the body comes level with the wall and holds until all of it is past an end or over the
 // top, so nothing can slip through however hard it is pushed.

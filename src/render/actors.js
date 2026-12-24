@@ -10,6 +10,7 @@ import { Blasts } from './blast.js';
 import { PowerupFx } from './powerups.js';
 import { Wreckage } from './wreckage.js';
 import { Sparks } from './sparks.js';
+import { addStatic } from './static.js';
 import { FX, BUMP } from '../config.js';
 
 const head = { s: 0, x: 0, t: 0 };
@@ -66,11 +67,18 @@ export class Actors {
       const wall = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
         vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
       }));
+      const trail = TRAIL_STYLES[look.trail] || null;
+      let snow = null;
+      if (trail && trail.static) {
+        geo.setAttribute('spot', new THREE.BufferAttribute(new Float32Array(cap * 6 * 2), 2).setUsage(THREE.DynamicDrawUsage));
+        snow = addStatic(wall.material);
+        snow.uStatic.value = 1;
+      }
       wall.frustumCulled = false;
       wall.visible = false;
       geo.setDrawRange(0, 0);
       this.group.add(wall);
-      this.bikes.set(b.id, { model, wall, cap, spare, wasAlive: true, lean: null, pitch: 0, trail: TRAIL_STYLES[look.trail] || null, wreck: look.wreck });
+      this.bikes.set(b.id, { model, wall, cap, spare, wasAlive: true, lean: null, pitch: 0, trail, snow, wreck: look.wreck });
     }
     // Pickups, and what a bike wears while a power-up is working.
     this.powerups = new PowerupFx(this.group, race, this.bikes, this.scene);
@@ -169,6 +177,8 @@ export class Actors {
   updateWall(race, b, a, R, at = b) {
     const posArr = a.wall.geometry.attributes.position.array;
     const colArr = a.wall.geometry.attributes.color.array;
+    const spots = a.snow && a.wall.geometry.attributes.spot;
+    if (a.snow) a.snow.uTime.value = race.t % 1000;
     const base = a.model.color, style = a.trail;
     let c = base;
     let v = 0;
@@ -181,6 +191,7 @@ export class Actors {
       const head = b.alive ? Math.min(1, Math.max(0, (at.s - s - 1.5) / 10)) : 1;
       const fade = Math.pow(Math.max(0, 1 - age / race.bet.wallLife), 0.6) * (top ? 0.8 : 0.13) * head;
       if (style) { style(styled, base, s, race.t, top); c = styled; }
+      if (spots) { spots.array[v * 2] = s; spots.array[v * 2 + 1] = top ? 1 : 0; }
       const white = top && !(style && style.pure) ? 0.25 * fade : 0;
       colArr[k] = c.r * fade + white;
       colArr[k + 1] = c.g * fade + white;
@@ -207,9 +218,9 @@ export class Actors {
     a.drawn = v;
     a.wall.visible = v > 0;
     a.wall.geometry.setDrawRange(0, v);
-    for (const attr of [a.wall.geometry.attributes.position, a.wall.geometry.attributes.color]) {
+    for (const attr of Object.values(a.wall.geometry.attributes)) {
       attr.clearUpdateRanges();
-      attr.addUpdateRange(0, Math.max(3, v * 3)); // only the part in use
+      attr.addUpdateRange(0, Math.max(1, v) * attr.itemSize); // only the part in use
       attr.needsUpdate = true;
     }
   }

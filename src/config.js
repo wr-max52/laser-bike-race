@@ -409,19 +409,45 @@ export const GLOW = {
 export const FX = {
   // Sparks thrown behind a bike by a wall style that asks for them (Ember).
   SPARKS: {
-    POOL: 700,             // sparks alive at once, all bikes together
-    RATE: 120,             // sparks a second from each bike
+    POOL: 1800,            // sparks alive at once, all bikes together
+    RATE: 420,             // sparks a second from each bike
     HEIGHT: 1.5,           // they start anywhere up to this high on the wall
     SPREAD: 1.6,           // and up to this far back along it, meters
     RISE: [1.5, 6],        // meters per second they climb
     SIDE: 5,               // meters per second they scatter sideways, edge to edge
     DRAG: 2.2,             // how fast they slow
-    LIFE: [0.35, 0.9],     // seconds
-    SIZE: 0.15,
+    LIFE: [0.3, 1.0],      // seconds
+    SIZE: 0.15,            // meters across, for a hard square chip (a bump's sparks)
     GLOW: 0.7,             // brightness when new; they add up where they overlap
+    // Sparks off a fire: small embers of mixed sizes, each a thin streak along its path. They
+    // rise on the heat, waver as they go, flicker, shrink and burn out.
+    FIRE: {
+      SIZE: [0.05, 0.14],  // meters long, soft edge included; most are near the small end
+      STREAK: 3,           // a fast one is this many times longer than wide, and one more
+      GLOW: 1.8,           // small, so each one burns brighter
+      LIFT: 5,             // meters per second gained each second, off the deck
+      SWAY: 9,             // how hard the hot air pushes them about, meters per second squared
+      FLICKER: 0.55,       // share of the brightness that flickers
+    },
+    CORE: '#ffe9a8',       // a new ember, for an instant; then HOT, then COOL
     HOT: '#ffb43a',
     COOL: '#ff2a00',
     BEHIND: 1.3,           // meters behind the bike's middle where they start
+  },
+  // Old TV static on a wall whose style asks for it (Pulse). See src/render/static.js.
+  STATIC: {
+    RATE: 22,              // times a second the snow is reshuffled
+    GRAIN: 0.16,           // meters along the wall each dash of snow covers
+    ROWS: 34,              // rows of picture from the wall's foot to its top
+    WAVE: 13,              // meters from one wave of static to the next
+    WAVE_SPEED: 16,        // meters per second the waves run back down the wall
+    CALM: 0.22,            // how bad the picture is between waves, against 1 inside one
+    SNOW: 0.34,            // share of the dashes that light up at its worst
+    HOLES: 0.3,            // and that drop out
+    LIFT: [5, 0.9],        // how far a lit dash outshines the wall round it: at the foot, at the top
+    TEAR: 0.4,             // share of the rows that slip sideways at its worst
+    TEAR_RATE: 9,          // times a second they slip somewhere else
+    ROLL: 0.7,             // bars a second that roll up the wall
   },
   // The garage and shop turntable.
   PREVIEW: {
@@ -432,8 +458,10 @@ export const FX = {
     WALL_METERS: 22,       // meters of real wall pattern squeezed into that length
     WALL_SPEED: 10,        // how fast the pattern streams back, meters per second
     WALL_STEPS: 28,
+    STATIC_SCALE: 0.4,     // TV static on it, against its size on a real wall
     SPARK_DRIFT: 3.2,      // meters per second sparks stream back on the turntable
-    SPARK_SCALE: 0.5,      // and their size against the real thing
+    SPARK_SCALE: 0.5,      // how far they fly against the real thing
+    SPARK_SIZE: 1.1,       // and how big they are drawn
     POSE_ANGLE: -2.1,      // in the shop the bike stands at this angle: side on, nose toward you
     POSE_SWAY: 0.22,       // and sways this far each way, radians
     POSE_SHIFT: 0.25,      // and stands this far right of centre, so the wall behind it fits
@@ -539,7 +567,7 @@ export const FX = {
 // The free "standard" item of each kind is what everyone starts with.
 export const SHOP = [
   { id: 'trail-standard', kind: 'trail', name: 'Standard wall', look: 'standard', price: 0, blurb: 'A clean wall in your color' },
-  { id: 'trail-pulse', kind: 'trail', name: 'Pulse', look: 'pulse', price: 2000, blurb: 'Bright bands race down the wall' },
+  { id: 'trail-pulse', kind: 'trail', name: 'Pulse', look: 'pulse', price: 2000, blurb: 'Waves of old TV static tear down the wall' },
   { id: 'trail-ember', kind: 'trail', name: 'Ember', look: 'ember', price: 3000, blurb: 'A burning wall, white-hot on top' },
   { id: 'trail-prism', kind: 'trail', name: 'Prism', look: 'prism', price: 4500, blurb: 'Every color, shifting as you ride' },
   { id: 'finish-standard', kind: 'finish', name: 'Factory', look: 'standard', price: 0, blurb: 'As it left the works' },

@@ -6,6 +6,7 @@ import { deckTexture } from './textures.js';
 import { applyFinish, TRAIL_STYLES } from './looks.js';
 import { Blasts } from './blast.js';
 import { Sparks } from './sparks.js';
+import { addStatic } from './static.js';
 import { TRAIL, FX } from '../config.js';
 
 const UP = new THREE.Vector3(0, 1, 0), BACK = new THREE.Vector3(0, 0, 1), SPARK_AT = new THREE.Vector3(0, 0.02, FX.PREVIEW.WALL_FROM);
@@ -55,21 +56,27 @@ export class BikePreview {
     geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 24), 4).setUsage(THREE.DynamicDrawUsage));
     const pos = geo.attributes.position.array;
     const z = (i) => W.WALL_FROM + (i / n) * W.WALL_LENGTH;
+    // Where each corner is on the wall, for a style with TV static on it.
+    const spot = new Float32Array(n * 12);
+    geo.setAttribute('spot', new THREE.BufferAttribute(spot, 2));
     for (let i = 0; i < n; i++) {
       const a = z(i), b = z(i + 1), h = TRAIL.HEIGHT * W.WALL_SCALE;
       pos.set([0, 0.02, a, 0, 0.02, b, 0, h, a, 0, h, a, 0, 0.02, b, 0, h, b], i * 18);
+      const p = -a / W.STATIC_SCALE, q = -b / W.STATIC_SCALE;
+      spot.set([p, 0, q, 0, p, 1, p, 1, q, 0, q, 1], i * 12);
     }
     this.wall = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
       vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     }));
+    this.static = addStatic(this.wall.material);
     this.turn.add(this.wall);
     this.angle = 2.4;
     this.posed = false;
     this.trail = 'standard';
     this.base = new THREE.Color('#ffffff');
     this.tint = new THREE.Color();
-    this.sparks = new Sparks(this.turn, 160);
-    this.sparks.points.material.size *= W.SPARK_SCALE;
+    this.sparks = new Sparks(this.turn, 440);
+    this.sparks.points.material.size *= W.SPARK_SIZE;
 
     // Wreck effects play small, on the pad.
     this.blastGroup = new THREE.Group();
@@ -102,6 +109,8 @@ export class BikePreview {
   paintWall(time) {
     const W = FX.PREVIEW, n = W.WALL_STEPS, col = this.wall.geometry.attributes.color.array;
     const style = TRAIL_STYLES[this.trail];
+    this.static.uStatic.value = style && style.static ? 1 : 0;
+    this.static.uTime.value = time % 1000;
     let v = 0;
     const put = (i, top) => {
       // The wall streams back from the bike as it would in a race, and fades out at its far end.
@@ -172,7 +181,7 @@ export class BikePreview {
       const P = FX.PREVIEW;
       this.sparks.emit('bike', dt, SPARK_AT, UP, BACK, P.SPARK_DRIFT, P.SPARK_SCALE);
     }
-    this.sparks.update(dt);
+    this.sparks.update(dt, FX.PREVIEW.SPARK_SCALE);
     this.blasts.update(dt);
     this.renderer.render(this.scene, this.camera);
   }

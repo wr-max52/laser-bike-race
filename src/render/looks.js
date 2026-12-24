@@ -13,8 +13,11 @@ const tmp = new THREE.Color();
 // a little white mixed in.
 export const TRAIL_STYLES = {
   standard: null,
+  // Bright bands race down the wall like a picture that won't hold: they skip about a
+  // little as they go. The snow itself is added by static.js.
   pulse(out, c, s, t) {
-    const band = Math.max(0, Math.sin(s * 0.42 - t * 11)) ** 3;
+    const skip = Math.sin(Math.floor(t * 9) * 12.9898) * 43758.5453;
+    const band = Math.max(0, Math.sin(s * 0.42 - t * 11 + (skip - Math.floor(skip) - 0.5) * 0.9)) ** 3;
     out.copy(c).multiplyScalar(0.6 + 1.1 * band).lerp(tmp.set('#ffffff'), band * 0.45);
   },
   // Fire, whatever the bike's color: deep red at the foot, orange in the body and a
@@ -33,6 +36,8 @@ export const TRAIL_STYLES = {
 };
 
 TRAIL_STYLES.ember.pure = true;
+// A style marked `static` is covered in TV snow (src/render/static.js).
+TRAIL_STYLES.pulse.static = true;
 // A style marked `sparks` throws a stream of them behind the bike (src/render/sparks.js).
 TRAIL_STYLES.ember.sparks = true;
 

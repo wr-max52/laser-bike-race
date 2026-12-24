@@ -68,3 +68,34 @@ test('a hop glows in the colors of the wall the bike wears', async () => {
     assert.ok(seen.r > 0.999 && seen.b < 0.25, `Ember hop is fire at ${s} m`);
   }
 });
+
+test('embers are small, rise off the deck and burn out; a bump still throws full-size chips', async () => {
+  const { Sparks } = await import('../src/render/sparks.js');
+  const { FX, BUMP } = await import('../src/config.js');
+  const at = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), back = new THREE.Vector3(0, 0, 1);
+  const sparks = new Sparks(new THREE.Group());
+  sparks.emit('bike', 1, at, up, back);
+  const n = FX.SPARKS.RATE, sizes = [...sparks.grain.slice(0, n)].map((g) => g * FX.SPARKS.SIZE);
+  assert.ok(Math.max(...sizes) <= FX.SPARKS.FIRE.SIZE[1] + 1e-6 && Math.max(...sizes) < FX.SPARKS.SIZE, 'every ember is smaller than a chip');
+  assert.ok(Math.max(...sizes) > 1.5 * Math.min(...sizes), 'and they come in mixed sizes');
+  const mean = () => { let y = 0; for (let i = 0; i < n; i++) y += sparks.pos[i * 3 + 1] / n; return y; };
+  const from = mean();
+  for (let i = 0; i < 15; i++) sparks.update(1 / 60);
+  assert.ok(mean() > from + 0.4, `they rise (${from} to ${mean()})`);
+  for (let i = 0; i < 60; i++) sparks.update(1 / 60);
+  assert.equal(sparks.points.visible, false, 'all burnt out');
+  const first = sparks.next;
+  sparks.emit('rub', BUMP.SPARKS.COUNT, at, up, back, 0, 1, BUMP.SPARKS);
+  assert.ok(sparks.grain[first] === 1 && sparks.soft[first] === 0);
+});
+
+test('TV static hooks into the wall shader of the three.js in use', async () => {
+  const { addStatic } = await import('../src/render/static.js');
+  const material = new THREE.MeshBasicMaterial({ vertexColors: true });
+  addStatic(material);
+  const { basic } = THREE.ShaderLib;
+  const shader = { uniforms: {}, vertexShader: basic.vertexShader, fragmentShader: basic.fragmentShader };
+  material.onBeforeCompile(shader);
+  assert.ok(shader.vertexShader.includes('vSpot = spot;') && shader.fragmentShader.includes('uStatic > 0.0'));
+  assert.ok(shader.uniforms.uTime && TRAIL_STYLES.pulse.static, 'Pulse wears it');
+});

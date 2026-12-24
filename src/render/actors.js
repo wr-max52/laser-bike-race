@@ -160,7 +160,7 @@ export class Actors {
     this.powerups.update(race, time, dtFrame);
 
     this.sparks.update(dtFrame);
-    this.wreckage.update(race, dtFrame);
+    this.wreckage.update(race, dtFrame, view);
     for (const bump of this.wreckage.bumps) this.explode(bump.at, bump.color, quat, 'bump');
 
     this.blasts.update(dtFrame);

@@ -17,7 +17,7 @@ export function newPiece({ s, x, y, vs = 0, vx = 0, vy = 0, spin = [0, 0, 0], ha
 }
 
 // A cheap repeatable random number from 0 to 1, so a throw plays out the same each time.
-function rand(p) {
+export function rand(p) {
   p.seed = (Math.imul(p.seed, 1664525) + 1013904223) >>> 0;
   return p.seed / 4294967296;
 }

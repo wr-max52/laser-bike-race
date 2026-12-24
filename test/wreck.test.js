@@ -6,8 +6,8 @@ import * as THREE from 'three';
 import { createRace } from '../src/sim/race.js';
 import { makeBike } from '../src/render/bike.js';
 import { Wreckage } from '../src/render/wreckage.js';
-import { worstGap, qmul, qinv } from '../src/render/ragdoll.js';
-import { COLORS, WRECKS } from '../src/config.js';
+import { worstGap, eachPoint, launch, qmul, qinv } from '../src/render/ragdoll.js';
+import { COLORS, WRECKS, TRAIL } from '../src/config.js';
 
 // Wreck a bike at `th` around the pipe (`h` meters past the lip if it was in the air
 // there) and say how far apart rider and machine are after `seconds`.
@@ -133,4 +133,112 @@ test('the fall is much the same at any frame rate, slow motion included', () => 
   const end = (fps) => ride(COLORS[0].hex, { seconds: 0.8, fps }, () => {}).doll.com;
   const a = end(60), b = end(215);
   assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 0.6, `${a} and ${b}`);
+});
+
+// ---------- Meeting the race ----------
+// Throw a rider at `x0` meters across the deck beside a laser wall of bike `owner`
+// running along `line(s)`, going sideways at `vx`, and call `each` every frame.
+function beside({ x0, prevX = x0, line, vx, t, owner = 1, low = false, seconds = 3 }, each) {
+  const race = createRace({ seed: 7, racers: [{ id: 'a' }, { id: 'b' }] });
+  race.t = t;
+  const [b] = race.bikes, R = race.R, other = race.bikes[1];
+  other.alive = false; // its wall stands on by itself
+  for (let s = 560; s < 900; s += 3) race.bikes[owner].trail.push({ s, x: line(s), t, gap: false });
+  Object.assign(b, { s: 600, prevS: 599, th: x0 / R, prevTh: prevX / R, om: vx / R, v: 55, alive: false });
+  const wreckage = new Wreckage(new THREE.Group());
+  wreckage.throw(race, b, { s: b.s, th: b.th, hop: 0 }, makeBike(COLORS[0].hex, { loose: true }));
+  const part = wreckage.focus('a').parts[1];
+  // A blast throws a rider up over most walls. Keep this one down where the wall is.
+  if (low) launch(part.doll, [vx, 1, -30], part.piece.w);
+  for (let i = 0; i < seconds * 60 && !part.free; i++) {
+    wreckage.update(race, 1 / 60);
+    each(part, i / 60, race, wreckage);
+  }
+  return part;
+}
+// The furthest any part has got through the wall, on a body that is not clear over it.
+function through({ doll }, R, line, side) {
+  let worst = -Infinity, lowest = Infinity;
+  eachPoint(doll, R, (x, y, z, r) => {
+    worst = Math.max(worst, (line(doll.s0 - z) - x) * side);
+    lowest = Math.min(lowest, y - r);
+  });
+  return lowest > TRAIL.HEIGHT ? null : worst;
+}
+
+test("a thrown rider never goes through a rival's laser wall", () => {
+  const lines = [() => 0, (s) => (s - 600) * 0.15, (s) => 2 * Math.sin((s - 600) / 9)];
+  let met = 0;
+  for (const line of lines) for (const side of [-1, 1]) for (let i = 0; i < 8; i++) {
+    let over = false;
+    beside({ x0: line(600) + side * 1.4, line, vx: -side * 25, t: 9 + i * 1.37, low: i % 4 > 0 }, (part, at, race) => {
+      const deep = through(part, race.R, line, side);
+      if (deep === null) over = true; // up and over the top is allowed
+      if (over) return;
+      if (deep > -0.3) met++;
+      assert.ok(deep < 0.05, `${deep} m through at ${at} s`);
+      assert.ok(worstGap(part.doll) < 0.12, `a joint came ${worstGap(part.doll)} m apart`);
+    });
+  }
+  assert.ok(met > 50, `the wall was hardly touched (${met} frames)`);
+});
+
+test('a rider who wrecks on a wall, even just past it, ends up on the side they came from', () => {
+  for (const side of [-1, 1]) for (let i = 0; i < 8; i++) {
+    let over = false;
+    beside({ x0: -side * 0.2, prevX: side * 0.4, line: () => 0, vx: -side * 12, t: 9 + i * 1.37, low: i % 2 > 0 }, (part, at, race) => {
+      const deep = through(part, race.R, () => 0, side);
+      if (deep === null) over = true;
+      if (!over && at > 0.4) assert.ok(deep < 0.05, `${deep} m through at ${at} s`);
+    });
+  }
+});
+
+test("a rider's own wall does not stop them", () => {
+  let crossed = false;
+  for (let i = 0; i < 3; i++) beside({ x0: 1.4, line: () => 0, vx: -25, t: 9 + i, owner: 0, low: true }, (part, at, race) => {
+    if (through(part, race.R, () => 0, 1) > 0.5) crossed = true;
+  });
+  assert.ok(crossed);
+});
+
+// Let a rider come to rest, then ride a bike at them, `off` meters to one side.
+function rideInto(off, hop = 0) {
+  const race = createRace({ seed: 7, racers: [{ id: 'a' }, { id: 'b' }] });
+  race.t = 9;
+  const [a, b] = race.bikes, R = race.R;
+  Object.assign(a, { s: 600, prevS: 599, th: 0.1, prevTh: 0.1, v: 55, alive: false });
+  b.s = b.prevS = 100;
+  const wreckage = new Wreckage(new THREE.Group());
+  wreckage.throw(race, a, { s: 600, th: 0.1, hop: 0 }, makeBike(COLORS[0].hex, { loose: true }));
+  const wreck = wreckage.focus('a'), part = wreck.parts[1];
+  for (let i = 0; i < 9 * 60 && !part.piece.rest; i++) wreckage.update(race, 1 / 60);
+  assert.ok(part.piece.rest, 'lying still');
+  const from = part.piece.s;
+  Object.assign(b, { s: from - 30, th: (part.piece.x + off) / R, v: 60, hop });
+  const before = { ...b };
+  let top = 0, hits = 0, rested = false;
+  for (let i = 0; i < 10 * 60; i++) {
+    b.s += b.v / 60; before.s = b.s;
+    wreckage.update(race, 1 / 60);
+    hits += wreckage.bumps.filter((p) => p.hit > 30).length;
+    top = Math.max(top, part.piece.y);
+    if (part.piece.rest && b.s > from + 50) rested = true;
+  }
+  assert.deepEqual({ ...b }, before, 'the bike feels nothing');
+  return { top, hits, moved: part.piece.s - from, rested, off: !!part.free };
+}
+
+test('a living bike sends a body lying on the deck flying again', () => {
+  for (const off of [-0.3, 0, 0.3]) {
+    const got = rideInto(off);
+    assert.equal(got.hits, 1, 'hit once, not again and again');
+    assert.ok(got.top > 1.5, `only ${got.top} m up`);
+    assert.ok(got.moved > 15, `only ${got.moved} m on`);
+    assert.ok(got.rested || got.off, 'and comes to rest again');
+  }
+});
+
+test('a bike that passes to one side, or hops over, leaves the body alone', () => {
+  for (const got of [rideInto(4), rideInto(0, 2)]) assert.deepEqual([got.hits, got.moved], [0, 0]);
 });

@@ -476,8 +476,8 @@ export const LOOK = {
     STICK: 0.12,           // how much further off a thing must get to lose detail than to get it back
     BIKE: [0.03, 0.07, 0.15], // bikes and riders: meters from point to point in each lighter version
     TRACK: 0.15,           // the road and the hull,
-    FRAME: 0.3,            // and the rails, ribs, gates and signs
-    BLOCK: 0.15,           // roadblocks
+    FRAME: [0.1, 0.3],     // and the rails, ribs, gates and signs
+    BLOCK: [0.15],          // roadblocks
     PROPS: 0.6,            // scenery beside the track
   },
   // The light that follows the camera, so a bike is never black, whichever way up it is.

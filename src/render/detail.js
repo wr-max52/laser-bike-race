@@ -9,6 +9,11 @@ import { LOOK } from '../config.js';
 
 const D = LOOK.DETAIL;
 
+// What is drawn first among solid things. Bikes stand in front of the road and the road in
+// front of the scenery, and what is hidden behind something already drawn costs nothing. The
+// rest of the solid scene has 0, and the sky, behind everything, comes last (sky.js).
+export const ORDER = { BIKE: -2, TRACK: -1 };
+
 // ---------- How far is far ----------
 // Set by the quality step (`setDetail`): how many pixels may be missing.
 let slack = D.PIXELS;
@@ -104,6 +109,7 @@ const known = new Map();
 export function lightenBike(model, loose = false) {
   let part = 0;
   model.root.traverse((o) => {
+    if (o.isMesh && !o.material.transparent) o.renderOrder = ORDER.BIKE;
     if (o.name !== 'lit' || !o.geometry.index) return;
     const key = `${model.design}|${loose}|${part++}`, count = o.geometry.index.count;
     let lists = known.get(key);

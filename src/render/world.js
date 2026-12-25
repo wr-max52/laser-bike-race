@@ -12,7 +12,7 @@ import { neon, disposeMaterial } from './materials.js';
 import { roadMaterial, wear } from './decks.js';
 import { sweep, hoop, block, structure, hullMaterial } from './trackkit.js';
 import { roadblock, blockMaterial, BLOCK_SHEET } from './blocks.js';
-import { lighter, addLevels, pickLevel } from './detail.js';
+import { lighter, addLevels, pickLevel, ORDER } from './detail.js';
 import { mulberry32 } from '../sim/rng.js';
 import { blockShift } from '../sim/race.js';
 
@@ -106,8 +106,27 @@ function pipeGeometry(track, tints, i0, i1, [across, along] = [8, 7]) {
     const next = Math.min(rows - 1, i + 2), a = i * stride + cols[k], b = i * stride + cols[k + 1], d = next * stride + cols[k], e = next * stride + cols[k + 1];
     far.push(a, d, b, b, d, e);
   }
-  return addLevels(g, [{ cell: LOOK.DETAIL.TRACK, index: far }]);
+  addLevels(g, [{ cell: LOOK.DETAIL.TRACK, index: far }]);
+  // Some places all over it, and the way out of the pipe at each: see pickSide.
+  const faces = [];
+  for (let i = 0; i < rows; i += 4) for (let j = 0; j < stride; j += WIDE) {
+    const k = (i * stride + j) * 3, x = nor[k], y = nor[k + 1], z = nor[k + 2];
+    faces.push(x, y, z, x * pos[k] + y * pos[k + 1] + z * pos[k + 2]);
+  }
+  g.userData.faces = new Float32Array(faces);
+  return g;
 }
+// The road and the hull are the two sides of one sheet. For a mesh's onBeforeRender: leaves
+// out the one that is turned away from the camera all over, as the hull is while you ride
+// inside it. `out` is 1 for the hull and -1 for the road.
+const eye = new THREE.Vector3();
+const pickSide = (out) => function (renderer, scene, camera, geometry) {
+  pickLevel.call(this, renderer, scene, camera, geometry);
+  eye.setFromMatrixPosition(camera.matrixWorld);
+  const { faces } = geometry.userData;
+  for (let i = 0; i < faces.length; i += 4) if ((faces[i] * eye.x + faces[i + 1] * eye.y + faces[i + 2] * eye.z - faces[i + 3]) * out > -0.7) return;
+  geometry.setDrawRange(0, 0);
+};
 
 // The places a rail along the track passes through, for `sweep`: at angle `th`, x points
 // off the edge of the deck and y into the pipe. `off` is 1 when "off the edge" is up the
@@ -237,12 +256,15 @@ const ARCH_LIGHT = lights([[1.44, 0.6], [0.98, 0.46]], [[0.98, -0.46], [1.44, -0
 
 // Many shapes as one mesh, with the lighter version of each for when it is far away. A shape
 // that is used over and over brings its own (`light`), worked out once.
-const light = (geo, cell = LOOK.DETAIL.FRAME) => { geo.userData.light = lighter(geo, cell, false); return geo; };
-function merged(list, cell) {
-  const far = [];
-  let from = 0;
-  for (const g of list) { for (const i of g.userData.light ?? lighter(g, cell, false)) far.push(i + from); from += g.attributes.position.count; }
-  return addLevels(mergeGeometries(list), [{ cell, index: far }]);
+const light = (geo, cells = LOOK.DETAIL.FRAME) => { geo.userData.lighter = cells.map((cell) => lighter(geo, cell, false)); return geo; };
+function merged(list, cells) {
+  const all = list.map((g) => g.userData.lighter ?? light(g, cells).userData.lighter);
+  return addLevels(mergeGeometries(list), cells.map((cell, n) => {
+    const index = [];
+    let from = 0;
+    list.forEach((g, k) => { for (const i of all[k][n]) index.push(i + from); from += g.attributes.position.count; });
+    return { cell, index };
+  }));
 }
 
 // The track is built in stretches this many samples long. Stretches further away than
@@ -349,10 +371,12 @@ export class World {
     for (const c of chunks) {
       if (!c) continue;
       const pipeGeo = pipeGeometry(track, theme.pipe, c.i0, c.i1, theme.deckTile);
-      for (const mat of [deckMat, hullMat]) {
+      for (const [mat, out] of [[deckMat, -1], [hullMat, 1]]) {
         const pipe = new THREE.Mesh(pipeGeo, mat);
         pipe.userData.wide = c.radius; // from its near end, not its middle
-        pipe.onBeforeRender = pickLevel;
+        pipe.onBeforeRender = pickSide(out);
+        // It hides most of what is behind it, so it goes first.
+        pipe.renderOrder = ORDER.TRACK;
         c.group.add(pipe);
       }
       for (const th of [track.thMax, -track.thMax]) {
@@ -615,10 +639,10 @@ export class World {
     for (const c of chunks) {
       if (!c) continue;
       const { FRAME, BLOCK } = LOOK.DETAIL;
-      for (const [list, mat, into, cell] of [[c.glow, glowMat, c.group], [c.frame, frameMat, c.group, FRAME], [c.blockMain, blockMat, c.blocks, BLOCK], [c.blockGlow, glowMat, c.blocks]]) {
+      for (const [list, mat, into, cells] of [[c.glow, glowMat, c.group], [c.frame, frameMat, c.group, FRAME], [c.blockMain, blockMat, c.blocks, BLOCK], [c.blockGlow, glowMat, c.blocks]]) {
         if (!list?.length) continue;
-        const mesh = new THREE.Mesh(cell ? merged(list, cell) : mergeGeometries(list), mat);
-        if (cell) { mesh.userData.wide = c.radius; mesh.onBeforeRender = pickLevel; }
+        const mesh = new THREE.Mesh(cells ? merged(list, cells) : mergeGeometries(list), mat);
+        if (cells) { mesh.userData.wide = c.radius; mesh.onBeforeRender = pickLevel; }
         into.add(mesh);
         for (const geo of list) geo.dispose();
       }

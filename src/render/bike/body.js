@@ -389,6 +389,18 @@ export function riderMaterial(mats, dress) {
 }
 function riderShader(shader) {
   this.userData.weld.call(this, shader);
+  // Each point hangs on two bones at most, where three allows for four: half the reading.
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <skinbase_vertex>', `#ifdef USE_SKINNING
+      mat4 pull = getBoneMatrix(skinIndex.x) * skinWeight.x;
+      if (skinWeight.y > 0.0) pull += getBoneMatrix(skinIndex.y) * skinWeight.y;
+    #endif`)
+    .replace('#include <skinnormal_vertex>', `#ifdef USE_SKINNING
+      objectNormal = mat3(pull) * objectNormal;
+    #endif`)
+    .replace('#include <skinning_vertex>', `#ifdef USE_SKINNING
+      transformed = (pull * vec4(transformed, 1.0)).xyz;
+    #endif`);
   shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 uRim;').replace('#include <opaque_fragment>', `
     float brink = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
     outgoingLight += (diffuseColor.rgb * uRim.x + uRim.y) * brink * brink * brink;

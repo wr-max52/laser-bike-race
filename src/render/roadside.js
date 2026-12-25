@@ -90,9 +90,12 @@ export function weld(items, material, far) {
     if (here.distanceToSquared(last) < STEP ** 2 && gaze.dot(looked) > still && Math.abs(lean / zoom - 1) < TURN / 2 && fine > detail * 0.8 && fine < detail * 1.25) return;
     last.copy(here); looked.copy(gaze); zoom = lean; detail = fine;
     view.setFromProjectionMatrix(lens.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    // Nearest first, so that what a tower hides is not worked out and then painted over.
+    for (const p of spans) p.away = (p.x - here.x) ** 2 + (p.z - here.z) ** 2 + (p.column ? 0 : (p.y - here.y) ** 2);
+    spans.sort((a, b) => a.away - b.away);
     let n = 0;
     for (const p of spans) {
-      const reach = far * END + p.r + STEP, dx = p.x - here.x, dz = p.z - here.z, dy = p.column ? 0 : p.y - here.y, d2 = dx * dx + dy * dy + dz * dz;
+      const reach = far * END + p.r + STEP, d2 = p.away;
       if (d2 > reach * reach) continue;
       if (!inView(p, far, spare)) continue;
       const small = d2 > fine * fine, from = small ? p.lightFrom : p.from, count = small ? p.lightCount : p.count;
@@ -367,20 +370,36 @@ function spire(radius, x, y, z, r) {
   for (let k = 0; k < 6; k++) spots.push([1, k]);
   for (let k = 0; k < 12; k++) if (r() < 0.55) spots.push([2, k]);
   const cold = rgb('#8f97b0'), warm = rgb('#b8583a', 0.8), hot = rgb('#ff4a10', 1.5);
-  for (const [ringNo, k] of spots) {
+  const columns = spots.map(([ringNo, k]) => {
     const a = turn + (ringNo === 2 ? k * Math.PI / 6 : k * Math.PI / 3), d = ringNo * col * (ringNo === 2 && k % 2 ? 1.5 : 1.732);
-    const px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, top = tops + crown * (1 - ringNo * 0.42) * (0.75 + 0.5 * r()) - (ringNo === 2 ? range(r, 0, 60) : 0);
+    const top = tops + crown * (1 - ringNo * 0.42) * (0.75 + 0.5 * r()) - (ringNo === 2 ? range(r, 0, 60) : 0);
+    return { px: x + Math.cos(a) * d, pz: z + Math.sin(a) * d, top, u: r(), tint: 0.8 + r() * 0.4, tilt: (r() - 0.5) * 0.5 };
+  });
+  for (const { px, pz, top, u, tint, tilt } of columns) {
     // Each stands on its own a little way up, then all are lost in the glow below.
     const rows = [[top - DEPTH, 1, hot], [top - 260, 1, warm], [top - 95, 1, cold], [top - 0.14 * col * 4, 0.985, cold], [top, 0.8, cold]];
     const c6 = (i, f) => { const b = turn + Math.PI / 6 + (i * Math.PI) / 3; return [px + Math.cos(b) * col * f, pz + Math.sin(b) * col * f]; };
-    const u = r(), tint = 0.8 + r() * 0.4, tilt = (r() - 0.5) * 0.5, up = (i, yy, j) => (j < 3 ? yy : yy + tilt * Math.cos((i * Math.PI) / 3) * col);
-    for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < 6; i++) {
-      const [y0, f0, c0] = rows[j], [y1, f1, c1] = rows[j + 1], p = c6(i, f0), q = c6(i + 1, f0), p1 = c6(i, f1), q1 = c6(i + 1, f1), u0 = u + i * 0.13, mul = (c) => c.map((v) => v * tint);
-      s.face([[q[0], up(i + 1, y0, j), q[1]], [p[0], up(i, y0, j), p[1]], [p1[0], up(i, y1, j + 1), p1[1]], [q1[0], up(i + 1, y1, j + 1), q1[1]]], [[u0 + 0.13, y0 / 40], [u0, y0 / 40], [u0, y1 / 40], [u0 + 0.13, y1 / 40]], [mul(c0), mul(c0), mul(c1), mul(c1)]);
+    const up = (i, yy, j) => (j < 3 ? yy : yy + tilt * Math.cos((i * Math.PI) / 3) * col), mul = (c) => c.map((v) => v * tint);
+    for (let i = 0; i < 6; i++) {
+      // Two that stand side by side hide each other's faces, up to just under the lower top.
+      const out = turn + ((i + 1) * Math.PI) / 3, nx = px + Math.cos(out) * col * 1.732, nz = pz + Math.sin(out) * col * 1.732;
+      const by = columns.find((c) => Math.hypot(c.px - nx, c.pz - nz) < col * 0.1), hidden = by ? by.top - col : -Infinity;
+      for (let j = 0; j < rows.length - 1; j++) {
+        let [y0, f0, c0] = rows[j];
+        const [y1, f1, c1] = rows[j + 1];
+        if (y1 <= hidden) continue;
+        if (y0 < hidden) { const t = (hidden - y0) / (y1 - y0); c0 = c0.map((v, k) => v + (c1[k] - v) * t); f0 += (f1 - f0) * t; y0 = hidden; }
+        const p = c6(i, f0), q = c6(i + 1, f0), p1 = c6(i, f1), q1 = c6(i + 1, f1), u0 = u + i * 0.13;
+        s.face([[q[0], up(i + 1, y0, j), q[1]], [p[0], up(i, y0, j), p[1]], [p1[0], up(i, y1, j + 1), p1[1]], [q1[0], up(i + 1, y1, j + 1), q1[1]]], [[u0 + 0.13, y0 / 40], [u0, y0 / 40], [u0, y1 / 40], [u0 + 0.13, y1 / 40]], [mul(c0), mul(c0), mul(c1), mul(c1)]);
+      }
     }
     s.face([5, 4, 3, 2, 1, 0].map((i) => { const p = c6(i, 0.8); return [p[0], up(i, top, 4), p[1]]; }), [0, 1, 2, 3, 4, 5].map((i) => [0.1 * Math.cos(i), 0.1 * Math.sin(i)]), [cold.map((v) => v * 1.25)]);
   }
-  return [s.done()];
+  // The outer columns are drawn first, since they hide most of the inner ones.
+  const geo = s.done(), ix = geo.index.array, out = ix.slice();
+  for (let i = 0; i < ix.length; i += 3) out.set(ix.subarray(i, i + 3), ix.length - 3 - i);
+  geo.setIndex(new THREE.BufferAttribute(out, 1));
+  return [geo];
 }
 
 // ---------- Veil: starglass ----------

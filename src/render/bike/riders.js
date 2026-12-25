@@ -120,9 +120,9 @@ export const GEAR = {
     F.pair('tongue', cord([[0, -0.06, -0.39], [0.02, -0.055, -0.44], [0.05, -0.07, -0.49]], 0.008, 0.002, { sides: 4, n: 3 }), P.red, hd);
     // Fangs, nostrils, slit eyes under heavy brows.
     F.pair('head', cord([[0.062, -0.02, -0.235], [0.064, -0.08, -0.25], [0.06, -0.135, -0.225]], 0.02, 0.002, { sides: 6, n: 4 }), P.bone, hd);
-    F.pair('head', patch(H, { u: [0.83, 0.905], v: [0.58, 0.72], nu: 5, nv: 4, lift: 0.004, rim: 0.012, puff: 0.012 }), P.neon, hd);
-    F.pair('head', strip(H, [[0.868, 0.59], [0.866, 0.71]], 0.012, 0.022, 3), P.black, hd);
-    F.pair('head', patch(H, { u: [0.8, 0.95], v: [0.71, 0.8], nu: 6, nv: 3, lift: 0.024, rim: 0.012 }), P.trim, hd);
+    F.pair('head', patch(H, { u: [0.83, 0.905], v: [0.57, 0.71], nu: 6, nv: 4, lift: 0.01, rim: 0.012, puff: 0.012 }), P.neon, hd);
+    F.pair('head', strip(H, [[0.868, 0.59], [0.866, 0.7]], 0.012, 0.03, 3), P.black, hd);
+    F.pair('head', patch(H, { u: [0.8, 0.95], v: [0.69, 0.8], nu: 6, nv: 4, lift: 0.016, rim: 0.014, puff: 0.01 }), P.trim, hd);
     F.pair('head', ball(0.011, 0.04, 0.045, -0.292, 1, 0.8, 1, 6, 4), P.black, hd);
     // The hood: a cupped fan each side of the neck, ribbed and with an eye-spot on its back.
     F.bonePair('hood', 'head', hd.at(0.04, 0, 0.12));
@@ -134,7 +134,7 @@ export const GEAR = {
     for (let i = 0; i <= 8; i++) { const a = (i / 8) * TAU; spot.push([0.795 + 0.035 * Math.cos(a), 0.46 + 0.08 * Math.sin(a)]); }
     F.pair('hood', strip(hood, spot, 0.022, 0.008, 12), P.neon, hd);
     F.pair('hood', strip(hood, [[0.7, 0.2], [0.72, 0.5], [0.73, 0.85]], 0.03, 0.008, 6), P.trim, hd);
-    F.add('head', leaf([[0, 0.2, 0.1], [0, 0.03, 0.185], [0, -0.2, 0.235]], [0.03, 0.05, 0.045, 0.02], 0.024, [1, 0, 0], { nu: 6, nv: 5 }), P.armor, hd);
+    F.add('head', leaf([[0, 0.2, 0.1], [0, 0.03, 0.185], [0, -0.2, 0.235]], [0.05, 0.055, 0.045, 0.02], 0.024, [1, 0, 0], { nu: 6, nv: 5 }), P.armor, hd);
     // Scales down the spine, each lapped over the next, with a stud of light.
     for (let i = 0; i < 6; i++) {
       const y = len * (0.02 + i * 0.165), w = 0.085 + 0.016 * i;
@@ -241,14 +241,14 @@ export const GEAR = {
     F.pair('head', cord([[0.11, -0.16, -0.17], [0.2, -0.22, -0.08], [0.21, -0.22, 0.1], [0.14, -0.2, 0.24]], 0.03, 0.03, { sides: 7, n: 8 }), P.sole, hd);
     // Shoulders: a great dome each, a lit slot, three spikes.
     const D = globe(0.17, 0.13, 0.21, (q, d) => { if (d[0] < 0) q[0] *= 0.7; }, [tw / 2 + 0.05, len - 0.02, 0.02]);
-    F.pair('chest', patch(D, { v: [0.42, 1], nu: 16, nv: 6, lift: 0 }), P.armor, t);
-    F.pair('chest', patch(D, { v: [0.36, 0.48], nu: 16, nv: 3, lift: 0.014, rim: 0.015 }), P.steel, t);
+    F.pair('chest', patch(D, { v: [0.42, 1], nu: 14, nv: 5 }), P.armor, t);
+    F.pair('chest', patch(D, { v: [0.36, 0.48], nu: 14, nv: 2, lift: 0.014, rim: 0.015 }), P.steel, t);
     F.pair('chest', strip(D, [[0.12, 0.57], [0.25, 0.6], [0.38, 0.57]], 0.026, 0.01, 6), P.neon, t);
-    for (const [u, v] of [[0.02, 0.7], [0.14, 0.72], [0.88, 0.72]]) { const a = D.at(u, v, -0.01, [0, 0, 0]), b = D.at(u, v, 0.115, [0, 0, 0]); F.pair('chest', cone(0.036, a, b, 8), P.metal, t); F.pair('chest', cord([D.at(u, v, 0, [0, 0, 0]), D.at(u, v, 0.02, [0, 0, 0])], 0.048, 0.044, { sides: 8, n: 1 }), P.steel, t); }
+    for (const [u, v] of [[0.02, 0.7], [0.14, 0.72], [0.88, 0.72]]) { const a = D.at(u, v, -0.01, [0, 0, 0]), b = D.at(u, v, 0.115, [0, 0, 0]); F.pair('chest', cone(0.036, a, b, 6), P.metal, t); F.pair('chest', cord([D.at(u, v, 0, [0, 0, 0]), D.at(u, v, 0.02, [0, 0, 0])], 0.048, 0.044, { sides: 6, n: 1 }), P.steel, t); }
     // Tanks on a pack, strapped down.
     F.add('chest', patch(tube([[0, len * 0.06, 0.17, 0.16, 0.07, 4], [0, len * 0.5, 0.18, 0.19, 0.08, 4], [0, len * 0.95, 0.17, 0.17, 0.07, 4]]), { nu: 14, nv: 3 }), P.hide, t);
     const tank = tube([[0.1, len * 0.02, 0.29, 0.02], [0.1, len * 0.06, 0.29, 0.07], [0.1, len * 0.16, 0.29, 0.09], [0.1, len * 0.5, 0.29, 0.092], [0.1, len * 0.84, 0.29, 0.09], [0.1, len * 0.96, 0.29, 0.068], [0.1, len * 1.0, 0.29, 0.02]]);
-    F.pair('chest', patch(tank, { nu: 14, nv: 8 }), P.metal, t);
+    F.pair('chest', patch(tank, { nu: 14, nv: 7 }), P.metal, t);
     F.pair('chest', cord([[0.1, len * 0.98, 0.29], [0.1, len * 1.1, 0.29]], 0.034, 0.03, { sides: 8, n: 1 }), P.steel, t);
     F.pair('chest', ball(0.026, 0.1, len * 1.13, 0.29, 1, 1, 1, 8, 4), P.neon, t);
     for (const f of [0.28, 0.68]) F.pair('chest', patch(tank, { v: [f, f + 0.075], nu: 14, nv: 2, lift: 0.012, rim: 0.008 }), P.trim, t);
@@ -274,8 +274,8 @@ export const GEAR = {
     F.add('head', patch(globe(0.13, 0.16, 0.15, null, [0, -0.02, 0]), { nu: 14, nv: 8 }), P.black, hd);
     const face = globe(0.125, 0.12, 0.15, (q, d) => { if (d[1] < 0) { q[0] *= 1 + 0.3 * d[1]; q[2] -= 0.02 * d[1] * d[1]; } }, [0, -0.075, -0.02]);
     F.add('head', patch(face, { u: [0.55, 0.95], v: [0.06, 0.66], nu: 12, nv: 7, lift: 0.012, rim: 0.012 }), P.armor, hd);
-    F.add('head', patch(face, { u: [0.66, 0.84], v: [0.2, 0.36], nu: 8, nv: 3, lift: 0.018, rim: 0.012 }), P.black, hd);
-    for (const u of [0.685, 0.71, 0.737, 0.763, 0.79, 0.815]) F.add('head', strip(face, [[u, 0.23], [u, 0.35]], 0.012, 0.027, 2), P.bone, hd);
+    F.add('head', patch(face, { u: [0.66, 0.84], v: [0.24, 0.43], nu: 8, nv: 4, lift: 0.024, rim: 0.012 }), P.black, hd);
+    for (const u of [0.685, 0.71, 0.737, 0.763, 0.79, 0.815]) F.add('head', strip(face, [[u, 0.28], [u, 0.4]], 0.013, 0.036, 2), P.bone, hd);
     F.pair('head', strip(face, [[0.775, 0.6], [0.825, 0.645], [0.87, 0.7]], 0.03, 0.02, 4), P.neon, hd);
     F.pair('head', strip(face, [[0.84, 0.42], [0.87, 0.5], [0.9, 0.42]], 0.016, 0.02, 4), P.trim, hd);
     // Neck guard: three flared plates, each wider and lower than the last, laced together.
@@ -347,7 +347,7 @@ export const GEAR = {
     // Ribs and a breastbone, lit from inside, and the clasp.
     for (let i = 0; i < 4; i++) F.pair('chest', strip(T, [[0.765, tv(len * (0.42 + i * 0.13))], [0.84, tv(len * (0.47 + i * 0.13))], [0.93, tv(len * (0.42 + i * 0.13))]], 0.026, 0.016, 6), i % 2 ? P.neon : P.dim, t);
     F.add('chest', strip(T, [[0.75, tv(len * 0.4)], [0.75, tv(len * 0.92)]], 0.022, 0.012, 4), P.dim, t);
-    F.add('chest', ball(0.04, 0, len * 1.0, -0.16, 1, 1.2, 0.6, 6, 4), P.neon, t);
+    F.add('chest', ball(0.036, 0, len * 0.93, -0.155, 1, 1.2, 0.6, 6, 4), P.neon, t);
     // The mantle: a high ragged collar round the neck and heavy folds on the shoulders.
     const C = tube([[0, len - 0.02, 0.01, tw / 2 + 0.05, 0.17], [0, len + 0.05, 0.02, tw / 2 - 0.02, 0.17], [0, len + 0.12, 0.04, 0.15, 0.16], [0, len + 0.2, 0.07, 0.17, 0.17]]);
     F.add('chest', patch(C, { u: [-0.17, 0.67], nu: 16, nv: 5, lift: 0.012, rim: 0.012 }), P.cloak, t);
@@ -374,9 +374,9 @@ export const GEAR = {
     const H = globe(0.15, 0.185, 0.17, (q, d) => { if (d[1] < 0) { q[0] *= 1 + 0.22 * d[1]; if (d[2] < 0) q[2] -= 0.025 * d[1] * d[1]; } if (d[2] < 0) q[2] -= 0.015 * (1 - Math.abs(d[0])); });
     F.add('head', patch(H, { nu: 20, nv: 13 }), P.pearl, hd);
     // Visor: a cross cut in the faceplate, light behind it.
-    F.add('head', patch(H, { u: [0.6, 0.9], v: [0.5, 0.57], nu: 10, nv: 2, lift: 0.004, rim: 0.008 }), P.black, hd);
+    F.add('head', patch(H, { u: [0.6, 0.9], v: [0.5, 0.57], nu: 12, nv: 2, lift: 0.009, rim: 0.008 }), P.black, hd);
     F.add('head', patch(H, { u: [0.735, 0.765], v: [0.2, 0.54], nu: 3, nv: 5, lift: 0.004, rim: 0.008 }), P.black, hd);
-    F.pair('head', strip(H, [[0.77, 0.53], [0.88, 0.535]], 0.016, 0.011, 4), P.neon, hd);
+    F.pair('head', strip(H, [[0.77, 0.535], [0.88, 0.535]], 0.016, 0.017, 6), P.neon, hd);
     F.add('head', patch(H, { u: [0.52, 0.98], v: [0.585, 0.66], nu: 12, nv: 2, lift: 0.018, rim: 0.012 }), P.armor, hd);
     F.add('head', patch(H, { u: [0.02, 0.48], v: [0.6, 0.65], nu: 12, nv: 2, lift: 0.012, rim: 0.01 }), P.armor, hd);
     F.add('head', patch(H, { v: [0.06, 0.15], nu: 14, nv: 2, lift: 0.014, rim: 0.012 }), P.armor, hd);
@@ -393,9 +393,9 @@ export const GEAR = {
     for (let i = 0; i < 4; i++) F.pair('head', leaf([[0.15, 0.03 + i * 0.03, -0.07], [0.195, 0.07 + i * 0.05, 0.07], [0.2 - i * 0.004, 0.1 + i * 0.075, 0.24 - i * 0.03]], [0.026, 0.036, 0.004], 0.01, [0.1, 1, -0.5], { nu: 6, nv: 5 }), i === 3 ? P.armor : P.pearl, hd);
     // Shoulder plates, three deep, and a breastplate.
     [[0.125, 0.09, 0.15, 0.02, 0.01], [0.105, 0.08, 0.135, 0.065, -0.055], [0.09, 0.07, 0.12, 0.09, -0.115]].forEach(([x, y, z, dx, dy], i) =>
-      F.pair('chest', patch(globe(x, y, z, null, [tw / 2 + dx, len + dy, 0.01]), { u: [-0.3, 0.3], v: [0.42, 1], nu: 10, nv: 4, lift: 0.004 }), i % 2 ? P.pearl : P.armor, t));
+      F.pair('chest', patch(globe(x, y, z, null, [tw / 2 + dx, len + dy, 0.01]), { u: [-0.4, 0.4], v: [0.42, 1], nu: 12, nv: 4, lift: 0.004 }), i % 2 ? P.pearl : P.armor, t));
     F.add('chest', patch(T, { u: [0.57, 0.93], v: [tv(len * 0.45), tv(len * 1.0)], nu: 10, nv: 5, lift: 0.022, rim: 0.022, puff: 0.014 }), P.pearl, t);
-    F.add('chest', patch(T, { u: (q) => [0.75 - 0.04 * q, 0.75 + 0.04 * q], v: [tv(len * 0.45), tv(len * 0.95)], nu: 4, nv: 3, lift: 0.042, rim: 0.01 }), P.armor, t);
+    F.add('chest', patch(T, { u: (q) => [0.75 - 0.04 * q, 0.75 + 0.04 * q], v: [tv(len * 0.45), tv(len * 0.95)], nu: 4, nv: 5, lift: 0.048, rim: 0.01 }), P.armor, t);
     F.add(['hips', 'chest'], patch(T, { u: (q) => [0.25 - 0.1 - 0.05 * q, 0.25 + 0.1 + 0.05 * q], v: [tv(len * 0.12), tv(len * 0.98)], nu: 8, nv: 6, lift: 0.02, rim: 0.022 }), P.pearl, t);
     F.add(['hips', 'chest'], strip(T, [[0.25, tv(len * 0.12)], [0.25, tv(len * 0.5)], [0.25, tv(len * 0.9)]], 0.05, 0.04, 6), P.armor, t);
     F.add('chest', ball(0.05, 0, len * 0.74, 0.175, 1, 1, 0.5, 10, 5), P.armor, t);
@@ -409,7 +409,7 @@ export const GEAR = {
     F.pair('plumea', cord([bend, [0.38, len * 1.36, 0.48], tip], 0.032, 0.01, { sides: 8, n: 5 }), P.armor, t);
     const feather = (bone, from, dir, long, wide, p, lift = 0) => {
       const to = (f, sag) => [from[0] + dir[0] * long * f + lift, from[1] + dir[1] * long * f - sag, from[2] + dir[2] * long * f];
-      F.pair(bone, leaf([to(0, 0), to(0.5, 0.0), to(1, 0.05)], [wide * 0.5, wide, wide * 1.15, wide, 0.012], 0.01, bone === 'plume' ? [0.21, 0.13, 0.19] : [0.14, 0.1, 0.26], { nu: 4, nv: 5 }), p, t);
+      F.pair(bone, leaf([to(0, 0), to(0.5, 0.0), to(1, 0.05)], [wide * 0.5, wide, wide * 1.15, wide, 0.012], 0.01, bone === 'plume' ? [0.21, 0.13, 0.19] : [0.14, 0.1, 0.26], { nu: 4, nv: long > 0.3 ? 4 : 3 }), p, t);
     };
     const way = (a, out) => { const y = Math.sin(a), z = Math.cos(a), n = Math.hypot(y, z, out); return [out / n, y / n, z / n]; };
     for (let i = 0; i < 6; i++) { const f = i / 5, from = [0, 1, 2].map((q) => tip[q] + (bend[q] - tip[q]) * f); feather('plumea', from, way(0.62 - f * 0.95, 0.42 - 0.1 * f), 0.52 - 0.02 * i, 0.05, i ? P.pearl : P.armor); }
@@ -506,7 +506,7 @@ function shape(k, design) {
   F.add(trunk, patch(T, { u: [0.6, 0.9], nu: 6, nv: 9 }), P.suit, t);
   F.pair(trunk, patch(T, { u: [-0.1, 0.1], nu: 3, nv: 9 }), P.hide, t);
   F.pair('hips', ball(0.1 * D, w * 0.26, -0.015, 0.032, 1, 1.05, 1, 8, 5), P.suit, t);
-  F.add('hips', patch(T, { u: [0.12, 0.38], v: [tv(-0.085), tv(0.03)], nu: 7, nv: 3, lift: 0.024, rim: 0.03, puff: 0.012 }), P.hide, t);
+  F.add('hips', patch(T, { u: [0.12, 0.38], v: [tv(-0.085), tv(0.03)], nu: 7, nv: 4, lift: 0.034, rim: 0.025, puff: 0.012 }), P.hide, t);
   F.pair(trunk, strip(T, [[0.1, tv(0.06)], [0.105, tv(len * 0.5)], [0.1, tv(len * 0.95)]], 0.012, 0.005, 8), P.trim, t);
   F.add('hips', patch(T, { v: [tv(0.0), tv(0.075)], nu: 14, nv: 2, lift: 0.014, rim: 0.012 }), P.hide, t);
   F.add('hips', patch(T, { u: [0.7, 0.8], v: [tv(0.0), tv(0.075)], nu: 4, nv: 2, lift: 0.024, rim: 0.01 }), P.metal, t);

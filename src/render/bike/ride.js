@@ -106,6 +106,10 @@ function solve(L) {
   carry(a.J, L.root, a.rest);
   D[0] = goal[0] - a.J[0]; D[1] = goal[1] - a.J[1]; D[2] = goal[2] - a.J[2];
   const far = norm(D), d = clamp(far, Math.abs(l1 - l2) + 0.01, (l1 + l2) * 0.999);
+  // At full stretch the shoulder itself comes forward, as a real one does, rather than the
+  // hand leaving the grip.
+  const short = clamp(far - d, 0, 0.09);
+  for (let k = 0; k < 3; k++) a.J[k] += D[k] * short;
   // The way it bends turns with the trunk a little, and never runs along the limb itself.
   const h = L.hint, w = D[0] * (L.pole[0] + h[0]) + D[1] * (L.pole[1] + h[1]) + D[2] * (L.pole[2] + h[2]);
   P[0] = L.pole[0] + h[0] - D[0] * w; P[1] = L.pole[1] + h[1] - D[1] * w; P[2] = L.pole[2] + h[2] - D[2] * w;

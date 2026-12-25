@@ -455,6 +455,17 @@ export const LOOK = {
     SOFTBOX: 1.6,          // the two soft lights overhead that only reflections see
     HORIZON: 0.2,          // height of the band of light round the horizon, as a share of the way up
   },
+  // Skies and roadside scenery (src/render/sky.js, roadside.js). What each circuit's sky
+  // holds is its `sky` row in THEMES.
+  SKY: {
+    CUBE: 1024, CUBE_PHONE: 512,    // pixels across each of the six pictures round the sky
+    SHEET: 1024, SHEET_PHONE: 768,  // and across the sheet of planets, moons and landmarks
+    DRIFT_RATE: 0.03,      // how fast clouds sway, radians a second
+    SHIMMER_RATE: 2,       // and how fast water, lava and street lamps glitter
+    WHEEL_GLOW: 1.5,       // windows and running lights on stations and satellites
+    WINDOWS: 1.1,          // lit windows in the towers beside the track
+    PROPS_STEP: 25,        // meters ridden before working out again which scenery is in range
+  },
   // The light that follows the camera, so a bike is never black, whichever way up it is.
   // Where it stands, as seen from the camera: right, up, back.
   FILL_AT: [3, 8, 6],

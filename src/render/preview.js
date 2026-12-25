@@ -1,7 +1,7 @@
 // The garage turntable: a small second view that shows the bike you've picked,
 // slowly rotating, so you can see each color's machine before you bet on it.
 import * as THREE from 'three';
-import { makeBike, disposeBike, spinWheels } from './bike.js';
+import { makeBike, disposeBike, spinWheels, animateMachine, animateRider, newMotion } from './bike.js';
 import { deckTexture } from './textures.js';
 import { applyFinish, TRAIL_STYLES } from './looks.js';
 import { Blasts } from './blast.js';
@@ -46,6 +46,7 @@ export class BikePreview {
       this.turn.add(ring);
     }
     this.model = null;
+    this.motion = Object.assign(newMotion(), { phase: 'garage' });
     this.w = this.h = 0;
 
     // A short stretch of laser wall behind the bike, in the wall style being worn or tried.
@@ -155,6 +156,9 @@ export class BikePreview {
     this.turn.position.x += ((this.posed ? W0.POSE_SHIFT : 0) - this.turn.position.x) * (1 - Math.exp(-dt * 5));
     spinWheels(this.model, dt * 5);
     if (this.model.hover) this.model.lean.position.y = 0.06 + Math.sin(time * 3) * 0.05;
+    this.motion.time = time;
+    animateMachine(this.model, this.motion, dt);
+    animateRider(this.model, this.motion, dt);
     this.paintWall(time);
     // A wreck effect on show: the bike blows, stays gone a moment, then comes back and stays.
     if (this.wreck) {

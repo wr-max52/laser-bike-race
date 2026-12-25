@@ -4,7 +4,7 @@ import { TRAIL } from '../config.js';
 import { frameAt, newFrame, surfacePoint } from '../sim/track.js';
 import { basisAt } from './world.js';
 
-import { makeBike, spinWheels } from './bike.js';
+import { makeBike, spinWheels, animateMachine, animateRider, newMotion, readMotion } from './bike.js';
 import { TRAIL_STYLES, applyFinish } from './looks.js';
 import { Blasts } from './blast.js';
 import { PowerupFx } from './powerups.js';
@@ -70,7 +70,7 @@ export class Actors {
       wall.visible = false;
       geo.setDrawRange(0, 0);
       this.group.add(wall);
-      this.bikes.set(b.id, { model, wall, cap, spare, wasAlive: true, lean: null, pitch: 0, trail: TRAIL_STYLES[look.trail] || null, wreck: look.wreck });
+      this.bikes.set(b.id, { model, wall, cap, spare, wasAlive: true, lean: null, pitch: 0, motion: newMotion(), trail: TRAIL_STYLES[look.trail] || null, wreck: look.wreck });
     }
     // Pickups, and what a bike wears while a power-up is working.
     this.powerups = new PowerupFx(this.group, race, this.bikes, this.scene);
@@ -126,6 +126,10 @@ export class Actors {
         model.lean.position.z = -BUMP.SLIDE_PIVOT * (1 - Math.cos(slide));
         if (model.hover) model.lean.position.y = 0.06 + Math.sin(time * 5 + model.root.id) * 0.05;
         spinWheels(model, b.v * dtFrame);
+        // Whatever else moves on the machine and its rider (see bike/motion.js).
+        const motion = readMotion(a.motion, race, b, at, a.lean + rock, a.pitch, time, dtFrame);
+        animateMachine(model, motion, dtFrame);
+        animateRider(model, motion, dtFrame);
         // A burning wall throws sparks from where it is being laid, just behind the bike.
         if (a.trail && a.trail.sparks && !b.air && race.phase === 'racing') {
           upV.set(up[0], up[1], up[2]);

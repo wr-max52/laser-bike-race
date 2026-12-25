@@ -57,9 +57,9 @@ export function wallTint(out, style, base, s, t) {
 // bodywork (`surface`, as in bike/kit.js) in place of the machine's own.
 // Not quite bare metal: that only shows what it mirrors, and under a night sky that is black.
 export const FINISHES = {
-  midnight: { hull: '#050508', paint: '#101018', dark: '#020204', steel: '#08080c', metal: '#2a2c3a', suit: '#060609', surface: { pattern: 'stealth', tile: 0.6, rough: 0.55, metal: 0.5, coat: 0.35, grain: 0.4 } },
-  chrome: { hull: '#a2a8c4', paint: '#c8cde4', dark: '#3a3f5c', steel: '#565c7c', metal: '#b8bede', suit: '#1c1e30', surface: { pattern: 'brushed', tile: 0.5, rough: 0.12, metal: 0.55, coat: 1, grain: 0.08 } },
-  gold: { hull: '#c08c1c', paint: '#e6b236', dark: '#553a0a', steel: '#6e4e10', metal: '#e0c070', suit: '#241a0c', surface: { pattern: 'brushed', tile: 0.5, rough: 0.2, metal: 0.5, coat: 1, grain: 0.12 } },
+  midnight: { hull: '#08080e', paint: '#1a1b28', dark: '#040407', steel: '#0c0c13', metal: '#2a2c3a', suit: '#060609', surface: { pattern: 'stealth', tile: 0.6, rough: 0.42, metal: 0.5, coat: 0.45, grain: 0.5, relief: 0.002, flop: ['#5060ff', 0.5] } },
+  chrome: { hull: '#a2a8c4', paint: '#c8cde4', dark: '#3a3f5c', steel: '#565c7c', metal: '#b8bede', suit: '#1c1e30', surface: { pattern: 'brushed', tile: 0.5, rough: 0.1, metal: 0.85, coat: 1, grain: 0.06, relief: 0, flop: ['#ffffff', 0] } },
+  gold: { hull: '#c08c1c', paint: '#e6b236', dark: '#553a0a', steel: '#6e4e10', metal: '#e0c070', suit: '#241a0c', surface: { pattern: 'brushed', tile: 0.5, rough: 0.2, metal: 0.78, coat: 1, grain: 0.1, relief: 0, flop: ['#ff9a20', 0.35] } },
 };
 export function applyFinish(model, look) {
   const f = FINISHES[look];

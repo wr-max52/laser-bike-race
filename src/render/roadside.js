@@ -12,6 +12,7 @@ import { mulberry32, range } from '../sim/rng.js';
 import { RIG } from './lighting.js';
 import { litMaterial, glossyTexture, bright } from './materials.js';
 import { canvasTex, once, rng } from './textures.js';
+import { lighter, tooSmall, tallOf } from './detail.js';
 import { stationTextures, plated } from './landmarks.js';
 import './sky.js'; // the haze
 
@@ -49,34 +50,54 @@ function scatter(track, rand, { gap, reach, column }, spec, place) {
 }
 
 // ---------- One mesh, drawn in part ----------
-// `items` are { geos, x, y, z, r, column }. Welds them all, and as the camera moves writes
-// the list of triangles again with only the items inside the haze.
-const here = new THREE.Vector3();
-function weld(items, material, far) {
+// `items` are { geos, x, y, z, r, column }. Welds them all, and as the camera moves and turns
+// writes the list of triangles again with only the items that are in view and not yet lost in
+// the haze. Far ones use their lighter list of triangles, if their shape brings one
+// (`userData.light`).
+const here = new THREE.Vector3(), gaze = new THREE.Vector3(), ball = new THREE.Sphere(), view = new THREE.Frustum(), lens = new THREE.Matrix4();
+export function weld(items, material, far) {
   if (!items.length) return null;
-  const flat = [], spans = [];
-  let at = 0;
+  const flat = [], spans = [], few = [];
+  let points = 0, at = 0, small = 0;
   for (const it of items) {
-    const from = at;
-    for (const g of it.geos) { at += g.index.count; flat.push(g); }
-    spans.push({ ...it, geos: null, from, count: at - from });
+    const span = { ...it, geos: null, from: at, count: 0, lightFrom: small, lightCount: 0 };
+    let tall = 0;
+    for (const g of it.geos) {
+      if (it.column) { g.computeBoundingBox(); tall = Math.max(tall, g.boundingBox.max.y); }
+      const light = g.userData.light ?? g.index.array;
+      for (const i of light) few.push(i + points);
+      small += light.length; at += g.index.count; points += g.attributes.position.count;
+      flat.push(g);
+    }
+    span.count = at - span.from; span.lightCount = small - span.lightFrom; span.top = tall;
+    spans.push(span);
   }
   const geo = mergeGeometries(flat);
   for (const g of flat) g.dispose();
-  const all = geo.index.array.slice(), live = geo.index.array;
+  const all = geo.index.array.slice(), light = new all.constructor(few), live = geo.index.array;
   geo.index.setUsage(THREE.DynamicDrawUsage);
-  const mesh = new THREE.Mesh(geo, material), last = new THREE.Vector3(Infinity, 0, 0);
+  const mesh = new THREE.Mesh(geo, material), last = new THREE.Vector3(Infinity, 0, 0), looked = new THREE.Vector3();
+  let zoom = 0, detail = 0;
+  const { PROPS_STEP: STEP, PROPS_TURN: TURN, PROPS_END: END } = S;
   mesh.frustumCulled = false;
+  // Everything within this much more than the picture is listed, so a small move or turn of
+  // the camera needs no new list.
+  const spare = Math.sin(TURN * 1.5), still = Math.cos(TURN);
   mesh.onBeforeRender = (renderer, scene, camera) => {
     here.setFromMatrixPosition(camera.matrixWorld);
-    if (here.distanceToSquared(last) < S.PROPS_STEP ** 2) return;
-    last.copy(here);
+    camera.getWorldDirection(gaze);
+    const lean = camera.projectionMatrix.elements[5], fine = tooSmall(LOOK.DETAIL.PROPS, camera, tallOf(renderer));
+    if (here.distanceToSquared(last) < STEP ** 2 && gaze.dot(looked) > still && Math.abs(lean / zoom - 1) < TURN / 2 && fine > detail * 0.8 && fine < detail * 1.25) return;
+    last.copy(here); looked.copy(gaze); zoom = lean; detail = fine;
+    view.setFromProjectionMatrix(lens.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     let n = 0;
     for (const p of spans) {
-      const reach = far + p.r + S.PROPS_STEP, dx = p.x - here.x, dz = p.z - here.z, dy = p.column ? 0 : p.y - here.y;
-      if (dx * dx + dy * dy + dz * dz > reach * reach) continue;
-      live.set(all.subarray(p.from, p.from + p.count), n);
-      n += p.count;
+      const reach = far * END + p.r + STEP, dx = p.x - here.x, dz = p.z - here.z, dy = p.column ? 0 : p.y - here.y, d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 > reach * reach) continue;
+      if (!inView(p, far, spare)) continue;
+      const small = d2 > fine * fine, from = small ? p.lightFrom : p.from, count = small ? p.lightCount : p.count;
+      live.set((small ? light : all).subarray(from, from + count), n);
+      n += count;
     }
     geo.index.clearUpdateRanges();
     geo.index.addUpdateRange(0, n);
@@ -84,6 +105,17 @@ function weld(items, material, far) {
     geo.setDrawRange(0, n);
   };
   return mesh;
+}
+// Is any of a piece inside the picture, or nearly? A column is a stick from its top down as
+// far as can be seen, tried a stretch at a time.
+function inView(p, far, spare) {
+  const step = p.column ? Math.max(40, p.r * 2) : 0, low = here.y - far;
+  for (let y = p.column ? p.top : p.y; ; y -= step) {
+    ball.center.set(p.x, y - step / 2, p.z);
+    ball.radius = p.r + step / 2 + S.PROPS_STEP + ball.center.distanceTo(here) * spare;
+    if (view.intersectsSphere(ball)) return true;
+    if (!step || y - step < low) return false;
+  }
 }
 
 // ---------- Small builders ----------
@@ -301,6 +333,17 @@ function palm(len, x, y, z, r) {
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   geo.setIndex(new THREE.Uint32BufferAttribute(idx, 1));
+  // Far off: a trunk of three sides, and fronds bent once instead of five times.
+  const far = [], bends = [0, 3, 6], up = [0, 1, 3, 6];
+  for (let i = 1; i < up.length; i++) for (let k = 0; k < SIDES; k += 3) {
+    const n = up[i - 1] * (SIDES + 1) + k, m = up[i] * (SIDES + 1) + k;
+    far.push(n, m, n + 3, n + 3, m, m + 3);
+  }
+  for (let i = 0; i < FRONDS; i++) for (let k = 1; k < bends.length; k++) for (const s of [0, 1]) {
+    const crown = pos.length / 3 - (FRONDS - i) * (N + 1) * 3, a = crown + bends[k - 1] * 3 + s, b = crown + bends[k] * 3 + s;
+    far.push(a, a + 1, b, a + 1, b + 1, b);
+  }
+  geo.userData.light = far;
   geos.push(geo);
   return geos;
 }
@@ -411,8 +454,9 @@ function satellite(size, x, y, z, r) {
     for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; parts.push(plated(new THREE.CapsuleGeometry(k * 0.2, k * 0.5, 4, 10).translate(Math.cos(a) * k * 0.52, 0, Math.sin(a) * k * 0.52), 'plain', 1, { color: '#e8d8ff' })); }
   }
   if (kind === 1) parts.push(plated(new THREE.SphereGeometry(k * 0.4, 16, 5, 0, 6.29, 0, 1.0).translate(0, -k * 0.4, 0).rotateX(Math.PI).translate(0, k * 0.55, 0), 'plain', 1));
-  const geo = mergeGeometries(parts.map((p) => p.toNonIndexed()));
+  const geo = mergeGeometries(parts);
   for (const p of parts) p.dispose();
+  geo.userData.light = lighter(geo, LOOK.DETAIL.PROPS, false);
   geo.applyQuaternion(new THREE.Quaternion().setFromEuler(new THREE.Euler(r() * 6.28, r() * 6.28, r() * 6.28))).translate(x, y, z);
   return [wide32(geo)];
 }

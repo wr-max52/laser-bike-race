@@ -1,0 +1,304 @@
+// The laser walls: sheets of energy. Each has a white-hot top edge, a see-through body with
+// currents running through it, a bright line where it meets the deck and light spilling onto
+// the deck on both sides. All the bikes' walls are one draw.
+//
+// A wall is a row of short stretches, one between each pair of trail points. Trail points
+// never move, so a stretch is sent to the graphics card once, when it is laid; fading with
+// age and fading in behind the bike are worked out there from the race clock. Only the last
+// stretch, up to the bike itself, is sent every frame.
+import * as THREE from 'three';
+import { TRAIL, FX, LOOK, TRACK } from '../config.js';
+import { frameAt, newFrame, surfacePoint } from '../sim/track.js';
+import { GLOW_BLEND, fogUniforms, cloud, sendRange } from './particles.js';
+
+const W = FX.WALL, MAX = 8;       // most bikes in a race
+const SLOTS = 176;                // stretches kept per bike: the longest wall life, 20 points a second, and some over
+const POINT = 12, FLOATS = POINT * 2;
+export const STYLE_NUMBER = { standard: 0, pulse: 1, ember: 2, prism: 3 };
+
+// Currents (red) and tongues of flame (green), smooth and repeating both ways.
+let flow = null;
+function flowTexture() {
+  if (flow) return flow;
+  const w = 128, h = 128, data = new Uint8Array(w * h * 4), a = cloud(31), b = cloud(907);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const u = x / w, v = y / h, n = a(u, v), m = b(u, v);
+    const thread = 1 - Math.min(1, Math.abs(n - 0.5) * 9);     // thin bright threads where the hills cross the middle
+    const c = Math.min(1, Math.max(0, (m - 0.25) * 1.9));
+    data.set([Math.min(255, (0.25 + (n - 0.3) * 0.9 + thread * thread * 0.6) * 255), c * 255, 0, 255], (y * w + x) * 4);
+  }
+  flow = new THREE.DataTexture(data, w, h);
+  flow.wrapS = flow.wrapT = THREE.RepeatWrapping;
+  flow.magFilter = THREE.LinearFilter;
+  flow.minFilter = THREE.LinearMipmapLinearFilter;
+  flow.generateMipmaps = true;
+  flow.needsUpdate = true;
+  return flow;
+}
+
+const VERT = `
+  // Each end of the stretch: its foot and distance along the track, the way off the deck and
+  // when it was laid, the way across the deck and whose it is.
+  attribute vec4 aFootA, aUpA, aSideA, aFootB, aUpB, aSideB;
+  attribute float aPart;        // 0 the sheet, 1 the light on the deck, 2 the top edge seen from above
+  uniform float uClock, uLife, uHeight, uSpill, uRadius;
+  uniform vec4 uBike[${MAX}];   // where the bike is along the track, is it alive, its wall's style
+  uniform vec3 uColor[${MAX}];
+  varying vec4 vAt;             // across, up, meters along, part
+  varying vec4 vCol;            // color, and how much is left of it
+  varying float vStyle, vThin;
+  #include <fog_pars_vertex>
+  void main() {
+    vec4 foot = position.x < 0.5 ? aFootA : aFootB, up = position.x < 0.5 ? aUpA : aUpB;
+    vec3 side = position.x < 0.5 ? aSideA.xyz : aSideB.xyz;
+    int who = int(aSideA.w + 0.5);
+    vec4 bike = uBike[who];
+    float s = foot.w, age = max(0.0, uClock - up.w);
+    // A wall fades in over the first few meters behind its bike, so the one right in front
+    // of the chase camera doesn't fill the view, and out as it gets old.
+    float head = bike.y > 0.5 ? clamp((bike.x - s - 1.5) / 10.0, 0.0, 1.0) : 1.0;
+    float left = pow(max(0.0, 1.0 - age / uLife), 0.6) * head;
+    if (aPart > 1.5) left *= head * head; // seen from above, the edge starts behind the rider's back, not on it
+    gl_Position = vec4(0.0, 0.0, 2.0, 1.0); vAt = vec4(0.0); vCol = vec4(0.0); vStyle = bike.z; vThin = 0.0;
+    #ifdef USE_FOG
+      vFogDepth = 0.0;
+    #endif
+    if (uClock - max(aUpA.w, aUpB.w) >= uLife) return;
+
+    vec3 at = foot.xyz + up.xyz * (0.02 + position.z * uHeight);
+    float depth = -(modelViewMatrix * vec4(at, 1.0)).z;
+    vThin = 0.0013 * max(depth, 0.0);   // about a pixel, as a share of the wall's height
+    if (aPart > 1.5) at += side * position.y * max(${W.EDGE.toFixed(3)}, depth * 0.0011);
+    else if (aPart > 0.5) {
+      float x = position.y * uSpill;
+      at += side * x + up.xyz * (x * x / (2.0 * uRadius) + 0.035);
+    }
+    vec4 mv = modelViewMatrix * vec4(at, 1.0);
+    gl_Position = projectionMatrix * mv;
+    #ifdef USE_FOG
+      vFogDepth = -mv.z;
+    #endif
+    vAt = vec4(position.y, position.z, s, aPart);
+    vec3 c = uColor[who];
+    if (bike.z > 2.5) {
+      vec3 h = abs(fract(s * 0.011 + uClock * 0.22 + position.z * 0.10 + vec3(0.0, 0.6667, 0.3333)) * 6.0 - 3.0) - 1.0;
+      c = clamp(h, 0.0, 1.0);
+      c = c * c * 0.92 + 0.08;
+    }
+    vCol = vec4(c, left);
+  }`;
+const FRAG = `
+  uniform sampler2D uFlow;
+  uniform float uClock, uGain, uSolid;
+  varying vec4 vAt, vCol;
+  varying float vStyle, vThin;
+  #include <fog_pars_fragment>
+  void main() {
+    float h = vAt.y, s = vAt.z, left = vCol.a;
+    vec3 c = vCol.rgb, hot = mix(c, vec3(1.0), 0.72), sum;
+    float solid = 0.0, beat = 1.0;
+    if (vStyle > 0.5 && vStyle < 1.5) {
+      // Pulse: bands with a sharp bright front race along it toward the bike.
+      float p = fract((s * 0.42 - uClock * 11.0) * 0.15915);
+      p = p * p * p * smoothstep(1.0, 0.94, p);
+      beat = 0.62 + 2.0 * p;
+      c = mix(c, vec3(1.0), p * 0.45);
+    }
+    if (vAt.w > 1.5) sum = mix(c, vec3(1.0), 0.6 - 0.45 * abs(vAt.x)) * (1.35 - 0.6 * abs(vAt.x));
+    else if (vAt.w > 0.5) {
+      float near = 1.0 - abs(vAt.x);
+      sum = c * near * near * near * ${W.SPILL_GAIN.toFixed(3)};
+    } else {
+      float top = 1.0 - h, line = ${W.EDGE.toFixed(3)} + vThin;
+      float edge = smoothstep(line * 1.5, line * 0.4, top), foot = smoothstep(line * 1.6, 0.0, h);
+      if (vStyle > 1.5 && vStyle < 2.5) {
+        // Ember: tongues of flame that climb the wall, deep red at the foot of the dark gaps
+        // and yellow in the heart of the fire.
+        float slow = texture2D(uFlow, vec2(s * 0.045, h * 0.32 - uClock * 0.55)).g, fast = texture2D(uFlow, vec2(s * 0.12 + 0.37, h * 0.5 - uClock * 1.25)).g;
+        float fire = slow * 0.8 + fast * 0.62 - 0.1 - h * 0.12;
+        float lick = smoothstep(0.45, 0.8, fire), heart = smoothstep(0.75, 1.0, fire);
+        sum = vec3(0.30, 0.014, 0.002) + vec3(0.62, 0.105, 0.004) * lick + vec3(0.22, 0.27, 0.03) * heart;
+        sum += vec3(0.9, 0.20, 0.01) * h * h * h * h * h * h * 0.45;
+        sum = mix(sum, vec3(2.4, 1.0, 0.16), edge) + vec3(1.2, 0.3, 0.03) * foot;
+        solid = uSolid * (0.9 + 1.2 * lick);
+      } else {
+        float run = texture2D(uFlow, vec2(s * 0.05 - uClock * 0.35, h * 0.6 + s * 0.012)).r;
+        float body = 0.13 + 0.29 * h * h, halo = h * h * h * h * h * h;
+        sum = c * (body * (0.3 + 1.3 * run * run + 0.35 * run) + halo * 0.34 + (1.0 - h) * (1.0 - h) * (1.0 - h) * 0.16);
+        sum = mix(sum, hot * 1.75, edge) + hot * foot * 0.85;
+        solid = uSolid * (0.55 + 0.45 * h);
+      }
+    }
+    vec4 outc = vec4(sum * uGain * beat, solid) * left;
+    #ifdef USE_FOG
+      outc *= 1.0 - smoothstep(fogNear, fogFar, vFogDepth);
+    #endif
+    gl_FragColor = outc;
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }`;
+
+// Fire is fire, whatever the bike's color.
+const EMBER = '#ff4d06';
+const colorOf = (b) => new THREE.Color(!b ? '#ffffff' : b.style === 'ember' ? EMBER : b.color);
+
+const fr = newFrame(), P = [0, 0, 0], N = [0, 0, 0];
+// One trail point as the shader wants it, into `out` at `o`.
+function pointAt(track, R, s, x, t, who, out, o = 0) {
+  frameAt(track, s, fr);
+  surfacePoint(track, fr, x / R, 0, P, N);
+  const f = fr.t;
+  out[o] = P[0]; out[o + 1] = P[1]; out[o + 2] = P[2]; out[o + 3] = s;
+  out[o + 4] = N[0]; out[o + 5] = N[1]; out[o + 6] = N[2]; out[o + 7] = t;
+  // Across the deck: square to the way it points off the deck and to the track.
+  const ax = f[1] * N[2] - f[2] * N[1], ay = f[2] * N[0] - f[0] * N[2], az = f[0] * N[1] - f[1] * N[0], l = Math.hypot(ax, ay, az) || 1;
+  out[o + 8] = ax / l; out[o + 9] = ay / l; out[o + 10] = az / l; out[o + 11] = who;
+}
+
+// The cross-section, as strips from one end of a stretch (x = 0) to the other (x = 1):
+// y is across, z is up.
+function crossSection() {
+  const pos = [], part = [], idx = [];
+  const strip = (kind, a, b) => {
+    const k = pos.length / 3;
+    for (const end of [0, 1]) for (const [y, z] of [a, b]) { pos.push(end, y, z); part.push(kind); }
+    idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
+  };
+  strip(1, [-1, 0], [0, 0]); strip(1, [0, 0], [1, 0]);
+  strip(0, [0, 0], [0, 1]);
+  strip(2, [-1, 1], [1, 1]);
+  return { pos, part, idx };
+}
+
+export class Walls {
+  // `bikes` is a list of { color, style } (style: a key of STYLE_NUMBER), in race order.
+  constructor(parent, bikes, { height = TRAIL.HEIGHT, spill = W.SPILL } = {}) {
+    this.last = new Float32Array(bikes.length * POINT);       // the newest trail point of each
+    this.bikes = bikes.map(() => ({ seen: null, next: 0 }));
+    this.data = new Float32Array(bikes.length * SLOTS * FLOATS);
+    const { pos, part, idx } = crossSection();
+    const geo = new THREE.InstancedBufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('aPart', new THREE.Float32BufferAttribute(part, 1));
+    geo.setIndex(idx);
+    this.buffer = new THREE.InstancedInterleavedBuffer(this.data, FLOATS).setUsage(THREE.DynamicDrawUsage);
+    ['aFootA', 'aUpA', 'aSideA', 'aFootB', 'aUpB', 'aSideB'].forEach((name, i) => geo.setAttribute(name, new THREE.InterleavedBufferAttribute(this.buffer, 4, i * 4)));
+    geo.instanceCount = 0;
+    this.uniforms = {
+      ...fogUniforms(), uFlow: { value: flowTexture() }, uClock: { value: 0 }, uLife: { value: TRAIL.LIFE }, uHeight: { value: height }, uSpill: { value: spill },
+      uRadius: { value: TRACK.RADIUS }, uGain: { value: LOOK.NEON.WALL * W.GAIN }, uSolid: { value: W.SOLID },
+      uBike: { value: Array.from({ length: MAX }, (_, i) => new THREE.Vector4(0, 1, STYLE_NUMBER[bikes[i]?.style] || 0, 0)) },
+      uColor: { value: Array.from({ length: MAX }, (_, i) => colorOf(bikes[i])) },
+    };
+    this.mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+      uniforms: this.uniforms, vertexShader: VERT, fragmentShader: FRAG, fog: true, side: THREE.DoubleSide,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -20, ...GLOW_BLEND,
+    }));
+    this.mesh.frustumCulled = false;
+    this.mesh.material.userData.keep = true; // so the shader outlives a race
+    this.mesh.renderOrder = -0.5; // over the shadows on the deck, under everything else see-through
+    this.all = bikes.length * SLOTS;
+    this.clear();
+    parent.add(this.mesh);
+  }
+
+  clear() {
+    for (let i = 0; i < this.bikes.length; i++) this.empty(i);
+  }
+
+  // Take bike `i`'s wall down.
+  empty(i) {
+    const from = i * SLOTS;
+    for (let k = from; k < from + SLOTS; k++) this.data[k * FLOATS + 7] = this.data[k * FLOATS + POINT + 7] = -1e6;
+    this.bikes[i].seen = null;
+    this.send(from, SLOTS);
+  }
+
+  send(slot, n) {
+    sendRange(this.buffer, slot * FLOATS, n * FLOATS);
+  }
+
+  // The stretch from bike `i`'s newest point to (s, x), in slot `k` of its own.
+  stretch(track, R, i, k, s, x, t) {
+    const slot = i * SLOTS + k, o = slot * FLOATS, from = i * POINT;
+    for (let j = 0; j < POINT; j++) this.data[o + j] = this.last[from + j];
+    pointAt(track, R, s, x, t, i, this.data, o + POINT);
+    this.send(slot, 1);
+  }
+
+  begin(race) {
+    this.uniforms.uClock.value = race.t;
+    this.uniforms.uLife.value = race.bet.wallLife;
+    this.live = false;
+  }
+
+  // Bring bike number `i`'s wall up to date. `at` is where the bike is drawn.
+  update(race, i, b, at) {
+    const me = this.bikes[i], pts = b.trail, n = pts.length;
+    this.uniforms.uBike.value[i].set(at.s, b.alive ? 1 : 0, this.uniforms.uBike.value[i].z, 0);
+    if (n) this.live = true;
+    const newest = n ? pts[n - 1] : null;
+    if (newest !== me.seen) {
+      // Lay what is new since last frame.
+      let k = n;
+      while (k > 0 && pts[k - 1] !== me.seen) k--;
+      if (k === 0 && me.seen) this.empty(i);
+      for (; k < n; k++) {
+        const p = pts[k], was = k ? pts[k - 1] : null;
+        if (was && !was.gap && !p.gap) {
+          this.stretch(race.track, race.R, i, me.next, p.s, p.x, p.t);
+          for (let j = 0; j < POINT; j++) this.last[i * POINT + j] = this.data[(i * SLOTS + me.next) * FLOATS + POINT + j];
+          me.next = (me.next + 1) % (SLOTS - 1);
+        } else if (!p.gap) pointAt(race.track, race.R, p.s, p.x, p.t, i, this.last, i * POINT);
+      }
+      me.seen = newest;
+    }
+    // The last stretch, from the newest point to just behind the bike.
+    const tip = SLOTS - 1, on = b.alive && !b.air && n && !newest.gap;
+    if (on) this.stretch(race.track, race.R, i, tip, at.s - 1, at.th * race.R, race.t);
+    else if (me.tip) {
+      const o = (i * SLOTS + tip) * FLOATS;
+      this.data[o + 7] = this.data[o + POINT + 7] = -1e6;
+      this.send(i * SLOTS + tip, 1);
+    }
+    me.tip = on;
+  }
+
+  end() {
+    this.mesh.geometry.instanceCount = this.live ? this.all : 0;
+    this.mesh.visible = this.live || !this.warm;
+    this.warm = true;
+  }
+}
+
+// A short stretch of wall for the shop's turntable: it stands behind the bike from `from` to
+// `from + length` meters along z, with `meters` of real wall squeezed into it, streaming back.
+export class ShowWall {
+  constructor(parent, { from, length, meters, scale, speed }) {
+    this.walls = new Walls(parent, [{ color: '#ffffff', style: 'standard' }], { height: TRAIL.HEIGHT * scale, spill: 0.3 });
+    Object.assign(this, { from, length, meters, speed, n: 14 });
+    const u = this.walls.uniforms;
+    u.uLife.value = 1;
+    this.visible = true;
+  }
+
+  get visible() { return this.walls.mesh.visible; }
+  set visible(on) { this.walls.mesh.visible = on; }
+
+  paint(style, color, time) {
+    const { walls, n } = this, u = walls.uniforms, d = walls.data;
+    u.uClock.value = time;
+    u.uBike.value[0].set(0, 0, STYLE_NUMBER[style] || 0, 0);
+    u.uColor.value[0].copy(style === 'ember' ? SHOW.set(EMBER) : color);
+    for (let i = 0; i < n; i++) for (let end = 0; end < 2; end++) {
+      const o = i * FLOATS + end * POINT, k = (i + end) / n;
+      d[o] = 0; d[o + 1] = 0; d[o + 2] = this.from + k * this.length; d[o + 3] = time * this.speed - k * this.meters;
+      d[o + 4] = 0; d[o + 5] = 1; d[o + 6] = 0; d[o + 7] = time - k * 0.999;
+      d[o + 8] = 1; d[o + 9] = 0; d[o + 10] = 0; d[o + 11] = 0;
+    }
+    walls.buffer.clearUpdateRanges();
+    walls.send(0, n);
+    walls.mesh.geometry.instanceCount = n;
+  }
+}
+const SHOW = new THREE.Color();

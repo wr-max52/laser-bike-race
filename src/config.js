@@ -130,7 +130,7 @@ export const BUMP = {
   SLIDE_RATE: 8,           // how fast it swings
   SLIDE_PIVOT: 1.1,        // meters ahead of the bike's middle that it swings about
   // Sparks thrown where a bike rubs a wall or a rival. Same fields as FX.SPARKS.
-  SPARKS: { COUNT: 46, RATE: 1, HEIGHT: 0.9, SPREAD: 1.8, RISE: [1, 7], SIDE: 9, LIFE: [0.3, 0.8], KEEP: 1, TIGHT: true },
+  SPARKS: { COUNT: 46, RATE: 1, HEIGHT: 0.9, SPREAD: 1.8, RISE: [1, 7], SIDE: 9, LIFE: [0.3, 0.9], KEEP: 1, TIGHT: true, FALL: 24, TAIL: 0.022, SIZE: 0.026 },
   SHAKE: 0.35,             // camera shake when the bike on screen is bumped
 };
 
@@ -520,18 +520,78 @@ export const QUALITY = {
 };
 
 export const FX = {
+  // The one pool that all smoke, fire, sparks and flying bits come out of (src/render/particles.js).
+  SOFT: {
+    POOL: 1500,            // alive at once, all effects together; the oldest go first
+  },
+  // The laser walls' look (src/render/wallfx.js). Their height and life are in TRAIL.
+  WALL: {
+    GAIN: 1,               // brightness of the whole wall, on top of LOOK.NEON.WALL
+    SOLID: 0.34,           // how much of what is behind it the sheet hides, so it reads against a bright sky too
+    EDGE: 0.028,           // the white-hot top edge: its thickness, as a share of the wall's height and in meters seen from above
+    SPILL: 0.95,           // meters of deck to each side that the wall lights up
+    SPILL_GAIN: 0.42,      // and how brightly, right beside it
+  },
+  // Thruster jets: exhausts and hops (src/render/jet.js).
+  JET: {
+    RADIUS: 0.15,          // of the nozzle, meters
+    LENGTH: 1.75,          // of a boost's flame
+    BOOST_FLICKER: 0.16,   // how much a boost's flame flutters in length
+    GAIN: 1.15,
+    HOP_WIDE: 1.5,         // a hop's thruster against an exhaust
+  },
+  // Wreck blasts (src/render/blast.js). What each style is made of is WRECK_STYLES in looks.js.
+  BLAST: {
+    LIFT: 0.8,             // meters off the deck that the middle of it is
+    FIRE_LIFE: [0.35, 0.7],
+    SMOKE_LIFE: [1.1, 2.2],
+    SMOKE_SOLID: 0.7,      // how much of the view a fresh puff of smoke hides
+    SPARK_LIFE: [0.5, 1.3],
+    SPARK_TAIL: 0.035,     // seconds of flight that a spark's streak covers
+    DEBRIS_LIFE: [1, 1.9],
+    FALL: 20,              // gravity on sparks and debris, meters per second squared
+  },
+  // A wrecked machine, scorched and trailing smoke (src/render/wreckage.js).
+  SCORCH: {
+    SOOT: 0.8,             // how black the worst of it is burnt, 0 to 1
+    LIGHTS: 0.3,           // what is left of its neon
+    SMOKE: 45,             // puffs a second while it moves
+    SMOKE_FOR: 4.5,        // seconds until it has burnt out
+    FIRE_FOR: 1.6,         // seconds that flames still come off it
+    SPARKS: 26,            // sparks a second while it scrapes along the deck
+  },
+  // How the race feels through the chase camera (src/render/camera.js). Small on purpose: the
+  // road ahead must hold still. Angles are radians.
+  FEEL: {
+    BOOST: 0.006,          // shake as a boost lights
+    BOOST_ZOOM: 0.03,      // and the lens gives way by this share for a moment
+    BLAST: 0.014,          // shake from a blast right beside the camera
+    BLAST_REACH: 45,       // meters away at which a blast is no longer felt
+    BUMP: 0.02,            // shake per meter of jolt asked for by `shake` (BUMP.SHAKE)
+    MAX: 0.014,            // never more than this, whatever happens at once
+    FADE: 5.5,             // how fast a shake dies, per second
+    RATE: 9,               // shakes per second
+    DIP: 0.2,              // meters the camera sinks on a hard landing
+    DIP_RATE: 11,          // how quickly it comes back up,
+    DIP_DAMP: 0.62,        // and how little it bounces (1: not at all)
+    ROLL: 0.012,           // radians it leans into a move across the pipe, per radian a second,
+    ROLL_MAX: 0.022,       // up to this
+    ROLL_RATE: 5,
+  },
   // Sparks thrown behind a bike by a wall style that asks for them (Ember).
   SPARKS: {
     POOL: 700,             // sparks alive at once, all bikes together
-    RATE: 120,             // sparks a second from each bike
+    RATE: 90,              // sparks a second from each bike
     HEIGHT: 1.5,           // they start anywhere up to this high on the wall
     SPREAD: 1.6,           // and up to this far back along it, meters
     RISE: [1.5, 6],        // meters per second they climb
     SIDE: 5,               // meters per second they scatter sideways, edge to edge
     DRAG: 2.2,             // how fast they slow
     LIFE: [0.35, 0.9],     // seconds
-    SIZE: 0.15,
-    GLOW: 0.7,             // brightness when new; they add up where they overlap
+    SIZE: 0.032,           // half the width of the streak, meters
+    TAIL: 0.05,            // seconds of flight the streak covers
+    FALL: 9,               // meters per second squared back to the deck, where they bounce
+    GLOW: 1.9,             // brightness when new; past 1 they glow
     HOT: '#ffb43a',
     COOL: '#ff2a00',
     BEHIND: 1.3,           // meters behind the bike's middle where they start
@@ -542,15 +602,15 @@ export const FX = {
     WALL_FROM: 1.0,        // meters behind the bike's middle where its wall starts
     WALL_LENGTH: 3.2,      // meters of wall drawn behind the bike
     WALL_SCALE: 0.8,       // the wall's height against a real one, so it fits the picture
+    WALL_STEPS: 28,
     WALL_METERS: 22,       // meters of real wall pattern squeezed into that length
     WALL_SPEED: 10,        // how fast the pattern streams back, meters per second
-    WALL_STEPS: 28,
     SPARK_DRIFT: 3.2,      // meters per second sparks stream back on the turntable
     SPARK_SCALE: 0.5,      // and their size against the real thing
     POSE_ANGLE: -2.1,      // in the shop the bike stands at this angle: side on, nose toward you
     POSE_SWAY: 0.22,       // and sways this far each way, radians
     POSE_SHIFT: 0.25,      // and stands this far right of centre, so the wall behind it fits
-    BLAST_SCALE: 0.11,     // a wreck effect's size on the pad against the real thing
+    BLAST_SCALE: 0.14,     // a wreck effect's size on the pad against the real thing
     BLAST_GONE: 1.8,       // seconds the bike stays gone after a wreck effect plays
   },
   PICKUP: {
@@ -612,8 +672,13 @@ export const FX = {
     FULL: 0.6,             // past this gain the slipstream is "locked in": the arcs burn white-hot
     HOT: 0.65,             // how far toward white they go
     PULSE: 0.5,            // seconds a flash on the bike lasts, on entering range and on locking in
-    PULSE_IN: [0.5, 5],    // that flash's extra brightness and size on entering range
-    PULSE_FULL: [0.9, 9],  // and on locking in
+    PULSE_IN: [0.3, 2],    // that flash's extra brightness and size on entering range
+    PULSE_FULL: [0.5, 3.2], // and on locking in
+    WIDTH: 0.13,           // half the width of an arc with its glow, meters
+    HOLD: [0.03, 0.07],    // seconds an arc keeps its shape before it jumps to another
+    WANDER: 0.24,          // how far it strays from straight, as a share of its length
+    GLOW: 0.3,             // brightness of the glow on the bike
+    AIR: 0.2,              // brightness of the air streaking past the camera at full gain
   },
   // The slipstream jet: the bike's own exhausts light as the gain builds, short and thin
   // at the edge of range and growing past a boost's flame right on the wall.

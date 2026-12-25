@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { LOOK } from '../../config.js';
 import { TAU, paint } from './kit.js';
-import { mirror, side } from './parts.js';
+import { mirror, side, box } from './parts.js';
 import { loft, sweep, curved, turned, disc, sheet, blade, guard, wrap, stripe, belt, numeral, rbox, cut, orb, torus } from './smooth.js';
 import { hinge, frontEnd, backEnd, wheel, fork, swingarm, shock, finned, cover, mouth, headlamp, tailLamp, seat, controls } from './chassis.js';
 
@@ -251,13 +251,13 @@ export const DESIGNS = {
       sweep(g, k.neon, [[0.255, 0.545, -0.17], [0.255, 0.545, 0.2]], [0.012, 0.012], { sides: 6 });
       // Exhaust stacks: chrome, in pierced heat shields, with rain flaps.
       sweep(m, k.metal, [[s * 0.24, 0.62, 0.46], [s * 0.28, 0.76, 0.6], [s * 0.285, 1.1, 0.64], [s * 0.285, 1.7, 0.66]], [0.045, 0.055, 0.055, 0.055], { sides: 10, steps: 2, ends: 'open' });
-      turned(m, k.steel, [[0.055, 0], [0.076, 0.02], [0.076, 0.34], [0.055, 0.36]], { at: [s * 0.285, 1.16, 0.642], dir: [0, 1, 0.03], segs: 14 });
-      for (let i = 0; i < 3; i++) turned(m, k.dark, [[0.0775, 0], [0.0775, 0.03]], { at: [s * 0.285, 1.21 + i * 0.075, 0.6435], dir: [0, 1, 0.03], segs: 14 });
+      turned(m, k.steel, [[0.055, 0], [0.076, 0.02], [0.076, 0.34], [0.055, 0.36]], { at: [s * 0.285, 1.16, 0.642], dir: [0, 1, 0.03], segs: 10 });
+      for (let i = 0; i < 3; i++) turned(m, k.dark, [[0.0775, 0], [0.0775, 0.03]], { at: [s * 0.285, 1.21 + i * 0.075, 0.6435], dir: [0, 1, 0.03], segs: 10 });
       mouth(k, m, 0.066, [s * 0.285, 1.765, 0.668], [0, 1, 0.12], { len: 0.1, p: k.metal });
       // Thrusters in the back of the cargo block.
       mouth(k, m, 0.115, [s * 0.16, 1.2, 1.46], [0, 0, 1], { len: 0.16, p: k.metal });
       tailLamp(k, m, 0.13, 0.985, 1.475, { x: s * 0.13, bow: 0.012, h: 0.017 });
-      for (let i = 0; i < 3; i++) rbox(m, k.paint, 0.012, 0.25, 0.055, s * 0.332, 1.2, 0.86 + i * 0.15, { rx: -0.55, r: 0.006 });       // hazard stripes
+      for (let i = 0; i < 3; i++) box(m, k.paint, 0.012, 0.25, 0.055, s * 0.332, 1.2, 0.86 + i * 0.15, -0.55);       // hazard stripes
     });
     // Cargo block: a rounded crate with ribs and a hatch.
     rbox(m, k.hull, 0.65, 0.38, 0.62, 0, 1.2, 1.02, { r: 0.05 });
@@ -309,8 +309,8 @@ export const DESIGNS = {
     tailLamp(k, m, 0.12, 0.865, 1.17, { h: 0.014 });
     // Engine: a block, two finned barrels and polished covers.
     rbox(m, k.steel, 0.27, 0.24, 0.46, 0, 0.42, -0.06, { r: 0.05 });
-    finned(k, m, [0, 0.5, -0.24], [0, 0.78, -0.34], 0.125, { fins: 6 });
-    finned(k, m, [0, 0.52, 0.03], [0, 0.78, 0.1], 0.11, { fins: 6 });
+    finned(k, m, [0, 0.5, -0.24], [0, 0.78, -0.34], 0.125, { fins: 5 });
+    finned(k, m, [0, 0.52, 0.03], [0, 0.78, 0.1], 0.11, { fins: 5 });
     mirror((s) => {
       cover(k, m, s, 0.12, 0.15, 0.4, 0.04, { p: k.chrome });
       const x = s * 0.125;

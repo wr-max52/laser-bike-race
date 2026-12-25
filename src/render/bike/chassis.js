@@ -78,7 +78,7 @@ export function wheel(k, parent, { r, z, w, style, twin = 0 }) {
     // Five swept blades, like katana cut from one billet.
     for (let i = 0; i < 5; i++) {
       const a = (i * TAU) / 5, at = (rad, d, x) => [x, cos(a + d) * rad, sin(a + d) * rad];
-      blade(g, k.alloy, [at(rh * 0.7, 0, -0.03), at(reach * 0.6, 0.14, -0.02), at(reach, 0.5, -0.012)], [at(rh * 0.7, 0.75, 0.03), at(reach * 0.6, 0.5, 0.02), at(reach, 0.72, 0.012)], { rows: 4, cols: 3, thick: 0.045 });
+      blade(g, k.alloy, [at(rh * 0.7, 0, -0.03), at(reach * 0.6, 0.14, -0.02), at(reach, 0.5, -0.012)], [at(rh * 0.7, 0.75, 0.03), at(reach * 0.6, 0.5, 0.02), at(reach, 0.72, 0.012)], { rows: 3, cols: 3, thick: 0.045 });
     }
   } else if (style === 'spoke') {
     // Three spokes that fork before the rim.
@@ -105,10 +105,10 @@ export function wheel(k, parent, { r, z, w, style, twin = 0 }) {
   } else {
     // A dished steel truck wheel: hand holes, a ring of nuts, a heavy hub.
     mirror((s) => {
-      turned(g, k.alloy, s > 0 ? [[rin * 0.97, out * 0.86], [rin * 0.72, out * 0.6], [rin * 0.5, out * 0.9], [rin * 0.26, out * 0.92]] : [[rin * 0.26, -out * 0.92], [rin * 0.5, -out * 0.9], [rin * 0.72, -out * 0.6], [rin * 0.97, -out * 0.86]], { dir: X, segs });
+      turned(g, k.alloy, s > 0 ? [[rin * 0.97, out * 0.86], [rin * 0.72, out * 0.6], [rin * 0.5, out * 0.9], [rin * 0.26, out * 0.92]] : [[rin * 0.26, -out * 0.92], [rin * 0.5, -out * 0.9], [rin * 0.72, -out * 0.6], [rin * 0.97, -out * 0.86]], { dir: X, segs: 20 });
       for (let i = 0; i < 6; i++) {
         const a = (i * TAU) / 6;
-        orb(g, k.chrome, 0.018, s * out * 0.93, cos(a) * rin * 0.38, sin(a) * rin * 0.38, { w: 5, h: 3 });
+        orb(g, k.chrome, 0.018, s * out * 0.93, cos(a) * rin * 0.38, sin(a) * rin * 0.38, { w: 5, h: 2 });
         disc(g, i % 2 ? k.dark : k.dim, 0, 0.03, [s * (out * 0.7 + 0.004), cos(a) * rin * 0.8, sin(a) * rin * 0.8], [s, cos(a) * -0.3, sin(a) * -0.3], 8);
       }
       // Lugs on the shoulders, for bite.
@@ -128,7 +128,7 @@ export function wheel(k, parent, { r, z, w, style, twin = 0 }) {
     mirror((s) => {
       const x = s * b * 0.86;
       // Coned a little, so it always finds some light to mirror.
-      turned(g, k.chrome, s > 0 ? [[r1, x - 0.004], [r1, x + 0.004], [r1 * 0.88, x + 0.012], [r0, x + 0.008]] : [[r0, x - 0.008], [r1 * 0.88, x - 0.012], [r1, x - 0.004], [r1, x + 0.004]], { dir: X, segs: 24 });
+      turned(g, k.chrome, s > 0 ? [[r1, x - 0.004], [r1, x + 0.004], [r1 * 0.88, x + 0.012], [r0, x + 0.008]] : [[r0, x - 0.008], [r1 * 0.88, x - 0.012], [r1, x - 0.004], [r1, x + 0.004]], { dir: X, segs: 20 });
       disc(g, k.paint, rh * 0.5, rh * 1.05, [s * (b * 0.82), 0, 0], [s, 0, 0], 12);
     });
   }
@@ -159,12 +159,12 @@ export function swingarm(k, g, pivot, axle, x, { p = k.alloy, h = 0.05, w = 0.02
 }
 
 // A damper with its spring round it.
-export function shock(k, g, a, b, { r = 0.034, coils = 8, p = k.paint } = {}) {
+export function shock(k, g, a, b, { r = 0.034, coils = 7, p = k.paint } = {}) {
   sweep(g, k.chrome, [a, b], [r * 0.42, r * 0.42], { sides: 6 });
   const D = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...D), prof = [[r * 0.45, L * 0.1]];
   for (let i = 0; i < coils; i++) { const t = L * (0.12 + (0.76 * i) / coils), c = (L * 0.76) / coils; prof.push([r * 0.74, t], [r, t + c * 0.3], [r, t + c * 0.6]); }
   prof.push([r * 0.45, L * 0.9]);
-  turned(g, p, prof, { at: a, dir: D, segs: 8 });
+  turned(g, p, prof, { at: a, dir: D, segs: 6 });
 }
 
 // ---------- Engine parts ----------

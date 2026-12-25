@@ -224,7 +224,7 @@ function weldedShader(shader) {
           diffuseColor.rgb = mix(diffuseColor.rgb, uFlop.rgb * max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), uFlop.a * turned);
         }
       }`);
-  shader.fragmentShader = leanLight(shader.fragmentShader, 'skin.z');
+  leanLight(shader, { coat: 'skin.z', blur: 'skin.x' });
 }
 
 // ---------- Textures drawn in code ----------

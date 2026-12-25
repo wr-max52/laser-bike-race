@@ -39,15 +39,13 @@ const LIGHT = `
   vec3 back = shine * fab.x + fab.y;
   float shown = fab.x + fab.y;
   vec3 more = 1.0 + shine * (1.0 / shown - 1.0); // light that bounces about in the roughness first
-  vec3 around = vec3(0.0), seen = vec3(0.0);
-  #if NUM_HEMI_LIGHTS > 0
-    around += getHemisphereLightIrradiance(hemisphereLights[0], normal);
-  #endif
+  vec3 seen = vec3(0.0);
   #ifdef USE_ENVMAP
-    around += getIBLIrradiance(normal);
-    seen = getIBLRadiance(geometryViewDir, normal, rough);
+    // The blur goes by the surface and leaves out its pattern: a lookup whose blur jumps
+    // from pixel to pixel costs twice as much.
+    seen = getIBLRadiance(geometryViewDir, normal, min(1.0, BLUR + curve));
   #endif
-  vec3 outward = matt * (lit + around * (1.0 - 0.04 * fab.x - fab.y)) * RECIPROCAL_PI + glint * more * RECIPROCAL_PI + seen * back * more;
+  vec3 outward = matt * (lit + vAround * (1.0 - 0.04 * fab.x - fab.y)) * RECIPROCAL_PI + glint * more * RECIPROCAL_PI + seen * back * more;
   if (coat > 0.0) {
     float f = 1.0 - cv, f2 = f * f;
     f = f2 * f2 * f;
@@ -61,10 +59,33 @@ const LIGHT = `
   vec3 outgoingLight = outward + totalEmissiveRadiance;
 `;
 
+// The sky's glow from all round changes so slowly over a shape that its corners will do.
+const AROUND = `
+  vAround = vec3(0.0);
+  vec3 facing = normalize(transformedNormal);
+  #if NUM_HEMI_LIGHTS > 0
+    vAround += getHemisphereLightIrradiance(hemisphereLights[0], facing);
+  #endif
+  #ifdef USE_ENVMAP
+    vAround += textureLod(envMap, envMapRotation * (facing * mat3(viewMatrix)), 99.0).rgb * envMapIntensity * PI;
+  #endif
+`;
+
 // Puts it in a MeshPhysicalMaterial's shader, in place of three's. `coat` says how much
-// lacquer there is, in the shader's own words.
-export function leanLight(fragment, coat = 'clearcoat') {
-  const from = fragment.indexOf('#include <lights_physical_fragment>'), to = fragment.indexOf('#include <opaque_fragment>');
-  if (from < 0 || to < from) throw new Error('three has changed its physical material');
-  return fragment.slice(0, from) + LIGHT.replace('COAT', coat) + fragment.slice(to);
+// lacquer there is and `blur` how rough the surface is, both in the shader's own words.
+export function leanLight(shader, { coat = 'clearcoat', blur = 'roughnessFactor' } = {}) {
+  const { fragmentShader: f, vertexShader: v } = shader;
+  const from = f.indexOf('#include <lights_physical_fragment>'), to = f.indexOf('#include <opaque_fragment>');
+  if (from < 0 || to < from || !v.includes('#include <fog_vertex>')) throw new Error('three has changed its physical material');
+  shader.fragmentShader = `varying vec3 vAround;\n${f.slice(0, from)}${LIGHT.replace('COAT', coat).replace('BLUR', blur)}${f.slice(to)}`;
+  shader.vertexShader = v
+    .replace('#include <common>', `#include <common>
+      varying vec3 vAround;
+      #ifdef USE_ENVMAP
+        uniform samplerCube envMap;
+        uniform mat3 envMapRotation;
+        uniform float envMapIntensity;
+      #endif
+      #include <lights_pars_begin>`)
+    .replace('#include <fog_vertex>', `#include <fog_vertex>\n${AROUND}`);
 }

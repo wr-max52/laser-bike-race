@@ -220,7 +220,7 @@ function detail() {
   stack.magFilter = THREE.LinearFilter;
   stack.minFilter = THREE.LinearMipmapLinearFilter; // far away a pattern melts into its average
   stack.generateMipmaps = true;
-  stack.anisotropy = 4;
+  stack.anisotropy = 1; // more would sharpen a pattern seen edge on, at twice the price of the rest of this lookup
   stack.needsUpdate = true;
   return stack;
 }

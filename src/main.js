@@ -72,7 +72,10 @@ const shotFx = new ShotFx(scene);
 // The scene is drawn into a multisampled buffer, so edges come out smooth, that can hold
 // light brighter than white. What is brighter glows, and the finish brings it all down to
 // what a screen can show. The glow is a blur, so it is worked out on a smaller picture.
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: PHONE ? 2 : 4 }));
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, {
+  type: THREE.HalfFloatType, samples: PHONE ? 2 : 4,
+  resolveDepthBuffer: false, // nothing reads the depth afterwards, so it is not worth smoothing down as well
+}));
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new Bloom(PHONE ? LOOK.BLOOM.SCALE_PHONE : LOOK.BLOOM.SCALE);
 const finish = new Finish(bloom);

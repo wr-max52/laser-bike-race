@@ -32,7 +32,10 @@ export function settle(racerIds, survivorIds, ante = ECONOMY.ANTE, cut = ECONOMY
 }
 
 // What the big button does: with less than the bet it hands out the free refill,
-// so a player who runs dry is never left without a way to race.
+// so a player who runs dry is never left without a way to race. The refill is only for a
+// player who can't cover the standard bet: one who is merely short of a bigger bet is
+// offered the standard one instead, or mayhem mode would be free to lose.
 export function mainButton(balance, ante = ECONOMY.ANTE) {
-  return { action: balance < ante ? 'refill' : 'race' };
+  if (balance >= ante) return { action: 'race' };
+  return { action: balance < ECONOMY.ANTE ? 'refill' : 'lower' };
 }

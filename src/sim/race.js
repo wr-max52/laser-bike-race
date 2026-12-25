@@ -10,7 +10,7 @@ import { settle } from './economy.js';
 
 const BIKE_LEN = 2.4;
 
-// `bet` is the ante (10, 100 or 1,000). It decides the pickup mix and the payouts.
+// `bet` is the ante (10, 100, 1,000 or 10,000). It decides the pickup mix and the payouts.
 export function createRace({ seed, racers, bet: ante }) {
   const bet = betFor(ante);
   const track = buildTrack(seed, bet.finish);
@@ -109,9 +109,10 @@ export function createRace({ seed, racers, bet: ante }) {
     result: null,
     opened: 0,               // how many of the bet's opening list have been placed
     openEnd: -Infinity,      // where the furthest of them sits
+    surged: 0,               // how many of the bet's surges have gone off
   };
-  // The opening pickups sit past the point where the laser walls switch on.
-  const firstPickup = RACE.START_S + BIKE.SPEED_START * bet.pace * (TRAIL.ARM_AFTER + PICKUPS.FIRST_AFTER_WALLS);
+  // At all but the mayhem bet the opening pickups sit past the point where the laser walls switch on.
+  const firstPickup = RACE.START_S + BIKE.SPEED_START * bet.pace * bet.first;
   for (let i = 0; i < race.bet.slots(n); i++) spawnPickup(race, firstPickup + i * 70);  // the opening set spaces itself
   for (let i = 0; i < PICKUPS.FLOAT_COUNT; i++) spawnPickup(race, firstPickup + 100 + i * 160, true);
   return race;
@@ -204,6 +205,12 @@ export function step(race, inputs) {
   }
 
   if (wallsWereOff && race.t >= TRAIL.ARM_AFTER) race.events.push({ type: 'walls' });
+
+  // A surge: every living rider gets a boost at the same moment.
+  if (!after && race.t >= race.bet.surges[race.surged]) {
+    race.surged++;
+    for (const b of race.bikes) if (b.alive) race.events.push({ type: 'surge', id: b.id, level: giveBoost(b) });
+  }
 
   const progress = Math.min(1, race.t / RACE.DURATION);
   const baseSpeed = (BIKE.SPEED_START + (BIKE.SPEED_END - BIKE.SPEED_START) * progress) * race.bet.pace;
@@ -379,19 +386,23 @@ export function step(race, inputs) {
 
 // The nearest living rider ahead of `b` within the shot's range, or null.
 export function shotTarget(race, b) {
-  let best = null;
-  for (const o of race.bikes) {
-    if (o === b || !o.alive || o.s <= b.s || o.s - b.s > PICKUPS.SHOT_RANGE) continue;
-    if (!best || o.s < best.s) best = o;
-  }
-  return best;
+  return shotTargets(race, b, 1)[0] ?? null;
 }
 
-// Taking a shot pickup fires it at once. With nobody ahead it is simply used up.
+// The nearest `n` living riders ahead of `b` within the shot's range, nearest first.
+function shotTargets(race, b, n) {
+  return race.bikes
+    .filter((o) => o !== b && o.alive && o.s > b.s && o.s - b.s <= PICKUPS.SHOT_RANGE)
+    .sort((x, y) => x.s - y.s)
+    .slice(0, n);
+}
+
+// Taking a shot pickup fires it at once, a bolt for each target the bet allows. With
+// nobody ahead it is simply used up. `to` is the nearest target and `all` every one.
 function fire(race, b) {
-  const to = shotTarget(race, b);
-  if (to) race.shots.push({ id: race.shotId++, from: b.id, to: to.id, s: b.s + BIKE.NOSE, th: b.th });
-  race.events.push({ type: 'shot', id: b.id, to: to ? to.id : null });
+  const all = shotTargets(race, b, race.bet.volley).map((o) => o.id);
+  for (const to of all) race.shots.push({ id: race.shotId++, from: b.id, to, s: b.s + BIKE.NOSE, th: b.th });
+  race.events.push({ type: 'shot', id: b.id, to: all[0] ?? null, all });
 }
 
 // Bolts run up the track and bend toward their target. A hit slows the target, or

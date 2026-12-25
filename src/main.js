@@ -256,7 +256,7 @@ function pickBots(rand, playerColor) {
   const colors = COLORS.map((c) => c.hex).filter((h) => h !== playerColor);
   const names = [...BOT_NAMES];
   const bots = [];
-  for (let i = 0; i < RACE.RACERS - 1; i++) {
+  for (let i = 0; i < bet.racers - 1; i++) {
     const ci = Math.floor(rand() * colors.length);
     const ni = Math.floor(rand() * names.length);
     bots.push({ id: `bot${i}`, name: names.splice(ni, 1)[0], color: colors.splice(ci, 1)[0], isBot: true, skill: 0.35 + rand() * 0.55 });
@@ -453,7 +453,7 @@ function renderMenu() {
   });
   for (const el of document.querySelectorAll('.ante')) el.textContent = fmt(bet.ante);
   dressButton('start', 'RANDOM TRACK');
-  $('pick-track').classList.toggle('hidden', mainButton(bal, bet.ante).action === 'refill');
+  $('pick-track').classList.toggle('hidden', mainButton(bal, bet.ante).action !== 'race');
   renderBets();
 }
 
@@ -488,7 +488,7 @@ function goMenu() {
   startDemo();
 }
 
-$('start').onclick = () => { if (refillIfBroke()) renderMenu(); else startRace('random'); };
+$('start').onclick = () => { if (coverBet()) renderMenu(); else startRace('random'); };
 $('pick-track').onclick = () => {
   renderTracks();
   show('tracks');
@@ -510,7 +510,7 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'ArrowRight' || e.code === 'KeyD') pickColor(colorIndex + 1);
 });
 $('again').onclick = () => {
-  if (refillIfBroke()) { $('res-balance').textContent = fmt(wallet.balance); dressButton('again', 'RACE AGAIN'); } else startRace();
+  if (coverBet()) { $('res-balance').textContent = fmt(wallet.balance); dressButton('again', 'RACE AGAIN'); } else startRace();
 };
 $('garage').onclick = goMenu;
 // ---------- Shop ----------
@@ -585,16 +585,22 @@ $('shop-close').onclick = () => { sfx.uiClick(); showShop(false); };
 addEventListener('keydown', (e) => { if (e.code === 'Escape' && !$('shop').classList.contains('hidden')) showShop(false); });
 
 // The big button races when the player can cover the bet, and otherwise hands out
-// the free refill, on the spot, so running dry is never a dead end.
+// the free refill, on the spot, so running dry is never a dead end. A player who is only
+// short of a bigger bet is taken down to the standard one.
 function dressButton(id, label) {
-  const broke = mainButton(wallet.balance, bet.ante).action === 'refill';
-  $(id).classList.toggle('refill', broke);
-  $(id).innerHTML = broke
+  const { action } = mainButton(wallet.balance, bet.ante);
+  $(id).classList.toggle('refill', action !== 'race');
+  $(id).innerHTML = action === 'lower'
+    ? `NEED CR ${fmt(bet.ante)} <small>TAP TO BET ${fmt(ECONOMY.ANTE)} INSTEAD</small>`
+    : action === 'refill'
     ? `OUT OF CREDITS <small>TAP FOR ${fmt(ECONOMY.REFILL_AMOUNT)} FREE</small>`
     : `${label} <small>BET ${fmt(bet.ante)}</small>`;
 }
-function refillIfBroke() {
-  if (mainButton(wallet.balance, bet.ante).action !== 'refill') return false;
+// Returns true when the tap went to a refill or a lower bet, and not to a race.
+function coverBet() {
+  const { action } = mainButton(wallet.balance, bet.ante);
+  if (action === 'race') return false;
+  if (action === 'lower') { pickBet(betFor(ECONOMY.ANTE)); return true; }
   wallet.balance = wallet.balance + ECONOMY.REFILL_AMOUNT;
   sfx.coins(8);
   return true;
@@ -888,6 +894,10 @@ function handleEvents() {
       if (e.kind === 'boost') { sfx.boost(e.level); if (mine) banner(e.level > 1 ? `BOOST ×${e.level}!<small>chained</small>` : 'BOOST!', 0.9); }
       else if (e.kind === 'shot') { /* the shot event that follows speaks for it */ }
       else { sfx.shieldUp(e.level); if (mine) banner(e.level > 1 ? `SHIELD ×${e.level}` : 'SHIELD', 0.9); }
+    } else if (heardBike && e.type === 'surge') {
+      // Everyone was boosted at once. At GO the countdown already has the screen.
+      sfx.boost(e.level);
+      if (race.t > 1) { banner('MAYHEM SURGE!<small>everyone is boosted</small>', 1.3); flashScreen(); }
     } else if (heardBike && e.type === 'slipboost') {
       // A held slipstream paid out a boost.
       sfx.boost(e.level);
@@ -896,8 +906,8 @@ function handleEvents() {
       const to = race.bikes.find((b) => b.id === e.to);
       shotFx.fired(race, race.bikes.find((b) => b.id === e.id), !to);
       if (heardBike) sfx.shot();
-      if (mine) banner(to ? `SHOT AWAY<small>locked on ${to.name}</small>` : 'SHOT WASTED<small>nobody ahead</small>', 1.1);
-      else if (e.to === PLAYER && me.alive) banner(`INCOMING<small>${race.bikes.find((b) => b.id === e.id).name} fired at you</small>`, 1.1);
+      if (mine) banner(to ? `SHOT AWAY<small>locked on ${e.all.map((id) => race.bikes.find((b) => b.id === id).name).join(' + ')}</small>` : 'SHOT WASTED<small>nobody ahead</small>', 1.1);
+      else if (e.all.includes(PLAYER) && me.alive) banner(`INCOMING<small>${race.bikes.find((b) => b.id === e.id).name} fired at you</small>`, 1.1);
     } else if (e.type === 'shothit') {
       shotFx.hit(race, race.bikes.find((b) => b.id === e.id), e.blocked);
       if (heardBike || e.from === follow) sfx.shotHit(heardBike ? 1 : 0.6);

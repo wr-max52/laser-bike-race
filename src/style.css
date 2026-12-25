@@ -120,8 +120,8 @@ button.swatch {
 .swatch.sel i { background: #fff; height: 4px; box-shadow: none; }
 .swatch.sel span { bottom: 10px; font-size: 10px; font-weight: bold; }
 
-/* The bet picker: three bets side by side, and a line on what each puts on the track. */
-.seg.bets { grid-template-columns: repeat(3, 1fr); }
+/* The bet picker: four bets side by side, and a line on what each puts on the track. */
+.seg.bets { grid-template-columns: repeat(4, 1fr); }
 .seg.bets button { padding: 6px 4px; font-size: 15px; letter-spacing: 1px; }
 .seg.bets button small { display: block; margin-top: 1px; font-family: var(--mono); font-weight: normal; font-size: 9px; letter-spacing: 1px; opacity: 0.85; }
 .bet-note { margin: 5px 0 10px; min-height: 1.4em; font-size: 11px; letter-spacing: 0.5px; color: #9a92cc; }

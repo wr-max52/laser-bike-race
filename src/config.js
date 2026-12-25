@@ -493,6 +493,8 @@ export const LOOK = {
     leather: { rough: 0.5 },
     glass: { rough: 0.04, opacity: 0.35 },
   },
+  // Light caught round the edge of a rider: this much of their own color, and of white.
+  RIDER: { RIM: [1, 0.04] },
   // The riding surface and other large areas (`litMaterial`): cheap light, one reflection.
   DECK: {
     GLOSS: 0.72,           // 0 dry, 1 a sheet of water
@@ -511,6 +513,43 @@ export const LOOK = {
     SHADOW: 0.7,           // how dark the middle is
     GLOW: 0.2,             // how strong the pool of colored light is
     FADE_AT: 4,            // meters off the deck at which it is gone
+  },
+};
+
+// How the riders move (src/render/bike/ride.js). Looks only. Angles are radians, lengths
+// meters; 1 in a character's row is an ordinary amount.
+export const RIDERS = {
+  LEAN: 0.85,              // how far the body leans past the bike in a turn, as a share of the bike's lean
+  LEAN_MAX: 0.42,
+  HANG: 0.2,               // how far the hips slide to the inside, meters per radian of lean
+  HANG_MAX: 0.07,
+  LEVEL: 0.75,             // how much of the lean the head takes back out, to keep the eyes level
+  LOOK: 0.55,              // and how far it turns to look into the bend, per radian of lean
+  TUCK: { PITCH: 0.13, DROP: 0.03, NOD: 0.16 },    // down behind the screen on a boost
+  RISE: { PITCH: 0.24, LIFT: 0.07, NOD: 0.12 },    // sat up and braced in the air
+  LAND: { DROP: 0.1, PITCH: 0.2, NOD: 0.3 },       // soaking up a landing
+  FLINCH: { ROLL: 0.3, PITCH: 0.18, HEAD: 0.45 },  // knocked, or hit by a shot
+  GLANCE: { YAW: 0.95, NEAR: 0.3, FOR: 0.9, REST: 2.2 }, // a look across at a rival this near, how long, how long until the next
+  BREATH: 0.022,           // chest rise, sitting still
+  WIND: 0.012,             // the head's buffeting at full speed
+  SPRING: { STIFF: 130, DAMP: 15 },   // how the body follows: stiff is quick, damp stops it bouncing
+  REV: { EVERY: 1.5, TWIST: 0.5 },    // blips of the throttle on the grid
+  CHEER: { WAIT: 0.4, RATE: 6.5 },    // after the flag: seconds until an arm goes up, and how fast it pumps
+  // What trails in the wind. `rate` and `sweep` are how fast and how far it flutters.
+  TRAIL: { RATE: 9, SWEEP: 0.16, SIDE: 0.5, DROOP: 0.55 },
+  // Each character: `move` how much of all the above they show and `speed` how quickly they
+  // answer; then their quirks. `sit` leans the trunk back for good, `sway` a slow roll from
+  // side to side, `twitch` sudden darts of the head, `drift` floating about, `tuck` which way
+  // is down for them, `cheer` how high the arm goes, `pump` how hard it shakes and `bow` a nod.
+  WHO: {
+    spectre: { move: 1, speed: 1.2, sway: 0, twitch: 0, drift: 0.1, tuck: 0.7, cheer: 0.9, pump: 0.5, bow: 0 },
+    viper: { move: 1.1, speed: 0.85, sway: 1, twitch: 0, drift: 0, tuck: 0.8, cheer: 0, pump: 0, bow: 0, rear: 0.34 },
+    hornet: { move: 1.05, speed: 1.7, sway: 0, twitch: 1, drift: 0, tuck: 0.8, cheer: 1, pump: 1.4, bow: 0 },
+    mantis: { move: 0.95, speed: 1.1, sway: 0.35, twitch: 0.55, drift: 0, tuck: 0.9, cheer: 0.8, pump: 0.25, bow: 0 },
+    juggernaut: { move: 0.38, speed: 0.6, sway: 0, twitch: 0, drift: 0, tuck: 1, cheer: 0.85, pump: 0.6, bow: 0 },
+    ronin: { move: 0.65, speed: 1.35, sway: 0, twitch: 0, drift: 0, tuck: 0.9, cheer: 0, pump: 0, bow: 0.42 },
+    phantom: { move: 0.75, speed: 0.55, sway: 0.25, twitch: 0, drift: 1, tuck: -0.7, cheer: 0.7, pump: 0.12, bow: 0 },
+    seraph: { move: 0.7, speed: 0.8, sway: 0, twitch: 0, drift: 0.2, tuck: 0.9, cheer: 1, pump: 0.2, bow: 0, sit: 0.05 },
   },
 };
 

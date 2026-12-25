@@ -58,7 +58,7 @@ export function makeBike(hex, { rider: withRider = true, loose = false } = {}) {
 
   let rider = null;
   if (withRider) {
-    rider = makeRider(k, design, loose);
+    rider = makeRider(k, design, loose, mats);
     rider.name = 'rider';
     lean.add(rider);
     // Each stretch of a loose limb is welded on its own, so it can turn on its joint.

@@ -460,10 +460,20 @@ const forgeSky = () => once('sky-forge', () => canvasTex(256, 128, (g, w, h) => 
 }, { scale: 4 }));
 
 // ---------- The circuits ----------
+// `light` is the circuit's light (src/render/lighting.js). Powers are measured so that 1
+// lights a white wall facing it to exactly white.
+//   sun, sunColor, sunPower      the way toward the sun, in the world (y is up); put it
+//                                where the sky shows it
+//   sky, ground, ambient         soft light from above and from below, and how much of it
+//   fillColor, fillPower         the lamp that travels with the camera
+//   horizon                      [color, brightness] of the band of light seen in reflections
+//   reflect                      how strongly things mirror the sky
+//   exposure                     the whole picture, brighter or darker
 export const THEMES = [
   {
     id: 'orbital', name: 'NOVA-9 ORBITAL', tag: 'Station circuit', accent: '#29e6ff',
-    bg: '#05010d', fog: ['#10042a', 60, 420], ambient: '#9a90ff',
+    bg: '#05010d', fog: ['#10042a', 60, 420],
+    light: { sun: [0.75, 0.55, -0.6], sunColor: '#fff4e6', sunPower: 1.0, sky: '#8f9cff', ground: '#5a3a9a', ambient: 0.7, fillColor: '#dfe4ff', fillPower: 0.8, horizon: ['#7a5cff', 0.9], reflect: 1, exposure: 1 },
     deck: deckTexture, deckTile: [4, 14], pipe: ['#a9b6ff', '#ff7ad9'],
     hull: hullTexture, hullTint: '#c4bcff', gateTint: '#d6d0ff',
     rail: '#ff2bd6', cap: '#ffd6f6', guide: '#29e6ff',
@@ -482,7 +492,8 @@ export const THEMES = [
   },
   {
     id: 'nebula', name: 'VEIL NEBULA', tag: 'Crystal drift', accent: '#19f5c1',
-    bg: '#020812', fog: ['#03131b', 60, 440], ambient: '#8fe0ff',
+    bg: '#020812', fog: ['#03131b', 60, 440],
+    light: { sun: [-0.5, 0.45, -0.8], sunColor: '#b8fff0', sunPower: 0.75, sky: '#4fd0c8', ground: '#7a3fae', ambient: 0.85, fillColor: '#d4f4ff', fillPower: 0.85, horizon: ['#19c5a8', 0.8], reflect: 1.1, exposure: 1 },
     deck: hexDeck, deckTile: [4, 14], pipe: ['#86bfb6', '#b8709e'],
     hull: () => plates('veil', 31, { base: '#03090d', plate: [8, 24, 32], hi: 'rgba(120,230,220,0.2)', lights: ['#7ff4ff', '#ffd27a', '#ff7ad9'], band: '#0f4a55' }),
     hullTint: '#bff6ff', gateTint: '#d0fff4',
@@ -502,7 +513,8 @@ export const THEMES = [
   },
   {
     id: 'coast', name: 'CHROME COAST', tag: 'Steel on the sand', accent: '#ff8a3c',
-    bg: '#1a0a3a', fog: ['#5a2458', 70, 480], ambient: '#ffd0b0',
+    bg: '#1a0a3a', fog: ['#5a2458', 70, 480],
+    light: { sun: [0.05, 0.3, -1], sunColor: '#ffb070', sunPower: 1.3, sky: '#a070d0', ground: '#c07a5a', ambient: 0.6, fillColor: '#ffe2cc', fillPower: 0.7, horizon: ['#ff8a4a', 0.8], reflect: 0.85, exposure: 1 },
     deck: chromeDeck, deckTile: [4, 14], pipe: ['#ffffff', '#ffb890'],
     hull: () => plates('chrome', 32, { base: '#0c1016', plate: [58, 68, 82], vary: 30, hi: 'rgba(255,255,255,0.45)', lights: ['#ff8a3c', '#7ff4ff', '#ffffff'], band: '#8a4420' }),
     hullTint: '#ffffff', gateTint: '#ffffff',
@@ -522,7 +534,8 @@ export const THEMES = [
   },
   {
     id: 'city', name: 'NEON DISTRICT', tag: 'Midnight skyline', accent: '#ffe600',
-    bg: '#03040c', fog: ['#141028', 60, 460], ambient: '#a0b0ff',
+    bg: '#03040c', fog: ['#141028', 60, 460],
+    light: { sun: [-0.5, 0.6, -0.8], sunColor: '#b4c8ff', sunPower: 0.6, sky: '#5a68b8', ground: '#e09050', ambient: 0.8, fillColor: '#eef0ff', fillPower: 1.0, horizon: ['#ffa040', 1.1], reflect: 1.1, exposure: 1 },
     deck: asphaltDeck, deckTile: [4, 14], pipe: ['#d0d8f0', '#ffe08a'],
     hull: () => plates('city', 33, { base: '#050608', plate: [24, 26, 32], hi: 'rgba(200,210,255,0.16)', lights: ['#ffd27a', '#ffd27a', '#ff3355', '#7ff4ff'], band: '#4a4020' }),
     hullTint: '#c8ccdc', gateTint: '#d8dcec',
@@ -542,7 +555,8 @@ export const THEMES = [
   },
   {
     id: 'forge', name: 'MAGMA FORGE', tag: 'Basalt run', accent: '#ff5a14',
-    bg: '#050102', fog: ['#2a0806', 55, 400], ambient: '#ffb090',
+    bg: '#050102', fog: ['#2a0806', 55, 400],
+    light: { sun: [0.35, -0.45, -0.8], sunColor: '#ff6a28', sunPower: 1.3, sky: '#6a3028', ground: '#ff7030', ambient: 0.8, fillColor: '#ffe0cc', fillPower: 0.9, horizon: ['#ff4a10', 1.3], reflect: 1, exposure: 1 },
     deck: basaltDeck, deckTile: [4, 14], pipe: ['#ffd8b8', '#ff6a3a'],
     hull: () => plates('forge', 34, { base: '#060303', plate: [32, 19, 15], hi: 'rgba(255,160,110,0.18)', lights: ['#ff5a14', '#ffb03a', '#ff2a1a'], band: '#5a1a08' }),
     hullTint: '#ffd0b8', gateTint: '#ffdcc8',

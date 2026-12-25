@@ -3,22 +3,24 @@
 // Shared by the machines (machines.js) and the riders (riders.js).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { LOOK } from '../../config.js';
+import { WELD_SURFACES, weldedMaterial, dressSurface, neon } from '../materials.js';
 
 export const UP = new THREE.Vector3(0, 1, 0);
 export const TAU = Math.PI * 2;
 export const BLANK = new THREE.MeshBasicMaterial();
 
-// A paint is a colour and how it is drawn: 'lit' takes the scene lights, 'glow' is
-// unlit neon, 'line' is a 1px edge, 'glass' is see-through. A lit paint also has a
-// surface: 'body' for painted panels and armour, 'metal' for bare metal, 'soft' for
-// cloth and rubber. Each surface has its own pixel texture and shine, and all three
-// are drawn together by one material.
+// A paint is a colour and how it is drawn: 'lit' takes the light, 'glow' is neon and
+// brighter than white (LOOK.NEON.BIKE), 'line' is a 1px edge, 'glass' is see-through. A
+// lit paint also has a surface, one of WELD_SURFACES (materials.js): 'body' for painted
+// panels and armour, 'metal' or 'chrome', 'rubber', 'soft' for cloth, 'leather', 'visor',
+// 'matte'. One material draws them all, so a new surface costs nothing.
 export const paint = (c, kind = 'lit', surf = 'body') => ({ c: new THREE.Color(c), kind, surf });
 
 // ---------- Paint jobs ----------
-// Small tiling pixel textures, made from numbers so they need no canvas. Each is
-// shades of grey laid over the paint colour (and over its shine, so scratches and
-// seams catch the light differently). `v` is the brightness of each pixel, 0 to 1.
+// Small tiling patterns, made from numbers so they need no canvas. Each is shades of
+// grey laid over the paint colour; darker spots are also rougher, so scratches and seams
+// catch the light differently. `v` is the brightness of each pixel, 0 to 1.
 function rng(seed) {
   let a = seed >>> 0;
   return () => {
@@ -124,94 +126,51 @@ const PATTERNS = {
   },
 };
 
-// How each machine is finished: [pattern, metres per tile, how strongly it shines
-// (0 to 1), how tight the highlight is]. `soft` is the rider's suit and the tyres.
-const SOFT = ['cloth', 0.25, 0.08, 12];
+// How each machine is finished. `pattern` is one of PATTERNS and `tile` is how many metres
+// one covers; the rest is what the light does with it (see LOOK.SURFACES in config.js,
+// which also says how the surfaces not listed here look).
 const SURFACES = {
-  spectre: { body: ['carbon', 0.2, 0.5, 60], metal: ['chrome', 0.5, 1, 90] },
-  viper: { body: ['scales', 0.3, 0.6, 50], metal: ['chrome', 0.5, 1, 90] },
-  hornet: { body: ['flake', 0.3, 0.7, 70], metal: ['brushed', 0.4, 0.8, 40] },
-  mantis: { body: ['pearl', 0.4, 0.8, 90], metal: ['brushed', 0.4, 0.9, 50] },
-  juggernaut: { body: ['iron', 0.5, 0.25, 14], metal: ['iron', 0.3, 0.5, 22] },
-  ronin: { body: ['lacquer', 0.4, 1, 120], metal: ['hammered', 0.3, 0.8, 45] },
-  phantom: { body: ['stealth', 0.6, 0.15, 18], metal: ['brushed', 0.4, 0.5, 30] },
-  seraph: { body: ['pearl', 0.4, 0.7, 80], metal: ['chrome', 0.5, 1, 100] },
+  spectre: { body: { pattern: 'carbon', tile: 0.2, rough: 0.34, metal: 0.45, grain: 0.35 }, metal: { pattern: 'brushed', tile: 0.5, rough: 0.12, grain: 0.15 } },
+  viper: { body: { pattern: 'scales', tile: 0.3, rough: 0.36, metal: 0.5, grain: 0.5 }, metal: { pattern: 'brushed', tile: 0.5, rough: 0.12, grain: 0.15 } },
+  hornet: { body: { pattern: 'flake', tile: 0.3, rough: 0.3, metal: 0.55, grain: 0.3 }, metal: { pattern: 'brushed', tile: 0.4, rough: 0.3 } },
+  mantis: { body: { pattern: 'pearl', tile: 0.4, rough: 0.28, metal: 0.4, grain: 0.3 }, metal: { pattern: 'brushed', tile: 0.4, rough: 0.28 } },
+  juggernaut: { body: { pattern: 'iron', tile: 0.5, rough: 0.55, metal: 0.45, coat: 0.25, grain: 0.7 }, metal: { pattern: 'iron', tile: 0.3, rough: 0.45, grain: 0.6 } },
+  ronin: { body: { pattern: 'lacquer', tile: 0.4, rough: 0.25, metal: 0.3, grain: 0.3 }, metal: { pattern: 'hammered', tile: 0.3, rough: 0.28, grain: 0.5 } },
+  phantom: { body: { pattern: 'stealth', tile: 0.6, rough: 0.5, metal: 0.4, coat: 0.2, grain: 0.5 }, metal: { pattern: 'brushed', tile: 0.4, rough: 0.4 } },
+  seraph: { body: { pattern: 'pearl', tile: 0.4, rough: 0.3, metal: 0.25, grain: 0.3 }, metal: { pattern: 'chrome', tile: 0.5, rough: 0.08, grain: 0.1 } },
 };
+const SOFT = { pattern: 'cloth', tile: 0.25 };
 
-// The three surfaces of one bike share a single texture, side by side (bodywork,
-// metal, soft), so all its lit parts can be one mesh drawn with one material.
-const SURF = ['lit', 'metal', 'soft'];
-const tones = {}, atlases = {};
-function tone(name) {
-  if (tones[name]) return tones[name];
-  const v = new Float32Array(N * N).fill(1);
-  const at = (x, y) => (((y % N) + N) % N) * N + (((x % N) + N) % N);
-  PATTERNS[name]({ rand: rng(name.length * 977 + name.charCodeAt(0)), put: (x, y, val) => { v[at(x, y)] = val; }, mul: (x, y, by) => { v[at(x, y)] *= by; } });
-  let sum = 0;
-  for (let i = 0; i < N * N; i++) sum += v[i] = Math.round(Math.max(0, Math.min(1, v[i])) * 255) / 255;
-  // The texture can only darken the paint under it, so the material makes up the difference.
-  return (tones[name] = { v, gain: (N * N) / sum });
-}
-
-function atlas(names) {
-  const key = names.join();
-  if (atlases[key]) return atlases[key];
-  const data = new Uint8Array(N * 3 * N * 4);
-  names.forEach((name, k) => {
-    const { v } = tone(name);
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      const b = Math.round(v[y * N + x] * 255);
-      data.set([b, b, b, 255], (y * N * 3 + k * N + x) * 4);
-    }
+// Every pattern as one layer of a single stacked texture, shared by all the bikes. Each is
+// evened out so that 0.5 is its average: "as painted".
+const LAYERS = Object.keys(PATTERNS);
+let stack = null;
+function detail() {
+  if (stack) return stack;
+  const data = new Uint8Array(N * N * LAYERS.length);
+  LAYERS.forEach((name, k) => {
+    const v = new Float32Array(N * N).fill(1);
+    const at = (x, y) => (((y % N) + N) % N) * N + (((x % N) + N) % N);
+    PATTERNS[name]({ rand: rng(name.length * 977 + name.charCodeAt(0)), put: (x, y, val) => { v[at(x, y)] = val; }, mul: (x, y, by) => { v[at(x, y)] *= by; } });
+    let sum = 0;
+    for (const x of v) sum += x;
+    for (let i = 0; i < N * N; i++) data[k * N * N + i] = Math.round(Math.max(0, Math.min(1, (v[i] * N * N * 0.5) / sum)) * 255);
   });
-  const t = new THREE.DataTexture(data, N * 3, N);
-  // The pixels stay pixels up close. There are no smaller copies for far away: the
-  // shader fades the pattern to its average grey there instead, which costs less.
-  t.magFilter = t.minFilter = THREE.NearestFilter;
-  t.generateMipmaps = false;
-  t.needsUpdate = true;
-  return (atlases[key] = t);
+  stack = new THREE.DataArrayTexture(data, N, N, LAYERS.length);
+  stack.format = THREE.RedFormat;
+  stack.wrapS = stack.wrapT = THREE.RepeatWrapping;
+  stack.magFilter = THREE.LinearFilter;
+  stack.minFilter = THREE.LinearMipmapLinearFilter; // far away a pattern melts into its average
+  stack.generateMipmaps = true;
+  stack.anisotropy = 4;
+  stack.needsUpdate = true;
+  return stack;
 }
 
-// The lit material's own shader work. Each vertex says which surface it wears
-// (`surf`); the pixel shader tiles that surface's third of the texture, in metres,
-// and takes its shine from the same table. The texture's grey also scales the
-// highlight, so scratches and seams catch the light differently.
-function surfaceShader(shader) {
-  Object.assign(shader.uniforms, this.userData.u);
-  shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common>\nattribute float surf;\nvarying float vSurf;')
-    .replace('#include <color_vertex>', '#include <color_vertex>\nvSurf = surf;');
-  shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying float vSurf;\nuniform vec3 uTile;\nuniform vec3 uGain;\nuniform vec3 uShine;\nuniform vec3 uSpec[3];')
-    .replace('#include <map_fragment>', `
-      int si = int(vSurf + 0.5);
-      vec2 suv = vMapUv * uTile[si];
-      vec2 cuv = fract(suv);
-      cuv.x = (clamp(cuv.x, 0.5 / ${N}.0, 1.0 - 0.5 / ${N}.0) + float(si)) / 3.0;
-      // Smaller on screen than about a pixel of texture to a pixel of picture, the
-      // pattern would shimmer, so it fades to its average grey (1 / gain).
-      vec2 span = fwidth(suv) * ${N}.0;
-      float far = clamp(max(span.x, span.y) - 1.0, 0.0, 1.0);
-      float tone = mix(texture2D(map, cuv).r * uGain[si], 1.0, far);
-      diffuseColor.rgb *= tone;`)
-    .replace('#include <lights_phong_fragment>', '#include <lights_phong_fragment>\nmaterial.specularColor = uSpec[si] * tone;\nmaterial.specularShininess = uShine[si];');
-}
-
-// Give one of a model's surfaces ('lit' for bodywork, 'metal' or 'soft') a finish.
-// `tint` colours the highlights, as paint does; bare metal shines white.
-export function setSurface(mats, which, [pattern, tile, shine, tight], tint) {
-  const m = mats.lit, u = m.userData.u, i = SURF.indexOf(which);
-  m.userData.patterns[i] = pattern;
-  m.map = atlas(m.userData.patterns);
-  u.uTile.value.setComponent(i, 1 / tile);
-  u.uGain.value.setComponent(i, tone(pattern).gain);
-  u.uShine.value.setComponent(i, tight);
-  // A tight highlight is drawn brighter than a broad one, so it is turned down to
-  // match: `shine` then sets how bright the glint is whatever its size.
-  u.uSpec.value[i].set('#ffffff');
-  if (tint) u.uSpec.value[i].lerp(tint, 0.6);
-  u.uSpec.value[i].multiplyScalar((shine * 0.42) / (tight / 2 + 1));
+// Give one of a model's surfaces (any of WELD_SURFACES) a finish:
+// { pattern, tile, rough, metal, coat, grain }. What is left out stays as it was.
+export function setSurface(mats, which, { pattern, ...skin }) {
+  dressSurface(mats.lit, which, pattern ? { ...skin, layer: LAYERS.indexOf(pattern) } : skin);
 }
 
 // Bare metal differs from machine to machine: [bright parts, dark parts].
@@ -232,14 +191,14 @@ export function makeKit(hex, design) {
   const kit = {
     color,
     pale,
-    hull: paint(pale ? '#8f96bd' : new THREE.Color('#17172c').lerp(color, 0.05)),
+    hull: paint(pale ? '#a4abd0' : new THREE.Color('#17172c').lerp(color, 0.12)),
     dark: paint(pale ? '#4a5078' : '#0e0e1c'),
-    paint: paint(pale ? '#a8822e' : tint(0.2)),
+    paint: paint(pale ? '#c09434' : tint(0.4)),
     metal: paint(METALS[design]?.[0] || '#8b92b8', 'lit', 'metal'),
     steel: paint(METALS[design]?.[1] || '#3c4060', 'lit', 'metal'),
     suit: paint(pale ? '#9aa1c6' : new THREE.Color('#1c1c32').lerp(color, 0.012), 'lit', 'soft'),
-    tyre: paint('#0a0a14', 'lit', 'soft'),
-    tread: paint('#34364e', 'lit', 'soft'),
+    tyre: paint('#0a0a14', 'lit', 'rubber'),
+    tread: paint('#34364e', 'lit', 'rubber'),
     neon: paint(color, 'glow'),
     dim: paint(pale ? '#8a6a20' : tint(0.42), 'glow'),
     hot: paint('#ffffff', 'glow'),
@@ -256,35 +215,21 @@ export const additive = (color, opacity) =>
   new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false });
 
 // The materials one bike is drawn with. Colours live in the vertices, so the whole
-// machine shares these few.
+// machine shares these few. The lit one is the bike's own, so that a paint finish can
+// change it, but it is the same shader for every bike.
 export function makeMats(k, design) {
-  const mats = makeMatsBare(k);
-  const look = SURFACES[design];
-  setSurface(mats, 'lit', look.body, k.color);
-  setSurface(mats, 'metal', look.metal);
-  setSurface(mats, 'soft', SOFT);
-  return mats;
-}
-
-function surfaceMaterial() {
-  const m = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true });
-  m.userData.patterns = ['cloth', 'cloth', 'cloth'];
-  m.userData.u = {
-    uTile: { value: new THREE.Vector3(1, 1, 1) }, uGain: { value: new THREE.Vector3(1, 1, 1) },
-    uShine: { value: new THREE.Vector3(30, 30, 30) }, uSpec: { value: [new THREE.Color(), new THREE.Color(), new THREE.Color()] },
-  };
-  m.onBeforeCompile = surfaceShader; // the same for every bike, so they all share one program
-  return m;
-}
-
-function makeMatsBare(k) {
-  return {
-    lit: surfaceMaterial(),
-    glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
-    line: new THREE.LineBasicMaterial({ vertexColors: true }),
+  const mats = {
+    lit: weldedMaterial(detail()),
+    glow: neonMat,
+    line: lineMat,
     glass: new THREE.MeshBasicMaterial({ color: k.color, transparent: true, opacity: 0.15, depthWrite: false, side: THREE.DoubleSide }),
   };
+  for (const [name, skin] of Object.entries({ soft: SOFT, ...SURFACES[design] })) setSurface(mats, name, skin);
+  return mats;
 }
+// Neon and edge lines look the same on every bike: the colours are in the mesh.
+const neonMat = neon({ gain: LOOK.NEON.BIKE, vertexColors: true });
+const lineMat = Object.assign(new THREE.LineBasicMaterial({ vertexColors: true }), { userData: { keep: true } });
 
 // Texture coordinates for a welded part: each triangle is mapped flat along the axis
 // it faces most, in metres.
@@ -351,7 +296,7 @@ export function weld(container, mats) {
     const kind = p.kind;
     if (kind === 'lit') {
       geo.setAttribute('uv', new THREE.BufferAttribute(flatUVs(geo.attributes.position), 2));
-      geo.setAttribute('surf', new THREE.BufferAttribute(new Float32Array(count).fill(Math.max(0, SURF.indexOf(p.surf))), 1));
+      geo.setAttribute('surf', new THREE.BufferAttribute(new Float32Array(count).fill(Math.max(0, WELD_SURFACES.indexOf(p.surf))), 1));
     }
     if (!byKind.has(kind)) byKind.set(kind, { geos: [], paints: [], at: 0 });
     const group = byKind.get(kind);

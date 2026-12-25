@@ -52,17 +52,17 @@ export function wallTint(out, style, base, s, t) {
 // tyres stay rubber and glowing parts (unlit materials) are never touched, so the
 // bike keeps its color identity. The rider's suit is kept apart from the bodywork;
 // only their armour takes the finish. A finish also brings its own surface for the
-// bodywork (`surface`: pattern, metres per tile, shine, how tight the highlight is)
-// in place of the machine's own, and the colour its highlights take (`glint`).
+// bodywork (`surface`, as in bike/kit.js) in place of the machine's own.
+// Not quite bare metal: that only shows what it mirrors, and under a night sky that is black.
 export const FINISHES = {
-  midnight: { hull: '#050508', paint: '#101018', dark: '#020204', steel: '#08080c', metal: '#2a2c3a', suit: '#060609', surface: ['stealth', 0.6, 0.3, 30], glint: '#8890c0' },
-  chrome: { hull: '#7d84a8', paint: '#a4abd0', dark: '#3a3f5c', steel: '#565c7c', metal: '#b8bede', suit: '#1c1e30', surface: ['chrome', 0.5, 1, 90], glint: '#ffffff' },
-  gold: { hull: '#a87a14', paint: '#d2a02a', dark: '#553a0a', steel: '#6e4e10', metal: '#e0c070', suit: '#241a0c', surface: ['chrome', 0.5, 1, 70], glint: '#ffe9a0' },
+  midnight: { hull: '#050508', paint: '#101018', dark: '#020204', steel: '#08080c', metal: '#2a2c3a', suit: '#060609', surface: { pattern: 'stealth', tile: 0.6, rough: 0.55, metal: 0.5, coat: 0.35, grain: 0.4 } },
+  chrome: { hull: '#a2a8c4', paint: '#c8cde4', dark: '#3a3f5c', steel: '#565c7c', metal: '#b8bede', suit: '#1c1e30', surface: { pattern: 'brushed', tile: 0.5, rough: 0.12, metal: 0.55, coat: 1, grain: 0.08 } },
+  gold: { hull: '#c08c1c', paint: '#e6b236', dark: '#553a0a', steel: '#6e4e10', metal: '#e0c070', suit: '#241a0c', surface: { pattern: 'brushed', tile: 0.5, rough: 0.2, metal: 0.5, coat: 1, grain: 0.12 } },
 };
 export function applyFinish(model, look) {
   const f = FINISHES[look];
   if (!f) return;
-  setSurface(model.mats, 'lit', f.surface, tmp.set(f.glint));
+  setSurface(model.mats, 'body', f.surface);
   model.root.traverse((o) => {
     const paints = o.userData.paints, attr = o.geometry?.attributes.color;
     if (!paints || !attr) return;

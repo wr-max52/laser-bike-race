@@ -10,7 +10,9 @@ import { Blasts } from './blast.js';
 import { PowerupFx } from './powerups.js';
 import { Wreckage } from './wreckage.js';
 import { Sparks } from './sparks.js';
-import { FX, BUMP } from '../config.js';
+import { Ground } from './ground.js';
+import { disposeMaterial } from './materials.js';
+import { FX, BUMP, LOOK } from '../config.js';
 
 const head = { s: 0, x: 0, t: 0 };
 
@@ -64,7 +66,7 @@ export class Actors {
       geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(cap * 6 * 3), 3).setUsage(THREE.DynamicDrawUsage));
       geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(cap * 6 * 3), 3).setUsage(THREE.DynamicDrawUsage));
       const wall = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
-        vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+        color: new THREE.Color().setScalar(LOOK.NEON.WALL), vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
       }));
       wall.frustumCulled = false;
       wall.visible = false;
@@ -77,6 +79,7 @@ export class Actors {
     this.blasts = new Blasts(this.group);
     this.wreckage = new Wreckage(this.group);
     this.sparks = new Sparks(this.group);
+    this.ground = new Ground(this.group, race.bikes.map((b) => this.bikes.get(b.id).model.color));
     this.scene.add(this.group);
   }
 
@@ -98,7 +101,7 @@ export class Actors {
     const R = race.R;
     const ease = 1 - Math.exp(-dtFrame * 14);
     const pos = new THREE.Vector3(), quat = new THREE.Quaternion();
-    for (const b of race.bikes) {
+    for (const [i, b] of race.bikes.entries()) {
       const a = this.bikes.get(b.id);
       const { model } = a;
       const at = (view && view.get(b.id)) || b;
@@ -157,6 +160,8 @@ export class Actors {
         this.wreckage.throw(race, b, at, a.spare);
       }
       model.root.visible = b.alive;
+      // Past the lip there is no deck under it.
+      this.ground.place(i, race.track, at.s, at.th, at.hop || 0, b.alive && !at.h);
       a.wasAlive = b.alive;
       this.updateWall(race, b, a, R, at);
     }
@@ -231,7 +236,8 @@ export class Actors {
     if (!this.group) return;
     this.group.traverse((o) => {
       if (!o.isSprite) o.geometry?.dispose();
-      for (const m of [].concat(o.material || [])) m.dispose();
+      for (const m of [].concat(o.material || [])) disposeMaterial(m);
+      if (o.isInstancedMesh) o.dispose();
     });
     this.scene.remove(this.group);
     this.group = null;

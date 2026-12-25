@@ -6,7 +6,9 @@ import { deckTexture } from './textures.js';
 import { applyFinish, TRAIL_STYLES } from './looks.js';
 import { Blasts } from './blast.js';
 import { Sparks } from './sparks.js';
-import { TRAIL, FX } from '../config.js';
+import { studioEnvironment } from './lighting.js';
+import { TONE_OF } from './finish.js';
+import { TRAIL, FX, LOOK } from '../config.js';
 
 const UP = new THREE.Vector3(0, 1, 0), BACK = new THREE.Vector3(0, 0, 1), SPARK_AT = new THREE.Vector3(0, 0.02, FX.PREVIEW.WALL_FROM);
 
@@ -20,10 +22,15 @@ export class BikePreview {
     this.camera.position.set(0, 1.7, 5.0);
     this.camera.lookAt(0, 0.9, 0);
 
-    this.scene.add(new THREE.AmbientLight('#9a90ff', 1.5));
-    const key = new THREE.DirectionalLight('#ffffff', 2.8);
+    // A photographer's studio: soft lights to reflect, one key light, and a rim light
+    // from behind in the bike's own color.
+    this.renderer.toneMapping = TONE_OF[LOOK.FINISH.TONE];
+    this.scene.environment = studioEnvironment(this.renderer).texture;
+    const S = LOOK.STUDIO;
+    this.scene.environmentIntensity = S.REFLECT;
+    const key = new THREE.DirectionalLight('#ffffff', S.KEY * Math.PI);
     key.position.set(3, 6, 5);
-    this.rim = new THREE.DirectionalLight('#ffffff', 2.2);
+    this.rim = new THREE.DirectionalLight('#ffffff', S.RIM * Math.PI);
     this.rim.position.set(-4, 3, -5);
     this.scene.add(key, this.rim);
 

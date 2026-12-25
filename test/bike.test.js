@@ -98,16 +98,16 @@ for (const c of COLORS) {
     model.root.traverse((o) => {
       if (!o.userData.paints) return;
       lit++;
-      assert.ok(o.material.isMeshPhongMaterial && o.material.map, `${o.name} has a texture`);
+      assert.ok(o.material.isMeshPhysicalMaterial && o.material.userData.u.uDetail.value.isDataArrayTexture, `${o.name} has a texture`);
       assert.equal(o.geometry.attributes.uv.count, o.geometry.attributes.position.count);
       assert.equal(o.geometry.attributes.surf.count, o.geometry.attributes.position.count);
     });
     assert.equal(lit, 2 + model.wheels.length, 'one lit mesh each for the machine, the rider and every wheel');
     // A shop finish brings its own surface for the bodywork.
-    const glint = () => model.mats.lit.userData.u.uSpec.value[0].getHex();
-    const own = glint();
+    const skin = () => model.mats.lit.userData.u.uSurf.value[0].toArray();
+    const own = skin();
     applyFinish(model, 'gold');
-    assert.notEqual(glint(), own, 'gold glints gold');
+    assert.notDeepEqual(skin(), own, 'gold shines like metal');
     disposeBike(model);
   });
 

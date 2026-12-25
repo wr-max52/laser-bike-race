@@ -22,10 +22,14 @@ export function buildSky(theme) {
   const { kind, dome, stars, tints, minY = -1 } = theme.sky;
   const sky = new THREE.Group();
   let spin = null;
-  sky.add(new THREE.Mesh(
+  // Drawn after everything solid, and the stars after that, so that no time is spent on
+  // sky that the track is about to cover.
+  const backdrop = new THREE.Mesh(
     new THREE.SphereGeometry(950, 32, 16),
     new THREE.MeshBasicMaterial({ map: dome(), side: THREE.BackSide, fog: false, depthWrite: false }),
-  ));
+  );
+  backdrop.renderOrder = 1;
+  sky.add(backdrop);
 
   // Stars (or drifting embers): small dim ones and a few fat bright ones.
   const cols = tints.map((c) => new THREE.Color(c));
@@ -44,7 +48,9 @@ export function buildSky(theme) {
     }
     geo.setAttribute('position', new THREE.BufferAttribute(sp, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(sc, 3));
-    sky.add(new THREE.Points(geo, new THREE.PointsMaterial({ size: size * Math.min(window.devicePixelRatio || 1, 2), vertexColors: true, sizeAttenuation: false, fog: false })));
+    const points = new THREE.Points(geo, new THREE.PointsMaterial({ size: size * Math.min(window.devicePixelRatio || 1, 2), vertexColors: true, sizeAttenuation: false, fog: false }));
+    points.renderOrder = 2;
+    sky.add(points);
   });
 
   const place = (obj, x, y, z, dist) => { obj.position.set(x, y, z).normalize().multiplyScalar(dist); sky.add(obj); return obj; };

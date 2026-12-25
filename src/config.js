@@ -418,8 +418,105 @@ export const SLIP = {
 // The neon glow: how strongly bright things spill light past their own edges. The slider
 // in settings scales it, 0 (no glow) to 1 (STRENGTH in full). The colors stay the same.
 export const GLOW = {
-  STRENGTH: 0.8,
+  STRENGTH: 0.32,
   DEFAULT: 0.75,           // where the slider starts
+};
+
+// The look: light, materials and the last pass over the picture. docs/art-direction.md says
+// how it is meant to be used; each circuit's own sun, fill and exposure are in the `light`
+// row of THEMES (src/render/themes.js).
+export const LOOK = {
+  // Things that glow are drawn brighter than white (1), which is what makes them spill light.
+  // Keep to 4 at most: past that their edges go jagged.
+  NEON: {
+    BIKE: 1.7,             // the lit lines, rims and lamps on a bike
+    TRACK: 1.5,            // rails, beacons, gate rings, painted chevrons
+    WALL: 1.25,            // laser walls
+  },
+  BLOOM: {
+    THRESHOLD: 0.85,       // how bright the brightest channel must be before it glows
+    KNEE: 0.5,             // and over how much more it comes up to full
+    RADIUS: 0.35,          // 0 tight, 1 wide
+    SCALE: 0.5,            // worked out at this share of the picture's size (it is a blur)
+    SCALE_PHONE: 0.5,
+  },
+  // The last pass. `TONE` picks how light past white is folded back into the screen's range:
+  // 'vivid' (ours) keeps colors as chosen; 'neutral', 'aces' and 'agx' look more like film.
+  FINISH: {
+    TONE: 'vivid',
+    CONTRAST: 0.12,        // 0 none, 1 a lot
+    SATURATION: 1.05,
+    VIGNETTE: 0.22,        // how much the corners darken
+  },
+  // Reflections, from the circuit's own sky.
+  ENV: {
+    SUN_SIZE: 0.11,        // the sun put into the reflections: its radius, radians,
+    SUN_GAIN: 5,           // and how much brighter than white it is
+    SOFTBOX: 1.6,          // the two soft lights overhead that only reflections see
+    HORIZON: 0.2,          // height of the band of light round the horizon, as a share of the way up
+  },
+  // The light that follows the camera, so a bike is never black, whichever way up it is.
+  // Where it stands, as seen from the camera: right, up, back.
+  FILL_AT: [3, 8, 6],
+  // Surfaces a welded bike can wear (`surf` on a paint; see src/render/bike/kit.js).
+  // rough: 0 mirror to 1 chalk. metal: 0 or 1. coat: clear lacquer on top, 0 to 1.
+  // grain: how strongly the pattern shows, 0 to 1.
+  SURFACES: {
+    body: { rough: 0.42, metal: 0.35, coat: 1, grain: 0.3 },
+    metal: { rough: 0.24, metal: 1, coat: 0, grain: 0.35 },
+    soft: { rough: 0.82, metal: 0, coat: 0, grain: 0.45 },
+    chrome: { rough: 0.06, metal: 1, coat: 0, grain: 0 },
+    rubber: { rough: 0.72, metal: 0, coat: 0, grain: 0.15 },
+    leather: { rough: 0.5, metal: 0, coat: 0.15, grain: 0.35 },
+    visor: { rough: 0.05, metal: 0.6, coat: 1, grain: 0 },
+    matte: { rough: 0.62, metal: 0.1, coat: 0, grain: 0.15 },
+  },
+  COAT_ROUGH: 0.08,        // how sharp reflections in the lacquer are
+  // Ready-made materials for everything else (src/render/materials.js).
+  KIT: {
+    paint: { rough: 0.38, metal: 0.4, coat: 1 },
+    metal: { rough: 0.3 },
+    chrome: { rough: 0.05 },
+    rubber: { rough: 0.75 },
+    cloth: { rough: 0.9 },
+    leather: { rough: 0.5 },
+    glass: { rough: 0.04, opacity: 0.35 },
+  },
+  // The riding surface and other large areas (`litMaterial`): cheap light, one reflection.
+  DECK: {
+    GLOSS: 0.72,           // 0 dry, 1 a sheet of water
+    FACING: 0.1,          // share of the sky it mirrors looking straight down on it
+    EDGE: 0.9,            // and looking along it
+  },
+  // The garage turntable's light (`studioEnvironment` in src/render/lighting.js).
+  STUDIO: {
+    REFLECT: 1.1,          // how strongly the soft lights show in the bike
+    KEY: 0.7,              // the lamp in front
+    RIM: 0.8,              // the one behind, in the bike's color
+  },
+  // A soft dark patch under each bike with its neon's light around it. One draw for all.
+  GROUND: {
+    WIDTH: 3.6, LENGTH: 5,
+    SHADOW: 0.7,           // how dark the middle is
+    GLOW: 0.2,             // how strong the pool of colored light is
+    FADE_AT: 4,            // meters off the deck at which it is gone
+  },
+};
+
+// Frame rate comes before looks. When the frames are slow these are given up one at a time,
+// cheapest to lose first, then the picture is drawn smaller (`keepPace` in main.js).
+export const QUALITY = {
+  SLOW: 1 / 52,            // seconds a frame, on average, that counts as too slow
+  HELPED: 0.93,            // a step must bring the average down to this share to be kept
+  FRAMES: 60,              // frames averaged before each decision
+  RATIO_STEP: 0.25,        // how much the pixel ratio drops at a time, once the rest is gone
+  // What each step leaves: `reflect` is the sky mirrored in the deck.
+  STEPS: [
+    { reflect: true },
+    { reflect: false },
+  ],
+  START: 0,                // the step a computer starts at
+  START_PHONE: 0,          // and a phone
 };
 
 export const FX = {

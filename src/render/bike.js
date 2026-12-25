@@ -16,8 +16,8 @@
 //
 // Parts are modelled from small coloured pieces and then welded: each group ends up
 // as one lit mesh, one glowing mesh and one set of lines, with the colours stored
-// per vertex. Dark lit bodywork carries small bright unlit neon; the glow pass
-// makes the neon bloom, so lit areas are kept small on purpose.
+// per vertex. The lit mesh takes the circuit's light and reflections; the neon is drawn
+// brighter than white, which is what the glow pass picks up.
 //
 // Who lives where: bike/kit.js has the paints, materials and the weld, bike/parts.js the
 // small parts, bike/machines.js the eight bikes, bike/riders.js the eight riders, and
@@ -25,6 +25,7 @@
 import * as THREE from 'three';
 import { COLORS } from '../config.js';
 import { makeKit, makeMats, weld, additive } from './bike/kit.js';
+import { disposeMaterial } from './materials.js';
 import { DESIGNS } from './bike/machines.js';
 import { makeRider } from './bike/riders.js';
 
@@ -90,9 +91,8 @@ export function spinWheels(model, distance) {
 }
 
 export function disposeBike(model) {
-  const seen = new Set();
   model.root.traverse((o) => {
-    o.geometry?.dispose();
-    for (const m of [].concat(o.material || [])) if (!seen.has(m)) { seen.add(m); m.dispose(); }
+    if (!o.isSprite) o.geometry?.dispose(); // sprites all share one
+    for (const m of [].concat(o.material || [])) disposeMaterial(m);
   });
 }

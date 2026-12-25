@@ -8,6 +8,7 @@ import { checkerTexture, signTexture } from './textures.js';
 import { COMMON_SIGNS } from './themes.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildSky, buildProps, roadblockParts, mergeParts } from './scenery.js';
+import { deck, litMaterial, neon, disposeMaterial } from './materials.js';
 import { mulberry32 } from '../sim/rng.js';
 import { blockShift } from '../sim/race.js';
 
@@ -43,10 +44,11 @@ function pipeGeometry(track, tints, i0, i1, [across, along] = [8, 7]) {
   const HALF = ACROSS / 2;
   const stride = ACROSS + 2;
   const pos = new Float32Array(rows * stride * 3);
+  const nor = new Float32Array(rows * stride * 3);
   const uv = new Float32Array(rows * stride * 2);
   const col = new Float32Array(rows * stride * 3);
   const f = newFrame();
-  const p = [0, 0, 0];
+  const p = [0, 0, 0], nn = [0, 0, 0];
   const lo = new THREE.Color(tints[0]), hi = new THREE.Color(tints[1]), c = new THREE.Color();
   for (let i = 0; i < rows; i++) {
     const s = (i0 + i) * TRACK.STEP;
@@ -54,9 +56,12 @@ function pipeGeometry(track, tints, i0, i1, [across, along] = [8, 7]) {
     for (let jj = 0; jj < stride; jj++) {
       const j = jj > HALF ? jj - 1 : jj;
       const th = jj === HALF ? -1e-6 : jj === HALF + 1 ? 1e-6 : -thMax + (2 * thMax * j) / ACROSS;
-      surfacePoint(track, f, th, 0, p, null);
+      surfacePoint(track, f, th, 0, p, nn);
       const k = i * stride + jj;
       pos.set(p, k * 3);
+      // Pointing out of the pipe: right for the hull, and the deck's material, which draws
+      // the other side of the same mesh, turns them round.
+      nor[k * 3] = -nn[0]; nor[k * 3 + 1] = -nn[1]; nor[k * 3 + 2] = -nn[2];
       uv[k * 2] = (j / ACROSS) * across;
       uv[k * 2 + 1] = s / along;
       c.copy(lo).lerp(hi, Math.pow(Math.abs(th) / thMax, 1.5));
@@ -75,6 +80,7 @@ function pipeGeometry(track, tints, i0, i1, [across, along] = [8, 7]) {
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.setIndex(new THREE.BufferAttribute(idx, 1));
@@ -171,15 +177,15 @@ export class World {
     if (this.sky) {
       this.sky.group.traverse((o) => {
         if (!o.isSprite) o.geometry?.dispose();
-        o.material?.dispose();
+        disposeMaterial(o.material);
       });
       this.scene.remove(this.sky.group);
     }
     this.sky = buildSky(theme);
     this.scene.add(this.sky.group);
-    for (const t of Object.values(this.tex || {})) t.dispose();
+    // Kept once made: the materials that use them are kept too.
     const hull = theme.hull();
-    this.tex = { pipe: tiled(hull, 0.75, 0.5), frame: tiled(hull, 1, 1) };
+    this.tex = (this.tiles ??= {})[theme.id] ??= { pipe: tiled(hull, 0.75, 0.5), frame: tiled(hull, 1, 1) };
     this.drawSigns();
   }
 
@@ -247,10 +253,10 @@ export class World {
     }
     const chunkAt = (s) => chunks[Math.min(chunks.length - 1, Math.max(0, Math.floor(s / TRACK.STEP / CHUNK)))];
 
-    const deckMat = new THREE.MeshBasicMaterial({ map: theme.deck(), vertexColors: true, side: THREE.BackSide });
-    const hullMat = new THREE.MeshBasicMaterial({ map: this.tex.pipe, color: theme.hullTint, side: THREE.FrontSide });
-    const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
-    const frameMat = new THREE.MeshBasicMaterial({ map: this.tex.frame, color: theme.gateTint });
+    const deckMat = deck(theme.deck(), theme.deckSkin);
+    const hullMat = litMaterial({ map: this.tex.pipe, color: theme.hullTint });
+    const glowMat = neon({ vertexColors: true, side: THREE.DoubleSide });
+    const frameMat = litMaterial({ map: this.tex.frame, color: theme.gateTint, gloss: 0.5 });
     const railCol = new THREE.Color(theme.rail), capCol = new THREE.Color(theme.cap), guideCol = new THREE.Color(theme.guide);
 
     // The pipe: decking on the inside, hull plating on the outside. Lip rails: a
@@ -400,7 +406,7 @@ export class World {
     // covers exactly the area that counts as a hit: angles th0..th1, distance
     // o.s..o.s+len, height o.height. Only its look depends on the theme.
     const block = theme.block;
-    const blockMat = new THREE.MeshBasicMaterial({ map: block.tex() });
+    const blockMat = litMaterial({ map: block.tex(), gloss: 0.5, ...block.skin });
     const blockCols = { glow: new THREE.Color(block.glow || block.edge), base: new THREE.Color(block.base || '#000000') };
     const edgeMat = new THREE.LineBasicMaterial({ color: block.edge });
     const pos = new THREE.Vector3();
@@ -435,7 +441,7 @@ export class World {
     this.movers = [];
     const warnCol = new THREE.Color(block.glow || block.edge);
     const lampGeo2 = new THREE.BoxGeometry(0.5, 0.5, 0.5);
-    const lampMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+    const lampMat = neon({ gain: 2 });
     for (const o of race.obstacles) {
       const mid = (o.th0 + o.th1) / 2;
       const w = (o.th1 - o.th0) * track.radius;
@@ -452,6 +458,7 @@ export class World {
           gp.setXYZ(i, pos.x + nn[0] * lift, pos.y + nn[1] * lift, pos.z + nn[2] * lift);
         }
         if (key === 'main') {
+          geo.computeVertexNormals(); // it has just been bent
           const mesh = new THREE.Mesh(geo, blockMat);
           mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 20), edgeMat));
           (o.move ? mover(o, c) : blocksOf(c)).add(mesh);
@@ -534,7 +541,7 @@ export class World {
     if (!this.group) return;
     this.group.traverse((o) => {
       o.geometry?.dispose();
-      for (const mat of [].concat(o.material || [])) mat.dispose();
+      for (const mat of [].concat(o.material || [])) disposeMaterial(mat);
     });
     this.scene.remove(this.group);
     this.group = null;

@@ -111,7 +111,6 @@ vec4 sky(vec3 d) {
 }`,
   // The sun going down over a warm sea dotted with sand bars.
   coast: `
-vec3 overhead(vec3 d) { return haze(d); }
 vec4 clouds(vec3 d, float scale, float edge, float soft, vec3 seed, vec2 stretch) {
   vec2 p = d.xz / (d.y + 0.16) * scale * stretch, s = normalize(SUN.xz) * 0.10 * stretch;
   vec3 q = vec3(p.x, p.y, 0.0) + seed;
@@ -123,7 +122,7 @@ vec4 clouds(vec3 d, float scale, float edge, float soft, vec3 seed, vec2 stretch
 vec4 sky(vec3 d) {
   float near = glow(d, SUN, 5.0);
   if (d.y > 0.0) {
-    vec3 c = overhead(d);
+    vec3 c = haze(d);
     float clear = 1.0, low = smoothstep(0.015, 0.12, d.y);
     // Thin high streaks, then heaped cloud below them. The sun is under them, so it is
     // their bottoms and near sides that catch fire.
@@ -143,7 +142,7 @@ vec4 sky(vec3 d) {
     for (int i = 0; i < 2; i++) {
       float f = float(i), ridge = (fbm(vec3(a * (3.5 + f * 3.0), f * 7.0, 2.0), 6) - 0.47 - f * 0.02) * (0.34 - 0.13 * f) * smoothstep(0.30, 0.75, abs(a - 0.05));
       float land = smoothstep(-0.0012, 0.0012, ridge - d.y);
-      c = mix(c, mix(P[2] * 0.75, overhead(vec3(d.x, 0.02, d.z)), 0.62 - 0.27 * f), land);
+      c = mix(c, mix(P[2] * 0.75, haze(vec3(d.x, 0.02, d.z)), 0.62 - 0.27 * f), land);
       clear *= 1.0 - land;
     }
     return vec4(c, clear);
@@ -161,7 +160,7 @@ vec4 sky(vec3 d) {
   // Sand bars with shallow water round them.
   float bar = fbm(q * 0.30 + vec3(4.0, 9.0, 3.0), 7) + 0.02 * (h - 0.5);
   float shallow = smoothstep(0.50, 0.60, bar) * (1.0 - far * 0.85), sand = smoothstep(0.605, 0.615, bar) * (1.0 - far);
-  vec3 c = mix(mix(P[4], P[5], shallow * 0.85), overhead(r), mirror * (1.0 - 0.5 * shallow));
+  vec3 c = mix(mix(P[4], P[5], shallow * 0.85), haze(r), mirror * (1.0 - 0.5 * shallow));
   float foam = smoothstep(0.590, 0.602, bar + 0.012 * noise(q * 9.0)) * (1.0 - sand) * (1.0 - far);
   c = mix(c, vec3(0.62, 0.42, 0.44), foam * 0.6);
   float dune = fbm(q * 5.0, 5);
@@ -173,7 +172,7 @@ vec4 sky(vec3 d) {
   float chop = noise(vec3(p.x * 9.0, p.y * 9.0, 1.0)) * 0.55 + noise(vec3(p.x * 23.0, p.y * 23.0, 4.0)) * 0.45;
   float glint = smoothstep(0.62 - 0.32 * road, 0.80 - 0.2 * road, mix(0.62, chop, clamp(fade + 0.45, 0.0, 1.0)));
   c += P[3] * road * (0.16 + 1.0 * glint);
-  c = mix(c, overhead(d), smoothstep(0.045, 0.0, t) * 0.75);
+  c = mix(c, haze(d), smoothstep(0.045, 0.0, t) * 0.75);
   return vec4(c, clamp(road * glint, 0.0, 1.0) * smoothstep(0.012, 0.05, t));
 }`,
   // A city that goes on for ever: low cloud lit from below, and streets of light underneath.
@@ -235,7 +234,7 @@ vec4 sky(vec3 d) {
     float n = fbm(q, 7), puff = 1.0 - threads(q * 1.1 + 5.0, 6);
     float bulge = n * 0.6 + puff * 0.4;                         // how far each billow hangs down
     float below = fbm(vec3(p * 0.7 + 3.0, 1.0), 3);             // where the ground beneath is burning
-    float fire = (0.16 + 0.9 * smoothstep(0.45, 0.70, below)) * (1.0 - 0.7 * smoothstep(0.1, 0.8, d.y)) + 0.8 * near;
+    float fire = (0.16 + 0.9 * smoothstep(0.45, 0.70, below)) * (1.0 - 0.45 * smoothstep(0.1, 0.9, d.y)) + 0.8 * near;
     fire *= 0.62;
     float lit = smoothstep(0.38, 0.72, bulge);
     vec3 c = mix(P[0], P[1], smoothstep(0.30, 0.62, n)) * 0.8;
@@ -391,7 +390,7 @@ vec4 card(vec2 q, int id) {
   a = smoothstep(px, -px, p.y - ground);
   for (int i = 0; i < 26; i++) {
     vec3 r = hash3(vec3(float(i) * 1.7, 4.0, 9.0));
-    float mid = exp(-sq((r.x - 0.5) * 3.4)), x = (r.x - 0.5) * 1.7, w = 0.012 + 0.022 * r.y, h = (0.07 + 0.40 * mid * r.z * r.z + 0.10 * mid) * min(1.0, uAspect * 2.4);
+    float mid = exp(-sq((r.x - 0.5) * 3.4)), x = (r.x - 0.5) * 1.7, w = 0.016 + 0.024 * r.y, h = (0.07 + 0.40 * mid * r.z * r.z + 0.10 * mid) * min(1.0, uAspect * 2.4);
     float up = clamp(p.y / h, 0.0, 1.0), kind = fract(r.y * 7.0), half0;
     if (kind < 0.34) half0 = w * sqrt(max(0.0, 1.0 - up * up));                 // a sail
     else if (kind < 0.67) half0 = w * mix(1.0, 0.16, smoothstep(0.0, 1.0, up)); // a needle
@@ -399,11 +398,11 @@ vec4 card(vec2 q, int id) {
     float dx = p.x - x - (kind < 0.34 ? w * up * 0.8 : 0.0);
     float in1 = smoothstep(px, -px, abs(dx) - half0) * smoothstep(px, -px, p.y - h);
     vec2 g = vec2(dx / w * 3.0, p.y * 150.0);
-    lamp = mix(lamp, step(0.80, hash(vec3(floor(g), float(i)))) * step(0.35, fract(g.y)), in1);
+    lamp = mix(lamp, step(0.90, hash(vec3(floor(g), float(i)))) * step(0.35, fract(g.y)), in1);
     a = max(a, in1);
   }
-  vec3 c = mix(P[2] * 0.55, haze(normalize(vec3(-0.5, 0.0, -1.0))), 0.36 + 0.30 * smoothstep(0.10, 0.0, p.y));
-  c += P[3] * lamp * 0.55;
+  vec3 c = mix(P[2] * 0.40, haze(normalize(vec3(-0.5, 0.0, -1.0))), 0.28 + 0.34 * smoothstep(0.10, 0.0, p.y));
+  c += P[3] * lamp * 0.28;
   return vec4(c, 1.0) * a;
 }`,
   city: `
@@ -435,6 +434,7 @@ vec4 card(vec2 q, int id) {
   c.rgb += P[2] * exp(-length(vec2(p.x, (p.y - top) * 0.8)) * 9.0) * 0.8 * (1.0 - body * 0.5);
   for (int i = 0; i < 9; i++) {
     float f = float(i), vx = (hash(vec3(f, 1.0, 2.0)) - 0.5) * 0.34, vy = 0.10 + 0.17 * hash(vec3(f, 3.0, 2.0));
+    vx += sign(vx) * 0.035;
     float k = p.x / vx, y = top - 0.01 + 4.0 * vy * k * (1.0 - k * 0.9);
     c.rgb += P[3] * smoothstep(0.006, 0.0, abs(p.y - y) / (1.0 + abs(4.0 * vy * (1.0 - 1.8 * k) / vx) * 0.6)) * step(0.0, k) * step(k, 0.95) * (1.0 - k * 0.7) * 0.9;
   }

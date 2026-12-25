@@ -308,13 +308,13 @@ function palm(len, x, y, z, r) {
 // ---------- Forge: basalt ----------
 const rock = () => glossyTexture('basalt-wall', 512, 512, (g, w, h) => {
   const rand = rng(27);
-  g.fillStyle = '#6e5c5a'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#5c5a62'; g.fillRect(0, 0, w, h);
   // Broad weathered bands, and joints where the columns have snapped across.
   for (let i = 0; i < 120; i++) {
     const x = rand() * w, y = rand() * h, rw = 30 + rand() * 90, rh = 10 + rand() * 40, a = 0.05 + rand() * 0.12;
     for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) { g.fillStyle = rand() < 0.5 ? `rgba(30,18,20,${a})` : `rgba(170,140,130,${a})`; g.beginPath(); g.ellipse(x + dx, y + dy, rw, rh, 0, 0, 7); g.fill(); }
   }
-  for (let i = 0; i < 9; i++) { const y = (i + rand() * 0.6) * h / 9; g.strokeStyle = 'rgba(24,12,14,0.8)'; g.lineWidth = 3 + rand() * 4; g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(w * 0.3, y + 14, w * 0.7, y - 14, w, y); g.stroke(); }
+  for (let i = 0; i < 4; i++) { const y = (i + rand() * 0.7) * h / 4; g.strokeStyle = 'rgba(24,18,24,0.45)'; g.lineWidth = 3 + rand() * 9; g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(w * 0.3, y + 14, w * 0.7, y - 14, w, y); g.stroke(); }
 }, (g, w, h) => { g.fillStyle = '#909090'; g.fillRect(0, 0, w, h); });
 
 function spire(radius, x, y, z, r) {
@@ -323,7 +323,7 @@ function spire(radius, x, y, z, r) {
   const spots = [[0, 0]];
   for (let k = 0; k < 6; k++) spots.push([1, k]);
   for (let k = 0; k < 12; k++) if (r() < 0.55) spots.push([2, k]);
-  const cold = rgb('#8a7472'), warm = rgb('#b8583a', 0.8), hot = rgb('#ff4a10', 1.5);
+  const cold = rgb('#8f97b0'), warm = rgb('#b8583a', 0.8), hot = rgb('#ff4a10', 1.5);
   for (const [ringNo, k] of spots) {
     const a = turn + (ringNo === 2 ? k * Math.PI / 6 : k * Math.PI / 3), d = ringNo * col * (ringNo === 2 && k % 2 ? 1.5 : 1.732);
     const px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, top = tops + crown * (1 - ringNo * 0.42) * (0.75 + 0.5 * r()) - (ringNo === 2 ? range(r, 0, 60) : 0);
@@ -367,8 +367,11 @@ const starglass = () => (glassy ??= Object.assign(new THREE.ShaderMaterial({
       vec3 eye = normalize(vRay), n = normalize(vN);
       float face = clamp(-dot(eye, n), 0.0, 1.0), rim = pow(1.0 - face, 4.0);
       vec3 through = textureLod(uRigEnv, refract(eye, n, 0.66), 1.5).rgb, off = textureLod(uRigEnv, reflect(eye, n), 0.5).rgb;
-      vec3 c = vTint * (0.10 + 1.5 * through * (0.4 + 0.6 * face)) + (off * (0.12 + 0.88 * rim)) * uRigEnvPower;
+      vec3 c = vTint * (0.06 + 1.9 * through * (0.35 + 0.65 * face)) + (off * (0.22 + 0.78 * rim)) * uRigEnvPower;
       c += vTint * uRigSunCol * (0.55 * max(0.0, dot(n, uRigSun)) + 0.5 * pow(max(0.0, dot(eye, uRigSun)), 6.0));
+      // Planes inside it catching the light, brightest where the shard is thin.
+      float inner = pow(abs(sin(dot(refract(eye, n, 0.66), vec3(7.0, 11.0, 5.0)) + dot(n, vec3(3.0, 5.0, 9.0)) * 4.0)), 6.0);
+      c += mix(vTint, vec3(1.0), 0.35) * inner * (0.20 + 0.45 * dot(through, vec3(0.333)));
       gl_FragColor = vec4(c, 1.0);
       #include <fog_fragment>
     }`,

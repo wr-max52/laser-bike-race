@@ -265,7 +265,7 @@ export const THEMES = [
     sky: {
       kind: 'orbital', haze: { up: '#060212', down: '#0a0420', sun: ['#6a5cff', 0.06, 6] },
       palette: ['#4a1fb0', '#a02c94', '#1f5ad8', '#ff9ad8', '#cfd8ff', '#ffd9a8', '#b58a9a'],
-      sun: { color: '#ffffff', gain: 6, glowColor: '#cfd4ff', glow: 0.62, size: 0.028, tight: 12, rays: true }, drift: 0.05,
+      sun: { color: '#ffffff', gain: 6, glowColor: '#b4baff', glow: 0.6, size: 0.028, tight: 12, rays: true }, drift: 0.05,
       cardPalette: ['#5a2a9c', '#e0587a', '#ffb070', '#8f9cff', '#aab4dc', '#ffe6c0', '#c08a80'],
       cards: [
         { at: [-0.55, 0.3, -1], wide: 50, rect: [0, 0, 1, 0.625] },
@@ -321,7 +321,7 @@ export const THEMES = [
   {
     id: 'coast', name: 'CHROME COAST', tag: 'Steel on the sand', accent: '#ff8a3c',
     bg: '#2a1448', fog: ['#8a3e58', 70, 480],
-    light: { sun: [0.05, 0.2, -1], sunColor: '#ffb070', sunPower: 1.3, sky: '#a070d0', ground: '#c07a5a', ambient: 0.6, fillColor: '#ffe2cc', fillPower: 0.7, horizon: ['#ff8a4a', 0.8], reflect: 0.85, exposure: 1 },
+    light: { sun: [0.05, 0.2, -1], sunColor: '#ffb070', sunPower: 1.15, sky: '#a878d8', ground: '#b0708a', ambient: 0.65, fillColor: '#ffe8d8', fillPower: 0.7, horizon: ['#ff8a4a', 0.45], reflect: 0.75, exposure: 1 },
     deck: chromeDeck, deckTile: [4, 14], pipe: ['#ffffff', '#ffb890'],
     hull: () => plates('chrome', 32, { base: '#0c1016', plate: [58, 68, 82], vary: 30, hi: 'rgba(255,255,255,0.45)', lights: ['#ff8a3c', '#7ff4ff', '#ffffff'], band: '#8a4420' }),
     hullTint: '#ffffff', gateTint: '#ffffff',
@@ -385,7 +385,7 @@ export const THEMES = [
   {
     id: 'forge', name: 'MAGMA FORGE', tag: 'Basalt run', accent: '#ff5a14',
     bg: '#0a0303', fog: ['#380e08', 55, 400],
-    light: { sun: [0.35, -0.45, -0.8], sunColor: '#ff6a28', sunPower: 1.3, sky: '#6a3028', ground: '#ff7030', ambient: 0.8, fillColor: '#ffe0cc', fillPower: 0.9, horizon: ['#ff4a10', 1.3], reflect: 1, exposure: 1 },
+    light: { sun: [0.35, -0.45, -0.8], sunColor: '#ff6a28', sunPower: 1.3, sky: '#5a4048', ground: '#ff6a28', ambient: 0.8, fillColor: '#ffe8dc', fillPower: 0.95, horizon: ['#ff4a10', 0.9], reflect: 1, exposure: 1 },
     deck: basaltDeck, deckTile: [4, 14], pipe: ['#ffd8b8', '#ff6a3a'],
     hull: () => plates('forge', 34, { base: '#060303', plate: [32, 19, 15], hi: 'rgba(255,160,110,0.18)', lights: ['#ff5a14', '#ffb03a', '#ff2a1a'], band: '#5a1a08' }),
     hullTint: '#ffd0b8', gateTint: '#ffdcc8',
@@ -398,7 +398,7 @@ export const THEMES = [
       sun: { color: '#ff7a2a', gain: 0, glow: 0.10, size: 0, tight: 3 }, drift: 0.10, shimmer: ['#ff7a20', 0.14],
       cardPalette: ['#0c0808', '#3a2420', '#ff4a10', '#ffa030', '#ffe08a', '#ffffff', '#ffffff'],
       cards: [{ at: [0.35, 0.35, -0.8], wide: 62, rect: [0, 0, 1, 0.7] }],
-      embers: { count: 700, box: 130, rise: [1.5, 5, 0.8], cool: ['#ff3a08', 1.2], hot: ['#ffc060', 3] },
+      embers: { count: 1100, box: 110, rise: [1.5, 5, 0.8], cool: ['#ff4a08', 2.5], hot: ['#ffb040', 6] },
     },
     props: 'spires',
     signs: [

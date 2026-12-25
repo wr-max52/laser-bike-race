@@ -138,8 +138,8 @@ function makeDome(theme, sunDir, paintUniforms, cards) {
 }
 
 // ---------- The stars ----------
-// kind: how each one moves. `blink` 0 steady to 1 on and off; `fly` radians a second round
-// the horizon (aircraft).
+// `how` says how each one behaves: its size, where in its beat it is, `blink` from 0 steady
+// to 1 on and off, and `fly`, radians a second round the horizon (aircraft).
 const STAR_VERT = `
   attribute vec3 color;
   attribute vec4 how;       // size, phase, blink, fly
@@ -211,7 +211,7 @@ const EMBER_VERT = `
     at = mod(at - cameraPosition, uBox) - uBox * 0.5;
     float away = length(at);
     vHeat = smoothstep(uBox * 0.5, uBox * 0.3, away) * smoothstep(3.0, 9.0, away) * (0.5 + 0.5 * sin(uTime * (2.0 + 5.0 * seed.w) + seed.w * 90.0));
-    gl_PointSize = clamp((1.0 + 2.0 * seed.w * seed.w) * 70.0 / away, 1.5, 7.0) * uPx;
+    gl_PointSize = clamp((1.0 + 2.0 * seed.w * seed.w) * 110.0 / away, 2.5, 10.0) * uPx;
     gl_Position = projectionMatrix * viewMatrix * vec4(at + cameraPosition, 1.0);
   }`;
 const EMBER_FRAG = `
@@ -267,7 +267,6 @@ function makeCards(theme, sunDir, paintUniforms) {
   m.addEventListener('dispose', () => sheet.dispose());
   const mesh = new THREE.Mesh(geo, m);
   mesh.renderOrder = 3;
-  mesh.frustumCulled = false;
   const paintAll = (renderer) => {
     const p = painter(cardShader(kind), { ...paintUniforms, L: { value: new THREE.Vector3() }, uAspect: { value: 1 }, uRect: { value: new THREE.Vector4() }, uCard: { value: 0 } });
     // Every pixel outside a card's own rectangle is cut off, so they can be painted in turn.

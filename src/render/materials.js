@@ -159,7 +159,9 @@ export const deck = (map, opts = {}) => litMaterial({ map, vertexColors: true, s
 // WELD_SURFACES) and how it is colored (`color`); a small table on the material says how
 // rough, metallic, lacquered and patterned each surface is, so a change of finish is a
 // change of numbers. `uv` is in meters. `detail` is a stack of grey patterns, 0.5 meaning
-// "as painted"; a darker spot is also rougher.
+// "as painted"; a darker spot is also rougher. Its second channel is height, which bends the
+// light under the lacquer (`relief`, in meters). `flop` is a second color the bodywork turns
+// to where it curves away from the eye, as pearl and candy paint do.
 export const WELD_SURFACES = ['body', 'metal', 'soft', 'chrome', 'rubber', 'leather', 'visor', 'matte'];
 
 export function weldedMaterial(detail) {
@@ -168,7 +170,8 @@ export function weldedMaterial(detail) {
   m.userData.u = {
     uDetail: { value: detail },
     uSurf: { value: WELD_SURFACES.map(() => new THREE.Vector4(0.5, 0, 0, 0)) },     // rough, metal, coat, grain
-    uPattern: { value: WELD_SURFACES.map(() => new THREE.Vector2(0, 1)) },           // which pattern, tiles per meter
+    uPattern: { value: WELD_SURFACES.map(() => new THREE.Vector3(0, 1, 0)) },        // which pattern, tiles per meter, relief
+    uFlop: { value: new THREE.Vector4(1, 1, 1, 0) },                                 // color and strength
   };
   WELD_SURFACES.forEach((name) => dressSurface(m, name, LOOK.SURFACES[name]));
   m.onBeforeCompile = weldedShader; // the same for every bike, so they all share one program
@@ -176,11 +179,14 @@ export function weldedMaterial(detail) {
 }
 
 // Change how one surface of a welded material looks: any of { rough, metal, coat, grain,
-// layer (which pattern), tile (meters across one) }. What is left out stays as it was.
-export function dressSurface(m, name, { rough, metal: met, coat, grain, layer, tile } = {}) {
+// layer (which pattern), tile (meters across one), relief (meters), flop ([color, strength],
+// 'body' only) }. What is left out stays as it was.
+const flopColor = new THREE.Color();
+export function dressSurface(m, name, { rough, metal: met, coat, grain, layer, tile, relief, flop } = {}) {
   const i = WELD_SURFACES.indexOf(name), s = m.userData.u.uSurf.value[i], p = m.userData.u.uPattern.value[i];
   s.set(rough ?? s.x, met ?? s.y, coat ?? s.z, grain ?? s.w);
-  p.set(layer ?? p.x, tile ? 1 / tile : p.y);
+  p.set(layer ?? p.x, tile ? 1 / tile : p.y, relief ?? p.z);
+  if (flop && i === 0) { flopColor.set(flop[0]); m.userData.u.uFlop.value.set(flopColor.r, flopColor.g, flopColor.b, flop[1]); }
 }
 
 function weldedShader(shader) {
@@ -195,14 +201,28 @@ function weldedShader(shader) {
       varying vec2 vMeters;
       uniform sampler2DArray uDetail;
       uniform vec4 uSurf[${n}];
-      uniform vec2 uPattern[${n}];`)
+      uniform vec3 uPattern[${n}];
+      uniform vec4 uFlop;`)
     .replace('#include <map_fragment>', `
       int si = int(vSurf + 0.5);
       vec4 skin = uSurf[si];
-      float tone = mix(1.0, texture(uDetail, vec3(vMeters * uPattern[si].y, uPattern[si].x)).r * 2.0, skin.w);
+      vec2 weave = texture(uDetail, vec3(vMeters * uPattern[si].y, uPattern[si].x)).rg;
+      float tone = mix(1.0, weave.r * 2.0, skin.w);
       diffuseColor.rgb *= tone;`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(skin.x * (2.0 - tone), 0.03, 1.0);')
     .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = skin.y;')
+    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      {
+        // Bumps from the pattern's height. The lacquer on top (clearcoat) stays smooth.
+        float high = weave.g * uPattern[si].z;
+        vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px);
+        float det = dot(px, r1) * faceDirection;
+        normal = normalize(abs(det) * normal - sign(det) * (dFdx(high) * r1 + dFdy(high) * r2) + normal * 1e-9);
+        if (si == 0) {
+          float turned = 1.0 - clamp(dot(nonPerturbedNormal, normalize(vViewPosition)), 0.0, 1.0);
+          diffuseColor.rgb = mix(diffuseColor.rgb, uFlop.rgb * max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), uFlop.a * turned);
+        }
+      }`)
     .replace('#include <lights_physical_fragment>', THREE.ShaderChunk.lights_physical_fragment.replace('material.clearcoat = clearcoat;', 'material.clearcoat = skin.z;'));
 }
 

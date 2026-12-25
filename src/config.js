@@ -494,11 +494,27 @@ export const LOOK = {
     KEY: 0.7,              // the lamp in front
     RIM: 0.8,              // the one behind, in the bike's color
   },
+  // How a machine moves on its springs (animateMachine in src/render/bike/machines.js).
+  // Distances are meters at the axles, angles radians.
+  RIDE: {
+    SPRING: 17,            // how fast the springs answer, radians per second
+    DAMPING: 0.38,         // 1 settles without a bounce
+    TRAVEL: [-0.075, 0.055], // how far a wheel can hang and how far it can rise
+    LANDING: 1.5,          // how hard a full landing drives the body down, meters per second
+    DROOP: 0.05,           // wheels hang this far with no weight on them
+    CORNER: 0.045,         // how far a hard corner presses the body down, per radian of lean
+    SQUAT: 0.022,          // nose up under a boost,
+    DIVE: 0.03,            // nose down when slowed by a shot,
+    KICK: 0.5,             // and the jerk as a boost lights, radians per second
+    STEER: 0.2,            // the front wheel at full steer
+    STEER_RATE: 12,
+    IDLE: 0.0035,          // engine shake on the grid
+  },
   // A soft dark patch under each bike with its neon's light around it. One draw for all.
   GROUND: {
     WIDTH: 3.6, LENGTH: 5,
     SHADOW: 0.7,           // how dark the middle is
-    GLOW: 0.2,             // how strong the pool of colored light is
+    GLOW: 0.34,            // how strong the pool of colored light is
     FADE_AT: 4,            // meters off the deck at which it is gone
   },
 };

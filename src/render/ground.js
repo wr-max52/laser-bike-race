@@ -13,9 +13,10 @@ function patchTexture() {
   const n = 64, data = new Uint8Array(n * n * 4), G = LOOK.GROUND;
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const u = (x + 0.5) / n * 2 - 1, v = (y + 0.5) / n * 2 - 1;
-    const under = Math.max(0, 1 - Math.hypot(u / 0.42, v / 0.74)), far = Math.max(0, 1 - Math.hypot(u, v));
-    const shade = Math.min(1, under * 1.8), glow = far ** 1.7 * (1 - shade * 0.55);
-    data.set([glow * G.GLOW * 255, glow * G.GLOW * 255, glow * G.GLOW * 255, shade * G.SHADOW * 255], (y * n + x) * 4);
+    // Darkest where each wheel stands, softer under the body between them.
+    const wheel = Math.max(0, 1 - Math.hypot(u / 0.2, (Math.abs(v) - 0.42) / 0.2)), body = Math.max(0, 1 - Math.hypot(u / 0.36, v / 0.72));
+    const shade = Math.min(1, body * 1.5 + wheel * 0.7), far = Math.max(0, 1 - Math.hypot(u, v)), glow = far ** 2.6 * (1 - shade * 0.5);
+    data.set([glow * 255, glow * 255, glow * 255, shade * G.SHADOW * 255], (y * n + x) * 4);
   }
   patch = new THREE.DataTexture(data, n, n);
   patch.magFilter = THREE.LinearFilter;
@@ -38,7 +39,8 @@ export class Ground {
     }), bikes.length);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = -1; // on the deck, under everything else see-through
-    bikes.forEach((c, i) => this.mesh.setColorAt(i, c));
+    const lit = new THREE.Color();
+    bikes.forEach((c, i) => this.mesh.setColorAt(i, lit.copy(c).multiplyScalar(LOOK.GROUND.GLOW)));
     parent.add(this.mesh);
   }
 

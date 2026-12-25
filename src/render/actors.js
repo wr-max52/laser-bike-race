@@ -5,7 +5,7 @@ import { basisAt } from './world.js';
 import { makeBike, spinWheels, animateMachine, animateRider, newMotion, readMotion } from './bike.js';
 import { TRAIL_STYLES, applyFinish } from './looks.js';
 import { Blasts } from './blast.js';
-import { PowerupFx } from './powerups.js';
+import { PowerupFx, inkOf } from './powerups.js';
 import { Wreckage } from './wreckage.js';
 import { Sparks } from './sparks.js';
 import { Ground } from './ground.js';
@@ -125,9 +125,12 @@ export class Actors {
         if (model.flame.visible) {
           const boosting = b.boost > 0;
           const len = boosting ? 1 : J.LENGTH[0] + (J.LENGTH[1] - J.LENGTH[0]) * a.jet;
-          const wide = boosting ? 1 : J.WIDTH[0] + (J.WIDTH[1] - J.WIDTH[0]) * a.jet;
+          // On a boost they burn in the boost's color, longer and wider with each tier.
+          const more = boosting ? Math.max(1, b.boostTier) - 1 : 0;
+          const wide = boosting ? FX.JET.BOOST_WIDE * (1 + more * FX.BOOST.TIER_WIDTH) : J.WIDTH[0] + (J.WIDTH[1] - J.WIDTH[0]) * a.jet;
           const flick = boosting ? FX.JET.BOOST_FLICKER : J.FLICKER, burn = model.flame.children[0].userData.jet;
-          burn.length = len * (1 - flick / 2 + Math.random() * flick) * (boosting ? 1 + 0.35 * a.kick : 1);
+          burn.color.copy(boosting ? inkOf('boost', b.boostTier).color : model.color);
+          burn.length = len * (1 + more * FX.BOOST.TIER_LENGTH) * (1 - flick / 2 + Math.random() * flick) * (boosting ? 1 + 0.35 * a.kick : 1);
           burn.wide = wide * (boosting ? 1 + 0.4 * a.kick : 1);
           burn.gain = FX.JET.GAIN * (boosting ? 1 + 0.6 * a.kick : 0.45 + 0.55 * a.jet);
         }

@@ -93,17 +93,18 @@ export const shell = () => once('pu-shell', () => keep(new THREE.ShaderMaterial(
       float look = min(1.0, abs(dot(eye, face))), rim = 1.0 - look;
       float rim3 = rim * rim * rim;
       vec3 sky = uRigReflect > 0.5 ? min(textureLod(uRigEnv, bounce, 0.0).rgb * uRigEnvPower, vec3(3.0)) : mix(uRigGround, uRigSky, bounce.y * 0.5 + 0.5);
-      float mirror = 0.09 + 0.6 * rim3 * rim;
+      float mirror = 0.05 + 0.5 * rim3 * rim;
       float flash = vState.y, on = step(0.5, vState.w);
       // The tiles: a fine line round each, a soft light inside it, and now and then one lights up.
       float in1 = clamp(vTile.x, 0.0, 1.0), px = fwidth(vTile.x);
-      float line = 1.0 - smoothstep(0.03, 0.03 + max(px * 1.5, 0.02), in1);
+      float line = 1.0 - smoothstep(0.018, 0.018 + max(px * 1.5, 0.015), in1);
       float inner = (1.0 - in1) * (1.0 - in1);
       float band = pow(0.5 + 0.5 * sin(vTile.z * 3.0 - uTime * 3.4), 14.0);
       float wink = pow(0.5 + 0.5 * sin(uTime * 2.3 + vTile.y * 40.0), 24.0);
       float broken = min(1.0, vState.z * 6.0);
-      float show = clamp(0.07 + 0.75 * rim * rim + 0.45 * band + flash * 0.7 + broken * 0.5, 0.0, 1.0);
-      float lit = on * (line * show * 0.9 + inner * inner * (0.03 + 0.4 * rim3 + 0.25 * band + flash * 0.2) + wink * 0.09 * (1.0 - in1 * 0.6));
+      // Seen through from behind it is clear glass: the tiles come up only toward its edge.
+      float show = clamp(0.035 + 0.9 * rim3 + 0.22 * band * (0.25 + rim) + flash * 0.7 + broken * 0.5, 0.0, 1.0);
+      float lit = on * (line * show * 0.9 + inner * inner * (0.01 + 0.3 * rim3 + 0.08 * band + flash * 0.2) + wink * 0.05 * (1.0 - in1 * 0.6));
       // The edge of the ball, and one more line inside it for each extra layer.
       float out1 = sqrt(max(0.0, 1.0 - look * look)), w = 0.004 + fwidth(out1);
       float edge = pow(rim, 5.0) * 0.95;
@@ -115,7 +116,7 @@ export const shell = () => once('pu-shell', () => keep(new THREE.ShaderMaterial(
       float light = lit + edge + foot + flash * (0.04 + 0.2 * rim);
       vec3 col = mix(vColor, vHot, clamp(line * band + pow(rim, 9.0) * 0.6 + flash * 0.45, 0.0, 1.0)) * light * ${FX.SHIELD.GLOW.toFixed(2)};
       col += sky * mirror * (0.65 + 0.35 * vColor);
-      gl_FragColor = vec4(col, clamp(mirror * 0.7 + light * 0.4, 0.0, 0.75)) * vState.x * smoothstep(0.0, 0.22, look);
+      gl_FragColor = vec4(col, clamp(mirror * 0.45 + light * 0.3, 0.0, 0.6)) * vState.x * smoothstep(0.0, 0.22, look);
     }`,
 })));
 

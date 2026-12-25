@@ -108,24 +108,16 @@ export function floatLight(h) {
   return l.build();
 }
 
-// What a boosting bike wears, in the bike's own frame (it rides toward -Z): the flame, its
-// hot spots, shock rings running back off the tail, light on the deck, and air rushing past.
+// What a boosting bike wears besides its own exhaust jets (jet.js), which are the fire: shock
+// rings running back off the tail, light on the deck, and air rushing past. In the bike's own
+// frame (it rides toward -Z).
 export function boostLight() {
-  const B = FX.BOOST, l = new Light(), y = 0.62, z0 = 1.0, L = B.FLAME_LENGTH, W = B.FLAME_WIDTH;
-  // Three sheets crossed like a star, so it is round from any side.
-  for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * Math.PI + 0.3, c = Math.cos(a), s = Math.sin(a);
-    l.ribbon(4, (t) => [0, y, z0 + t * L], () => [c * W * 0.72, s * W * 0.72, 0], () => B.FLAME_GLOW, { kind: FLAME, hot: 0.85, hide: 0.25 });
-  }
-  // From right behind the sheets are edge on: these are what shows there.
-  l.flare(W * 0.8, W * 0.8, 0.4, { hot: 0.5, base: [0, y, z0 + 0.15] });
-  l.flare(W * 1.7, 0.07, 0.8, { hot: 1, base: [0, y, z0 + 0.1] });
-  for (const [t, r] of [[0.16, 0.3], [0.33, 0.24], [0.5, 0.17]]) l.flare(W * r, W * r, 1.2, { hot: 1, base: [0, y, z0 + t * L] });
+  const B = FX.BOOST, l = new Light(), y = 0.62, z0 = 1.0, L = B.REACH;
   // The deck lit up under it.
   pool(l, 1.7, L * 0.75, B.POOL, { kind: GLOW, hot: 0.2, base: [0, 0, z0 + L * 0.35] }, 0.1);
   // Shock rings: each opens out and thins as it falls behind.
-  const n = 3;
-  for (let i = 0; i < n; i++) l.hoop(B.RING_START, B.RING_START * 0.1, 28, B.RING_GLOW, { hot: 0.55, hide: 0.3, base: [0, y, z0 + 0.1], slide: [0, 0.35, L * 0.75], phase: i / n, rate: B.RING_RATE, grow: B.RING_END / B.RING_START, fades: true });
+  const n = 2;
+  for (let i = 0; i < n; i++) l.hoop(B.RING_START, B.RING_START * 0.07, 28, B.RING_GLOW, { hot: 0.55, hide: 0.3, base: [0, y, z0 + 0.5], slide: [0, 0.1, L * 0.55], phase: i / n, rate: B.RING_RATE, grow: B.RING_END / B.RING_START, fades: true });
   // Speed lines down both sides, none where the chase camera sits.
   const half = B.STREAK_LENGTH / 2;
   for (let i = 0; i < B.STREAKS; i++) {

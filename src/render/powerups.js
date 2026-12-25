@@ -62,7 +62,7 @@ const INKS = Object.fromEntries(KINDS.map((k) => [k, inks(POWERUP_LOOKS[k])]));
 const TIER_INKS = FX.TIERS.map((t) => t && inks(t));
 const WHITE = { color: new THREE.Color('#ffffff') };
 // The colours a kind wears at a stack level: its own for one (or none), FX.TIERS above that.
-const inkOf = (kind, level) => TIER_INKS[Math.min(TIER_INKS.length, Math.max(1, level)) - 1] || INKS[kind];
+export const inkOf = (kind, level) => TIER_INKS[Math.min(TIER_INKS.length, Math.max(1, level)) - 1] || INKS[kind];
 
 const pickupShape = (kind, fine) => once(`pu-${kind}-${fine}`, () => {
   const look = POWERUP_LOOKS[kind];

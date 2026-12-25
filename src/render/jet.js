@@ -43,8 +43,8 @@ const FRAG = `
     float t = vAt.z, heat, hot;
     if (vAt.w > 0.5) {
       float r = max(0.0, 1.0 - length(vAt.xy));
-      heat = r * r * (1.0 - t) * 0.8;
-      hot = r * r * r * (1.0 - t) * 0.8;
+      heat = r * r * (1.0 - t) * 1.2;
+      hot = r * r * r * (1.0 - t) * 1.1;
     } else {
       float deep = abs(dot(normalize(vN), normalize(vEye)));
       deep *= deep;

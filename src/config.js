@@ -444,14 +444,14 @@ export const LOOK = {
   // 'vivid' (ours) keeps colors as chosen; 'neutral', 'aces' and 'agx' look more like film.
   FINISH: {
     TONE: 'vivid',
-    CONTRAST: 0.12,        // 0 none, 1 a lot
+    CONTRAST: 0.3,         // 0 none, 1 a lot
     SATURATION: 1.05,
     VIGNETTE: 0.22,        // how much the corners darken
   },
   // Reflections, from the circuit's own sky.
   ENV: {
     SUN_SIZE: 0.11,        // the sun put into the reflections: its radius, radians,
-    SUN_GAIN: 5,           // and how much brighter than white it is
+    SUN_GAIN: 3.5,         // and how much brighter than white it is
     SOFTBOX: 1.6,          // the two soft lights overhead that only reflections see
     HORIZON: 0.2,          // height of the band of light round the horizon, as a share of the way up
   },
@@ -494,18 +494,18 @@ export const LOOK = {
     glass: { rough: 0.04, opacity: 0.35 },
   },
   // Light caught round the edge of a rider: this much of their own color, and of white.
-  RIDER: { RIM: [1, 0.04] },
+  RIDER: { RIM: [0.35, 0.05] },
   // The riding surface and other large areas (`litMaterial`): cheap light, one reflection.
   DECK: {
     GLOSS: 0.95,           // 0 dry, 1 a sheet of water
     FACING: 0.14,         // share of the sky it mirrors looking straight down on it
     EDGE: 0.9,            // and looking along it
     RELIEF: 0.9,           // how much bumps, joints and facets in the road bend its reflection
-    GLOW: 1.6,             // how bright lit seams and hot cracks in the road are
+    GLOW: 2.6,             // how bright lit seams and hot cracks in the road are
     BLUR: 0.28,            // how soft the sky is in it, 0 a mirror to 1
-    MIRRORED: 1.1,         // how bright the lip rails are, mirrored in the road
+    MIRRORED: 0.7,         // how bright the lip rails are, mirrored in the road
     INSIDE: 0.12,          // how much light is left where the road mirrors the far wall, not the sky
-    SPILL: 0.4,            // light the lip rails throw on the road next to them
+    SPILL: 0.24,           // light the lip rails throw on the road next to them
     SPILL_GUIDE: 0.12,     // and the line down the middle
     WEAR: { DRIFT: 0.07, LINE: 0.16 }, // slow changes of tone, and how dark the riders' line is
   },
@@ -536,7 +536,7 @@ export const LOOK = {
   GROUND: {
     WIDTH: 3.6, LENGTH: 5,
     SHADOW: 0.7,           // how dark the middle is
-    GLOW: 0.34,            // how strong the pool of colored light is
+    GLOW: 0.28,            // how strong the pool of colored light is
     FADE_AT: 4,            // meters off the deck at which it is gone
   },
 };
@@ -604,13 +604,15 @@ export const FX = {
     GAIN: 1,               // brightness of the whole wall, on top of LOOK.NEON.WALL
     SOLID: 0.34,           // how much of what is behind it the sheet hides, so it reads against a bright sky too
     EDGE: 0.028,           // the white-hot top edge: its thickness, as a share of the wall's height and in meters seen from above
+    EDGE_ON: [7, 11],      // nearer the camera than this, a wall seen edge on fades out
     SPILL: 0.95,           // meters of deck to each side that the wall lights up
     SPILL_GAIN: 0.42,      // and how brightly, right beside it
   },
   // Thruster jets: exhausts and hops (src/render/jet.js).
   JET: {
     RADIUS: 0.15,          // of the nozzle, meters
-    LENGTH: 1.75,          // of a boost's flame
+    LENGTH: 2.1,           // of a boost's flame
+    BOOST_WIDE: 1.35,      // and how much wider than a slipstream's
     BOOST_FLICKER: 0.16,   // how much a boost's flame flutters in length
     GAIN: 1.15,
     HOP_WIDE: 1.5,         // a hop's thruster against an exhaust
@@ -731,13 +733,11 @@ export const FX = {
   },
   BOOST: {
     FADE: 0.18,            // seconds the flame takes to light and die
-    FLAME_LENGTH: 3.8,     // kept short so it never reaches the chase camera
-    FLAME_WIDTH: 1.0,
-    FLAME_GLOW: 0.85,
+    REACH: 3.8,            // how far behind the bike its light goes: short of the chase camera
     POOL: 0.7,             // light the flame throws on the deck
-    RING_START: 0.42,      // shock rings leave the tail this wide (radius, meters)
-    RING_END: 0.95,         // and grow to this
-    RING_GLOW: 0.9,
+    RING_START: 0.24,      // shock rings leave the tail this wide (radius, meters)
+    RING_END: 0.62,         // and grow to this
+    RING_GLOW: 0.6,
     RING_RATE: 2.1,        // how many times a second each one runs
     FLICKER: 0.3,
     STREAKS: 14,
@@ -748,7 +748,7 @@ export const FX = {
     CAM_BACK: 1.5,         // the chase camera drops back this far while boosting
     CAM_UP: 0.3,
     CAM_RATE: 4,
-    TIER_LENGTH: 0.16,     // each tier past the first makes the flame this much longer
+    TIER_LENGTH: 0.2,      // each tier past the first makes the jets this much longer
     TIER_WIDTH: 0.22,      // and this much wider
     TIER_FOV: 3,           // and widens the view by this many degrees more
   },

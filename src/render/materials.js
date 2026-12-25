@@ -72,6 +72,7 @@ export function litMaterial({ gloss = 0, glossMap = false, metal = 0, glowMap = 
   return shared(keyOf('lit', { gloss, glossMap, metal, glowMap, glow, ...opts }), () => {
     const m = new THREE.MeshBasicMaterial(opts);
     const u = { uGloss: { value: gloss }, uMetal: { value: metal }, uGlowMap: { value: glowMap }, uGlow: { value: glow }, uEdge: { value: new THREE.Vector2(LOOK.DECK.FACING, LOOK.DECK.EDGE) } };
+    if (glowMap) glowMap.anisotropy = 2; // lamps are soft and bright: they need no more, and it is half the price of 8
     m.defines = {};
     if (gloss > 0) m.defines.LIT_REFLECT = '';
     if (glossMap) m.defines.LIT_GLOSS_MAP = '';

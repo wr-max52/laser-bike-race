@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { FX, TRACK } from '../../config.js';
 import { RIG } from '../lighting.js';
+import { leanLight } from '../shade.js';
 import { once, rng } from '../textures.js';
 
 // Seconds, for everything that moves by itself. PowerupFx sets it once a frame.
@@ -43,6 +44,7 @@ export const solid = () => once('pu-solid', () => {
           totalEmissiveRadiance = mix(diffuseColor.rgb * diffuseColor.rgb, diffuseColor.rgb, into) * vSurf.z * (0.3 + 0.75 * into * into);
           diffuseColor.rgb *= 0.28;
         }`);
+    leanLight(shader);
   };
   return m;
 });

@@ -1,4 +1,4 @@
-// The three bets: each sets the ante, the finish bonus and the pickup mix of the race.
+// The four bets: each sets the ante, the finish bonus and the pickup mix of the race.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRace, step } from '../src/sim/race.js';
@@ -31,8 +31,8 @@ function census(ante, seed) {
   return { race, deck, float };
 }
 
-test('there are three bets: 10, 100 and 1,000', () => {
-  assert.deepEqual(BETS.map((b) => b.ante), [10, 100, 1000]);
+test('there are four bets: 10, 100, 1,000 and 10,000', () => {
+  assert.deepEqual(BETS.map((b) => b.ante), [10, 100, 1000, 10000]);
 });
 
 test('the 1,000 bet is the game as it was', () => {

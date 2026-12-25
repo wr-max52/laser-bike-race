@@ -11,7 +11,7 @@ export const ECONOMY = {
 };
 
 export const RACE = {
-  RACERS: 5,
+  RACERS: 5,               // riders in a race; a bet can set its own (`racers` in BETS)
   COUNTDOWN: 3,            // seconds before the race starts
   DURATION: 60,            // seconds of racing
   TICK: 1 / 60,            // fixed simulation step
@@ -310,12 +310,16 @@ export const FILM = {
   MIN_SPEED: 25,           // a still camera is set up for at least this speed, so it works on a bike that has stopped
 };
 
-// The three bets. The bet sets the ante and what the race lays along the track: the
+// The four bets. The bet sets the ante and what the race lays along the track: the
 // bigger the bet, the more there is to grab and the more of it hits back.
 //   slots    deck pickup slots on the track at once, for a number of racers (like PICKUPS.countFor)
 //   shield   chance a new pickup is a shield; the rest are boost pairs (also used for floating pickups)
 //   shot     chance a new deck pickup is a shot, checked before the shield
 //   opening  the set deck pickups every race opens with, in order up the track (like PICKUPS.OPENING)
+//   first    seconds of riding from the grid to the first pickup (four at the lower bets: past where the walls switch on)
+//   surges   race times, in seconds, at which every living rider gets a boost at once, as if from a pickup
+//   volley   how many riders one shot pickup fires at: the nearest ones ahead, a bolt each
+//   racers   how many riders line up (RACE.RACERS at 1,000)
 //   bonus    the finish line bonus at this bet: 2.5 times the ante
 // Lower bets are also slower and less hostile, by the nature of the race.
 //   pace     share of the normal base speed (BIKE.SPEED_START to SPEED_END). Boosts, slipstream
@@ -332,12 +336,15 @@ export const FILM = {
 // 100 bet 5 slots, 2.6 shields, 1.8 boost pairs and 0.6 shots; 1,000 bet 4 slots, 0.8 shields,
 // 2.4 boost pairs and 0.8 shots.
 // The 1,000 bet is the game as it was before there was a choice, with sharper bots.
+// The 10,000 bet is mayhem mode: a sixth rider, 7 slots, a boost for everyone at GO and twice
+// more on the way, shots that hit two riders, and more, faster and longer-lasting danger.
+const FIRST_PICKUP = TRAIL.ARM_AFTER + PICKUPS.FIRST_AFTER_WALLS;
 export const BETS = [
   {
     ante: 10, name: 'Shields', note: 'Slower and calmer. Shields and some boosts, no shots.',
     slots: (racers) => Math.max(2, Math.round((racers - 2) * 0.9)),
     shield: 0.6, shot: 0,
-    opening: ['shield', 'shield', 'boost', 'boost'],
+    opening: ['shield', 'shield', 'boost', 'boost'], first: FIRST_PICKUP, surges: [], volley: 1, racers: RACE.RACERS,
     bonus: 25,
     pace: 0.8, finish: 3040, wallLife: 3, blockGap: 1.6, doubles: 0.1, moving: 0,
     wits: { all: 0, chase: 0 },
@@ -346,7 +353,7 @@ export const BETS = [
     ante: 100, name: 'Arsenal', note: 'A bit faster. More shields and boosts, plus some shots.',
     slots: (racers) => Math.max(2, Math.round((racers - 2) * 1.5)),
     shield: 0.6, shot: 0.12,
-    opening: ['shield', 'shield', 'boost', 'boost', 'shot'],
+    opening: ['shield', 'shield', 'boost', 'boost', 'shot'], first: FIRST_PICKUP, surges: [], volley: 1, racers: RACE.RACERS,
     bonus: 250,
     pace: 0.9, finish: 3540, wallLife: 4, blockGap: 1.25, doubles: 0.2, moving: 0.15,
     wits: { all: 0, chase: 0 },
@@ -355,10 +362,19 @@ export const BETS = [
     ante: 1000, name: 'Classic', note: 'Full speed, full danger. Mostly boosts, with shields and shots.',
     slots: PICKUPS.countFor,
     shield: PICKUPS.SHIELD_CHANCE, shot: PICKUPS.SHOT_CHANCE,
-    opening: PICKUPS.OPENING,
+    opening: PICKUPS.OPENING, first: FIRST_PICKUP, surges: [], volley: 1, racers: RACE.RACERS,
     bonus: FINISH.BONUS,
     pace: 1, finish: FINISH.DISTANCE, wallLife: TRAIL.LIFE, blockGap: 1, doubles: OBSTACLES.DOUBLE_SHARE, moving: OBSTACLES.MOVE_SHARE,
     wits: { all: 0.05, chase: 0.2 },
+  },
+  {
+    ante: 10000, name: 'Mayhem', note: 'Six riders. Boosts from GO, double shots, more roadblocks. Good luck.',
+    slots: (racers) => Math.max(2, Math.round((racers - 2) * 1.75)),
+    shield: 0.15, shot: 0.3,
+    opening: ['boost', 'boost', 'shot', 'shield', 'boost', 'boost', 'shot'], first: 1, surges: [0, 20, 40], volley: 2, racers: 6,
+    bonus: 25000,
+    pace: 1.1, finish: 4700, wallLife: 6.5, blockGap: 0.75, doubles: 0.45, moving: 0.5,
+    wits: { all: 0.25, chase: 0.45 },
   },
 ];
 // The bet for an ante, or the standard 1,000 bet for anything else.

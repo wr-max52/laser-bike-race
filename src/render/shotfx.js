@@ -9,7 +9,7 @@ import { PICKUPS } from '../config.js';
 import { POWERUP_LOOKS } from './powerups.js';
 
 export const SHOT_COLOR = POWERUP_LOOKS.shot.color;
-const BOLTS = 6, TAIL = 14, BURSTS = 8, CAGES = 8;
+const BOLTS = 12, TAIL = 14, BURSTS = 8, CAGES = 8;
 const additive = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false };
 const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), up = new THREE.Vector3();
 

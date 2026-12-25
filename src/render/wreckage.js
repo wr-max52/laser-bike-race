@@ -5,15 +5,17 @@
 // Both meet the race as they lie there: rivals' laser walls stop them and a living bike
 // sends them flying again. Looks only: the race itself never feels any of it.
 import * as THREE from 'three';
-import { WRECKS, TRAIL, BIKE, SPLIT, FX } from '../config.js';
+import { WRECKS, TRAIL, BIKE, SPLIT, TRACK, FX } from '../config.js';
 import { basisAt } from './world.js';
 import { splitAt, frameAt, newFrame } from '../sim/track.js';
 import { forEachWall } from '../sim/race.js';
-import { newPiece, stepAmong, eachSpot, lineAt, airKeep, rand } from './tumble.js';
-import { newRagdoll, stepRagdoll, moveBy, pushBy, launch, eachPoint, qmul, qinv } from './ragdoll.js';
+import { newPiece, stepAmong, eachSpot, spotsOf, lineAt, rand } from './tumble.js';
+import { newRagdoll, newLump, stepRagdoll, moveBy, pushBy, launch, eachPoint, qmul, qinv } from './ragdoll.js';
+import { stretchesNear, arcsAt, around } from './hull.js';
 import { spinWheels } from './bike.js';
 import { Particles } from './particles.js';
 
+const v3 = new THREE.Vector3(), outV = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), local = new THREE.Quaternion();
 const box = new THREE.Box3(), mid = new THREE.Vector3(), size = new THREE.Vector3();
 const frame = newFrame();
@@ -85,8 +87,7 @@ function wallsNear(race, id, part, dt) {
 }
 
 // Move a jointed rider on by dt. Returns how hard they hit the deck, or 0.
-function fall({ piece, doll, free }, dt, { R, track }, c, walls) {
-  if (free) return stepRagdoll(doll, dt, free.pull, 0, c.RAGDOLL);
+function fall({ piece, doll }, dt, { R, track }, c, walls) {
   // The same pull as any piece in tumble.js: toward the deck and down the wall.
   const th = piece.x / R, slope = doll.touching > 0 ? c.SLOPE : c.SLOPE_AIR;
   const g = [-c.GRAVITY * slope * Math.sin(th), -c.GRAVITY * (0.35 + 0.65 * Math.cos(th)), 0];
@@ -97,6 +98,93 @@ function fall({ piece, doll, free }, dt, { R, track }, c, walls) {
   piece.rest = doll.rest;
   if (Math.abs(piece.x) > track.thMax * R) { piece.off = piece.air = true; piece.rest = doll.rest = false; }
   return hit;
+}
+
+// Move a part that has left the deck on by dt. It falls in the directions it had at the lip
+// (`free.quat`), which stay put, and hits whatever stretch of track is in its way. Returns
+// how hard, or 0.
+function drop(part, dt, { track }, c) {
+  const { free, holder, doll } = part, d = doll || free.lump, { from, start, quat: q } = free;
+  const back = q.clone().invert();
+  const toWorld = (com) => outV.set(com[0] - from[0], com[1] - from[1], com[2] - from[2]).applyQuaternion(q).add(start).toArray();
+  const turnIn = (v) => outV.set(v[0], v[1], v[2]).applyQuaternion(back).toArray();
+  const speed = Math.hypot(...d.vel) + c.GRAVITY * dt;
+  // (A split reaches further out to the side than the plain pipe does.)
+  const near = stretchesNear(track, toWorld(d.com), WIDEST + speed * dt);
+  const hull = near.length && ((com) => {
+    const p = toWorld(com), arcs = [];
+    near.forEach((s, i) => {
+      for (const arc of arcsAt(track, s, p)) {
+        near[i] = arc.s;
+        // The same arc in the directions the part is falling in.
+        const m = turnIn(arc.c.map((v, k) => v - start.getComponent(k)));
+        arcs.push({ ...arc, c: [m[0] + from[0], m[1] + from[1], m[2] + from[2]], u: turnIn(arc.u), r: turnIn(arc.r) });
+      }
+    });
+    return arcs;
+  });
+  const hit = stepRagdoll(d, dt, free.pull, 0, c.RAGDOLL, [], hull || null);
+  holder.position.fromArray(toWorld(d.com));
+  holder.quaternion.copy(q);
+  if (!doll) holder.quaternion.multiply(local.fromArray(d.parts[0].q));
+  free.vel.fromArray(d.vel).applyQuaternion(q);
+  // Falling through nothing at all for long enough, it is gone.
+  free.t = d.touching > 0 || d.rest ? 0 : free.t + dt;
+  const arc = hull && hull(d.com).find((a) => inside(d, a, track, c));
+  if (arc) land(part, d, arc, track);
+  return hit;
+}
+const WIDEST = 2 * TRACK.RADIUS + SPLIT.GAP + 4;
+
+// Is all of a falling part in the pipe, and close enough to the deck to be back on the track?
+function inside(d, arc, track, c) {
+  const at = around(arc, d.com);
+  if (at.a < arc.lo + 0.02 || at.a > arc.hi - 0.02 || at.d > arc.rho || at.d < arc.rho - c.HULL.LAND) return false;
+  // (In a split, not on the ridge.)
+  if (arc.k >= SPLIT.MARGIN_BY && at.a * arc.sg < -arc.k * track.thMax + 0.1) return false;
+  return sunk(d, arc) < 0.15;
+}
+
+// How far the lowest spot of a part reaches past the deck of an arc, meters.
+function sunk(d, arc) {
+  let most = 0;
+  for (const p of d.parts) {
+    local.fromArray(p.q);
+    for (const pt of p.points) {
+      v3.fromArray(pt.at).applyQuaternion(local);
+      most = Math.max(most, around(arc, [p.p[0] + v3.x, p.p[1] + v3.y, p.p[2] + v3.z]).d + pt.r - arc.rho);
+    }
+  }
+  return most;
+}
+
+// Back in the pipe, on whichever stretch it came down in: from here it is a piece on the
+// deck again, sliding, bouncing and coming to rest there, with that deck's own "down".
+function land(part, d, arc, track) {
+  const { piece, doll, free } = part, at = around(arc, d.com), { k, s } = arc;
+  const th = k ? arc.sg * (at.a * arc.sg + k * track.thMax) / (1 + k) : at.a;
+  basisAt(track, s, th, 0, pos, quat);
+  const turn = quat.clone().invert().multiply(free.quat), q = turn.toArray();
+  const turned = (v) => v3.fromArray(v).applyQuaternion(turn).toArray();
+  const x = th * track.radius, y = arc.rho - at.d + sunk(d, arc); // set down on the deck, not in it
+  if (doll) {
+    const com = [...d.com];
+    for (const p of d.parts) {
+      const [a, b, e] = turned([p.p[0] - com[0], p.p[1] - com[1], p.p[2] - com[2]]);
+      p.p = [a + x, b + y, e + doll.s0 - s];
+      p.v = turned(p.v); p.o = turned(p.o); p.q = qmul(q, p.q);
+    }
+    moveBy(doll, [0, 0, 0]);
+    follow(piece, doll);
+  } else {
+    const [vx, vy, vz] = turned(d.vel);
+    Object.assign(piece, { x, y, s, vx, vy, vs: -vz, w: turned(d.parts[0].o), q: qmul(q, d.parts[0].q) });
+  }
+  if (doll) doll.rest = false;
+  piece.off = piece.rest = false;
+  piece.air = true;
+  sidesOf(part).clear();
+  part.free = null;
 }
 
 // Set the drawn rider's joints to match the body. The holder stands at the balance point.
@@ -114,6 +202,13 @@ function pose({ doll, body }) {
   }
 }
 const PIVOT = { neck: 'head', shoulder: 'arm', elbow: 'fore', hip: 'leg', knee: 'shin' };
+
+// Which way the surface a part has just hit faces, for its sparks.
+function facing(race, { piece, doll }, loose) {
+  if (!loose) basisAt(race.track, piece.s, piece.x / race.R, 0, pos, quat);
+  else quat.setFromUnitVectors(UP, v3.fromArray((doll || loose.lump).face || [0, 1, 0]).applyQuaternion(loose.quat));
+  return quat.clone();
+}
 
 export class Wreckage {
   // `soft` is the pool of particles its smoke and sparks come out of (none: it doesn't burn).
@@ -203,20 +298,23 @@ export class Wreckage {
         // It always arcs up and out over the lip, far enough to come down outside the
         // wall. Both pieces leave the lip moving much alike, so each is flung by its
         // own amount (`over`): the rider higher and wider, the machine less.
-        const rise = Math.max(WRECKS.OFF_UP, vel.dot(off)) * part.over;
-        const clear = (Math.max(0, piece.y) + WRECKS.OFF_CLEAR * part.over * part.over) * WRECKS.GRAVITY / (2 * rise);
-        vel.addScaledVector(off, rise - vel.dot(off));
-        vel.addScaledVector(out, Math.max(clear, vel.dot(out)) - vel.dot(out));
-        part.free = { t: 0, vel, down: off.negate(), axis: new THREE.Vector3(piece.w[0], piece.w[1], piece.w[2]).applyQuaternion(quat) };
-        part.free.rate = part.free.axis.length();
-        part.free.axis.normalize();
-        if (part.doll) {
-          // From here the body falls in the directions it had at the lip, which stay put.
-          const back = quat.clone().invert(), v = vel.clone().applyQuaternion(back), d = part.doll;
-          pushBy(d, [v.x - d.vel[0], v.y - d.vel[1], v.z - d.vel[2]]);
-          part.free.at = { com: [...d.com], pos: holder.position.clone() };
-          part.free.pull = part.free.down.clone().applyQuaternion(back).multiplyScalar(WRECKS.GRAVITY).toArray();
+        // That is only for the throw itself: a piece that has been back on the track since
+        // goes over as it comes.
+        if (!part.flung) {
+          part.flung = true;
+          const rise = Math.max(WRECKS.OFF_UP, vel.dot(off)) * part.over;
+          const clear = (Math.max(0, piece.y) + WRECKS.OFF_CLEAR * part.over * part.over) * WRECKS.GRAVITY / (2 * rise);
+          vel.addScaledVector(off, rise - vel.dot(off));
+          vel.addScaledVector(out, Math.max(clear, vel.dot(out)) - vel.dot(out));
         }
+        // From here it falls in the directions it had at the lip, which stay put (see drop).
+        const back = quat.clone().invert(), v = vel.clone().applyQuaternion(back).toArray(), d = part.doll;
+        const down = off.negate(), pull = down.clone().applyQuaternion(back).multiplyScalar(WRECKS.GRAVITY).toArray();
+        if (d) pushBy(d, [v[0] - d.vel[0], v[1] - d.vel[1], v[2] - d.vel[2]]);
+        part.free = {
+          t: 0, vel, down, pull, quat: quat.clone(), from: d ? [...d.com] : [0, 0, 0], start: holder.position.clone(),
+          lump: d ? null : newLump({ half: piece.half, q: piece.q, vel: v, spin: piece.w, drag: piece.drag, points: spotsOf(piece.half) }),
+        };
       }
     }
     const star = wreck.star;
@@ -318,23 +416,13 @@ export class Wreckage {
         const side = piece.x >= 0 ? 1 : -1;
         const struck = part.free ? 0 : this.runOver(race, wreck, part, dt, view, c);
         const walls = part.free ? [] : wallsNear(race, wreck.id, part, dt);
-        const hit = Math.max(struck, part.doll ? fall(part, dt, race, c, walls) : stepAmong(piece, dt, race.R, thMax, walls, part.sides, c));
-        if (part.free) {
-          const free = part.free;
-          free.t += dt;
-          if (part.doll) {
-            const { com } = part.doll, from = free.at.com;
-            part.holder.position.set(com[0] - from[0], com[1] - from[1], com[2] - from[2]).applyQuaternion(part.holder.quaternion).add(free.at.pos);
-          } else {
-            free.vel.addScaledVector(free.down, c.GRAVITY * dt);
-            // Gravity is the same for both, but the air holds the rider back more than
-            // the machine, so the machine falls away from them.
-            free.vel.multiplyScalar(airKeep(piece.drag, free.vel.length(), dt));
-            part.holder.position.addScaledVector(free.vel, dt);
-            part.holder.quaternion.premultiply(quat.setFromAxisAngle(free.axis, free.rate * dt));
-          }
-          if (free.t < c.FALL_GONE) moving = true;
-          else part.holder.visible = false;
+        const loose = part.free;
+        const hit = loose ? drop(part, dt, race, c) : Math.max(struck, part.doll ? fall(part, dt, race, c, walls) : stepAmong(piece, dt, race.R, thMax, walls, part.sides, c));
+        if (loose) {
+          // (Lying still on the outside of the pipe, it stays there like any wreckage.)
+          if (!part.free) moving = true;
+          else if (loose.t >= c.FALL_GONE) part.holder.visible = false;
+          else if (!(part.doll || loose.lump).rest) moving = true;
         } else {
           // In a split, wreckage stays on the route it fell on: it bounces back off the ridge.
           if (piece.x * side < 0 && splitAt(race.track, piece.s) > 0) {
@@ -344,7 +432,7 @@ export class Wreckage {
           }
           if (!piece.rest) moving = true;
         }
-        if (hit > c.BUMP_MIN) this.bumps.push({ id: wreck.id, hit, at: part.holder.position.clone(), quat: (basisAt(race.track, piece.s, piece.x / race.R, 0, pos, quat), quat.clone()), color: wreck.color });
+        if (hit > c.BUMP_MIN) this.bumps.push({ id: wreck.id, hit, at: part.holder.position.clone(), quat: facing(race, part, loose), color: wreck.color });
         if (this.soft && !part.doll && moving && wreck.age < FX.SCORCH.SMOKE_FOR && dt > 0) this.burn(race, wreck, part, dt);
       }
       // The wheels run down.

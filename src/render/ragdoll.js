@@ -18,6 +18,7 @@
 // the rider's right, z out of their back. Standing to attention, all ten agree.
 import { WRECKS } from '../config.js';
 import { airKeep, lineAt } from './tumble.js';
+import { touchArc } from './hull.js';
 
 // ---------- Small vector and turn helpers ----------
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -162,6 +163,16 @@ export function newRagdoll(skel, { at = [0, 0, 0], vel = [0, 0, 0], spin = [0, 0
 }
 
 const twistOf = (q) => { const a = 2 * Math.atan2(q[1], q[3]); return a > Math.PI ? a - 2 * Math.PI : a < -Math.PI ? a + 2 * Math.PI : a; };
+
+// A solid box that falls the way a rider does, as a body of one part: the machine, once it
+// has left the deck. `points` are spots over its surface, in its own axes.
+export function newLump({ half, q, vel, spin, drag, points }) {
+  const p = makePart('machine', 220, half.map((h) => h * 2), [0, 0, 0], q, points.map((at) => ({ at, r: 0.06 })));
+  // A core down its middle, so a lip can't work its way in between the spots on its faces.
+  for (let k = -1; k <= 1; k += 0.25) p.points.push({ at: [0, 0, k * half[2] * 0.9], r: Math.min(half[0], half[1]) * 0.9 });
+  p.v = [...vel]; p.o = [...spin]; p.drag = drag;
+  return { parts: [p], joints: [], mass: p.mass, com: [0, 0, 0], vel: [...vel], tone: 0, life: 0, still: 0, touching: 0, rest: false, quiet: 0, sides: new Map() };
+}
 
 // Where the body's balance point is and how fast it is going.
 function measure(doll) {
@@ -349,6 +360,27 @@ function meetWall(doll, wall, R, h, hits, W) {
   }
 }
 
+// Keep every part out of the nearby stretches of track, whichever face it came to, and
+// list what touched. Thin limbs are checked at their middles too, so none can hang through a lip.
+function meetHull(doll, arcs, h, hits, W) {
+  for (const p of doll.parts) for (const pt of p.name === 'machine' ? p.points : [...p.points, MIDDLE[p.name]]) {
+    if (!pt) continue;
+    const r = rotate(p.q, pt.at), at = [p.p[0] + r[0], p.p[1] + r[1], p.p[2] + r[2]];
+    const r0 = rotate(p.q0, pt.at), from = [p.p0[0] + r0[0], p.p0[1] + r0[1], p.p0[2] + r0[2]];
+    for (const arc of arcs) {
+      const t = touchArc(arc, at, from, pt.r, W);
+      if (!t) continue;
+      const back = Math.min(t.deep, t.deep - t.before + W.EASE * h);
+      if (back <= 0) continue;
+      const { out } = t, foot = [r[0] - out[0] * pt.r, r[1] - out[1] * pt.r, r[2] - out[2] * pt.r];
+      const was = dot(speedAt(p, foot), out);
+      hits.push({ p, up: out, foot, was, how: W, push: shift(p, foot, null, null, scale(out, back)) / h });
+      doll.face = out;
+    }
+  }
+}
+const MIDDLE = { torso: { at: [0, 0, 0], r: 0.15 }, arm: { at: [0, 0, 0], r: 0.06 }, fore: { at: [0, 0, 0], r: 0.06 }, thigh: { at: [0, 0, 0], r: 0.08 }, shin: { at: [0, 0, 0], r: 0.08 } };
+
 const speedAt = (p, r) => { const w = cross(p.o, r); return [p.v[0] + w[0], p.v[1] + w[1], p.v[2] + w[2]]; };
 function kick(p, r, dv) {
   const len = Math.hypot(dv[0], dv[1], dv[2]);
@@ -360,8 +392,9 @@ function kick(p, r, dv) {
 // Move the body on by dt seconds. `g` is the pull on it, [x, y, z]. `R` is how tightly
 // the deck under it curves, or 0 when there is no deck left to hit. Returns how hard it
 // hit the deck, in meters per second, or 0 when it didn't. `walls` are the laser walls
-// near it: { id, height, segs: [{ z0, x0, z1, x1 }] }, each piece with z0 <= z1.
-export function stepRagdoll(doll, dt, g, R, c = WRECKS.RAGDOLL, walls = []) {
+// near it: { id, height, segs: [{ z0, x0, z1, x1 }] }, each piece with z0 <= z1. For a body off
+// the deck, `hull` gives the stretches of track around a point (see hull.js).
+export function stepRagdoll(doll, dt, g, R, c = WRECKS.RAGDOLL, walls = [], hull = null) {
   if (doll.rest || dt <= 0) return 0;
   const n = Math.max(1, Math.ceil(dt / c.STEP - 1e-6)), h = dt / n, h2 = h * h;
   let knock = 0, touched = false;
@@ -381,7 +414,7 @@ export function stepRagdoll(doll, dt, g, R, c = WRECKS.RAGDOLL, walls = []) {
       turnBy(p, scale(p.o, h));
     }
     for (const j of doll.joints) solveJoint(j, h2, tone, open, doll.life, c);
-    keepClear(doll, c);
+    if (doll.joints.length) keepClear(doll, c);
     const hits = [];
     if (R) {
       const mx = doll.com[0];
@@ -397,6 +430,7 @@ export function stepRagdoll(doll, dt, g, R, c = WRECKS.RAGDOLL, walls = []) {
       }
       for (const wall of walls) meetWall(doll, wall, R, h, hits, c.WALL);
     }
+    if (hull) meetHull(doll, hull(doll.com), h, hits, WRECKS.HULL);
     // Once more without the muscles, so the deck can't force a joint past its stop.
     if (hits.length) for (const j of doll.joints) solveJoint(j, h2, 0, open, doll.life, c);
     for (const p of doll.parts) {
@@ -404,9 +438,9 @@ export function stepRagdoll(doll, dt, g, R, c = WRECKS.RAGDOLL, walls = []) {
       const d = qmul(p.q, qinv(p.q0)), s = d[3] < 0 ? -2 / h : 2 / h;
       for (let i = 0; i < 3; i++) p.o[i] = d[i] * s;
     }
-    for (const { p, up, foot, was, push, wall } of hits) {
+    for (const { p, up, foot, was, push, wall, how } of hits) {
       if (!wall) touched = true;
-      const { BOUNCE, GRIP } = wall ? c.WALL : c;
+      const { BOUNCE, GRIP } = how || (wall ? c.WALL : c);
       const v = speedAt(p, foot), out = dot(v, up);
       // Bodies hardly bounce: only a hard knock comes back up at all.
       kick(p, foot, scale(up, (was < -c.BOUNCE_MIN ? -was * BOUNCE : 0) - out));
@@ -417,7 +451,7 @@ export function stepRagdoll(doll, dt, g, R, c = WRECKS.RAGDOLL, walls = []) {
         const cr = cross(foot, slide), grip = GRIP * push * (p.w + dot(cr, easeOf(p, cr)) / (fast * fast));
         kick(p, foot, scale(slide, -Math.min(1, grip / fast)));
       }
-      const heavy = p.name === 'torso' || p.name === 'head';
+      const heavy = p.name === 'torso' || p.name === 'head' || p.name === 'machine';
       if (heavy) knock = Math.max(knock, -was);
       // Each knock takes some of the fight out of them, the head's the most.
       if (-was > c.KNOCK_MIN) doll.tone *= Math.exp((was + c.KNOCK_MIN) / (heavy ? c.KNOCK : c.KNOCK * 4));
@@ -443,7 +477,7 @@ export function stepRagdoll(doll, dt, g, R, c = WRECKS.RAGDOLL, walls = []) {
     for (const p of doll.parts) for (let i = 0; i < 3; i++) { p.v[i] *= keep; p.o[i] *= keep; }
     measure(doll);
   }
-  doll.still = R && busy < c.STILL ? doll.still + dt : 0;
+  doll.still = (R || touched) && busy < c.STILL ? doll.still + dt : 0;
   if (doll.still > 0.3) doll.rest = true;
   // One thud per landing, not one for every elbow.
   doll.quiet = Math.max(0, doll.quiet - dt);

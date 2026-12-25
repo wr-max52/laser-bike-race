@@ -234,7 +234,9 @@ export function ride(r, state, dt) {
       case 'tail': case 'cloak': case 'sash': {
         // Streams out level at speed and hangs when still, with a ripple running down it.
         const t = T * W.RATE * gust - n * 1.15 + s * 0.9, big = b.kind === 'cloak' ? 0.75 : 1;
-        x = Math.sin(t) * W.SWEEP * gust * (0.6 + n * 0.5) * big - (n ? 0.3 : 1) * W.DROOP * (1 - clamp(pace * 1.25, 0, 1)) * -1 * big + rise * 0.1 - drop * 0.15;
+        x = Math.sin(t) * W.SWEEP * gust * (0.6 + n * 0.5) * big + (n ? 0.3 : 1) * W.DROOP * (1 - clamp(pace * 1.25, 0, 1)) * big + rise * 0.1 - drop * 0.15;
+        // A bowed head must not lift what hangs from it: gravity and the wind don't bow.
+        if (b.kind === 'tail' && !n) x += Math.asin(clamp(b.up.R[5], -1, 1));
         y = Math.sin(t * 0.73 + s) * W.SWEEP * gust * (0.5 + n * 0.5) - side * (0.6 + 0.4 * n) * 0.6;
         z = Math.sin(t * 0.6) * 0.1 * gust;
         break;

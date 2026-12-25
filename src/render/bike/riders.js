@@ -505,8 +505,7 @@ function shape(k, design) {
   F.add(trunk, patch(T, { u: [0.1, 0.4], nu: 6, nv: 9 }), P.suit, t);
   F.add(trunk, patch(T, { u: [0.6, 0.9], nu: 6, nv: 9 }), P.suit, t);
   F.pair(trunk, patch(T, { u: [-0.1, 0.1], nu: 3, nv: 9 }), P.hide, t);
-  F.pair('hips', ball(0.1 * D, w * 0.26, -0.015, 0.032, 1, 1.05, 1, 8, 5), P.suit, t);
-  F.add('hips', patch(T, { u: [0.12, 0.38], v: [tv(-0.085), tv(0.03)], nu: 7, nv: 4, lift: 0.034, rim: 0.025, puff: 0.012 }), P.hide, t);
+  F.add('hips', ball(0.1 * D, 0, -0.012, 0.034, 1 + w * 0.42 / (0.1 * D), 1.1, 1.02, 14, 7), P.suit, t);
   F.pair(trunk, strip(T, [[0.1, tv(0.06)], [0.105, tv(len * 0.5)], [0.1, tv(len * 0.95)]], 0.012, 0.005, 8), P.trim, t);
   F.add('hips', patch(T, { v: [tv(0.0), tv(0.075)], nu: 14, nv: 2, lift: 0.014, rim: 0.012 }), P.hide, t);
   F.add('hips', patch(T, { u: [0.7, 0.8], v: [tv(0.0), tv(0.075)], nu: 4, nv: 2, lift: 0.024, rim: 0.01 }), P.metal, t);
@@ -523,7 +522,7 @@ function shape(k, design) {
     fore: limb(el, hand, [[0, 0.044, 0.046, 0], [0.28, 0.051, 0.052, 0], [0.7, 0.04, 0.04, 0], [1, 0.033, 0.031, 0]], lw),
   };
   F.pair('leg', patch(S.leg, { u: [-0.17, 0.4], nu: 6, nv: 4 }), P.suit); F.pair('leg', patch(S.leg, { u: [0.4, 0.83], nu: 4, nv: 4 }), P.hide);
-  F.pair('leg', ball(0.095 * lw, ...hip, 1, 1.05, 1.05, 10, 5), P.suit);
+  F.pair('leg', ball(0.092 * lw, ...hip, 0.95, 1, 1, 10, 5), P.suit);
   F.pair('shin', patch(S.shin, { v: [0, 0.62], nu: 9, nv: 3 }), P.suit);
   F.pair('shin', ball(0.064 * lw, ...knee, 1, 1, 1, 8, 5), P.hide);
   F.pair('arm', patch(S.arm, { u: [-0.2, 0.45], nu: 6, nv: 3 }), P.suit); F.pair('arm', patch(S.arm, { u: [0.45, 0.8], nu: 3, nv: 3 }), P.hide);

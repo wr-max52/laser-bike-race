@@ -87,20 +87,20 @@ export const DESIGNS = {
     guard(front.inner, k.paint, { R: rf + 0.055, w: 0.17, y: rf, z: zf, from: 0.7, to: 2.3, drop: 0.03, tip: [0.5, 0.6], rows: 9, cols: 6 });
     // Rear end: a deep swingarm, the jet and its stays, the wheelie bar.
     swingarm(k, m, [0.42, 0.1], [rr, zr], 0.265, { p: k.steel, h: 0.07, w: 0.026, brace: false });
-    turned(m, k.hull, [[0.205, 0.0], [0.222, 0.05], [0.226, 0.25], [0.215, 0.6], [0.19, 0.95], [0.176, 1.0]], { at: [0, 1.36, 0.3], dir: [0, 0.04, 1], segs: 26 });
-    turned(m, k.paint, [[0.2235, 0.0], [0.232, 0.03], [0.234, 0.2], [0.232, 0.3], [0.2235, 0.31]], { at: [0, 1.363, 0.36], dir: [0, 0.04, 1], segs: 26 });
-    turned(m, k.chrome, [[0.16, 0.12], [0.178, 0.02], [0.2, -0.025], [0.22, 0.0], [0.224, 0.06]], { at: [0, 1.36, 0.28], dir: [0, 0.04, 1], segs: 26 });   // intake lip
-    disc(m, k.dim, 0.05, 0.17, [0, 1.364, 0.39], [0, -0.04, -1], 24);
-    for (const [z, rad] of [[0.74, 0.224], [1.0, 0.213]]) turned(m, k.neon, [[rad, 0], [rad, 0.018]], { at: [0, 1.36 + (z - 0.3) * 0.04, z], dir: [0, 0.04, 1], segs: 26 });
-    turned(m, k.metal, [[0.18, 0], [0.172, 0.06], [0.135, 0.17], [0.125, 0.17], [0.13, 0.06]], { at: [0, 1.4, 1.28], dir: [0, 0.04, 1], segs: 24 });             // nozzle
-    disc(m, k.neon, 0.045, 0.13, [0, 1.404, 1.37], [0, 0.04, 1], 22);
-    disc(m, k.hot, 0, 0.045, [0, 1.405, 1.372], [0, 0.04, 1], 14);
-    const fan = hinge(m, 'fan', [0, 1.361, 0.33]);
+    turned(m, k.hull, [[0.1681, 0.0], [0.182, 0.05], [0.1853, 0.25], [0.1763, 0.6], [0.1558, 0.95], [0.1443, 1.0]], { at: [0, 1.32, 0.3], dir: [0, 0.04, 1], segs: 26 });
+    turned(m, k.paint, [[0.1833, 0.0], [0.1902, 0.03], [0.1919, 0.2], [0.1902, 0.3], [0.1833, 0.31]], { at: [0, 1.323, 0.36], dir: [0, 0.04, 1], segs: 26 });
+    turned(m, k.chrome, [[0.1312, 0.12], [0.146, 0.02], [0.164, -0.025], [0.1804, 0.0], [0.1837, 0.06]], { at: [0, 1.32, 0.28], dir: [0, 0.04, 1], segs: 26 });   // intake lip
+    disc(m, k.dim, 0.041, 0.139, [0, 1.324, 0.39], [0, -0.04, -1], 24);
+    for (const [z, rad] of [[0.74, 0.1837], [1.0, 0.1747]]) turned(m, k.neon, [[rad, 0], [rad, 0.018]], { at: [0, 1.32 + (z - 0.3) * 0.04, z], dir: [0, 0.04, 1], segs: 26 });
+    turned(m, k.metal, [[0.1476, 0], [0.141, 0.06], [0.1107, 0.17], [0.1025, 0.17], [0.1066, 0.06]], { at: [0, 1.36, 1.28], dir: [0, 0.04, 1], segs: 24 });             // nozzle
+    disc(m, k.neon, 0.037, 0.107, [0, 1.364, 1.37], [0, 0.04, 1], 22);
+    disc(m, k.hot, 0, 0.037, [0, 1.365, 1.372], [0, 0.04, 1], 14);
+    const fan = hinge(m, 'fan', [0, 1.321, 0.33]);
     fan.g.rotation.x = -0.04;
-    turned(fan.g, k.chrome, [[0, -0.09], [0.02, -0.075], [0.055, 0], [0.055, 0.05]].map(([a, d]) => [a, d]), { segs: 14 });
+    turned(fan.g, k.chrome, [[0, -0.09], [0.0164, -0.075], [0.0451, 0], [0.0451, 0.05]].map(([a, d]) => [a, d]), { segs: 14 });
     for (let i = 0; i < 11; i++) {
       const a = (i * TAU) / 11, at = (rad, d, z) => [cos(a + d) * rad, sin(a + d) * rad, z];
-      blade(fan.g, k.alloy, [at(0.05, 0, 0), at(0.17, 0.1, 0.0)], [at(0.05, 0.6, 0.04), at(0.17, 0.42, 0.05)], { rows: 2, cols: 2, thick: 0.012, butt: true });
+      blade(fan.g, k.alloy, [at(0.041, 0, 0), at(0.139, 0.1, 0.0)], [at(0.041, 0.6, 0.04), at(0.139, 0.42, 0.05)], { rows: 2, cols: 2, thick: 0.012, butt: true });
     }
     mirror((s) => {
       sweep(m, k.chrome, [[s * 0.265, rr, zr], [s * 0.24, 0.95, 0.68], [s * 0.15, 1.25, 0.58]], [0.02, 0.022, 0.02], { sides: 7, steps: 3 });
@@ -114,7 +114,7 @@ export const DESIGNS = {
     controls(k, m, 'viper');
     return {
       wheels: [wheel(k, front.inner, { r: rf, z: zf, w: 0.16, style: 'blade' }), wheel(k, m, { r: rr, z: zr, w: 0.42, style: 'turbine' })],
-      exhausts: [[0, 1.4, 1.46]], moving: [front.g, fan.g],
+      exhausts: [[0, 1.36, 1.46]], moving: [front.g, fan.g],
     };
   },
 
@@ -261,7 +261,7 @@ export const DESIGNS = {
     });
     // Cargo block: a rounded crate with ribs and a hatch.
     rbox(m, k.hull, 0.65, 0.38, 0.62, 0, 1.2, 1.02, { r: 0.05 });
-    rbox(m, k.metal, 0.46, 0.03, 0.46, 0, 1.392, 1.02, { r: 0.014 });
+    rbox(m, k.hull, 0.46, 0.03, 0.46, 0, 1.392, 1.02, { r: 0.014 });
     mirror((s) => rbox(m, k.paint, 0.05, 0.4, 0.05, s * 0.3, 1.2, 1.315, { r: 0.018 }));
     sweep(m, k.chrome, [[-0.12, 1.4, 1.02], [-0.11, 1.44, 1.02], [0.11, 1.44, 1.02], [0.12, 1.4, 1.02]], [0.012, 0.012], { sides: 6, steps: 3 });
     numeral(m, k.hot, 5, 0.17, -0.02, 0.69, { x: 0.2535 });
@@ -534,7 +534,7 @@ export function animateMachine(model, state, dt) {
     else if (u.role === 'flag') {
       // Streams back with speed, and flaps faster the faster it goes.
       const p = min(1.4, state.pace);
-      g.rotation.y = 0.35 - 1.85 * min(1, p * 1.3) + (0.1 + 0.05 * p) * sin(t * (3 + 11 * p)) - a.bank * 0.35;
+      g.rotation.y = 0.35 - 1.85 * min(1, p * 1.3) + (0.1 + 0.05 * p) * sin(t * (3 + 11 * p)) - a.bank * 0.12;
       g.rotation.z = 0.03 * sin(t * (2 + 7 * p) + 1);
     } else if (u.role === 'pod') {
       const s = u.z < 0 ? 1 : -1;

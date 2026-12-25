@@ -15,7 +15,7 @@ export const POSES = {
   spectre: { hip: [1.0, 0.36], chest: [1.1, -0.2], head: [1.25, -0.46], look: -0.2, knee: [0.62, 0.22], foot: [0.5, 0.56], toe: [-0.1, 0.14], hand: [0.9, -0.62], reach: 0.25, bars: 'clip' },
   // Ahead of the big rear wheel, arms down to low drag bars either
   // side of the nose, reared up so the cobra hood shows past the jet from behind.
-  viper: { hip: [0.84, 0.04], chest: [1.13, -0.4], head: [1.37, -0.54], look: -0.1, knee: [0.46, -0.1], foot: [0.34, 0.3], toe: [-0.04, 0.17], hand: [0.7, -0.9], reach: 0.26, bars: 'clip' },
+  viper: { hip: [0.84, 0.04], chest: [1.2, -0.38], head: [1.46, -0.5], look: -0.1, knee: [0.46, -0.1], foot: [0.34, 0.3], toe: [-0.04, 0.17], hand: [0.7, -0.9], reach: 0.26, bars: 'clip' },
   // Sport tuck: knees up against the tank, chin on it.
   hornet: { hip: [1.06, 0.4], chest: [1.24, -0.16], head: [1.4, -0.42], look: -0.25, knee: [0.78, -0.04], foot: [0.6, 0.42], toe: [-0.1, 0.14], hand: [1.02, -0.68], reach: 0.25, bars: 'clip' },
   // Perched high on the open frame like the insect itself.

@@ -471,7 +471,7 @@ export const LOOK = {
   // Level of detail (src/render/detail.js): far things are drawn with fewer triangles once
   // what is left out is this small on the screen.
   DETAIL: {
-    PIXELS: 1.3,           // pixels
+    PIXELS: 1.3,           // pixels (a slow device goes further: QUALITY.STEPS)
     NEAR: 10,              // but never nearer the camera than this, meters: the bike you ride is always whole
     STICK: 0.12,           // how much further off a thing must get to lose detail than to get it back
     BIKE: [0.03, 0.07, 0.15], // bikes and riders: meters from point to point in each lighter version
@@ -603,13 +603,20 @@ export const QUALITY = {
   HELPED: 0.93,            // a step must bring the average down to this share to be kept
   FRAMES: 60,              // frames averaged before each decision
   RATIO_STEP: 0.25,        // how much the pixel ratio drops at a time, once the rest is gone
-  // What each step leaves: `reflect` is the sky mirrored in the deck.
+  // What each step leaves:
+  //   lose     how many pixels of far things may be missing (LOOK.DETAIL.PIXELS at full)
+  //   smooth   samples per pixel along edges; a phone never has more than 2
+  //   smoke    the share of the puffs of smoke that is drawn
+  //   reflect  the sky mirrored in the deck, the rails and the towers
+  //   relief   the bumps in the deck and what glows in its seams
   STEPS: [
-    { reflect: true },
-    { reflect: false },
+    { lose: 1.3, smooth: 4, smoke: 1, reflect: true, relief: true },
+    { lose: 2.6, smooth: 2, smoke: 0.5, reflect: true, relief: true },
+    { lose: 2.6, smooth: 2, smoke: 0.5, reflect: false, relief: true },
+    { lose: 4, smooth: 2, smoke: 0.5, reflect: false, relief: false },
   ],
   START: 0,                // the step a computer starts at
-  START_PHONE: 0,          // and a phone
+  START_PHONE: 1,          // and a phone
 };
 
 export const FX = {

@@ -214,6 +214,10 @@ export const fogUniforms = () => ({ fogColor: { value: new THREE.Color() }, fogN
 
 const quad = [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0];
 const pools = new WeakMap();
+// The share of the smoke and fireballs that is drawn (QUALITY.STEPS): they cover the most of
+// the screen, in the most layers. Sparks and flying bits are never thinned.
+let smoke = 1, owed = 0;
+export const setSmoke = (share) => { smoke = share; };
 const col = new THREE.Color();
 
 export class Particles {
@@ -272,6 +276,10 @@ export class Particles {
   take() { return Object.assign(this.blank, this.fresh); }
 
   put(p) {
+    if (smoke < 1 && p.solid > 0 && (p.tile === TILE.PUFF || p.tile === TILE.WISP)) {
+      if ((owed += smoke) < 1) return;
+      owed -= 1;
+    }
     const i = this.next, o = i * FLOATS, d = this.data, up = p.up || UP, ac = p.across || RIGHT;
     this.next = (i + 1) % this.count;
     d[o] = p.x; d[o + 1] = p.y; d[o + 2] = p.z; d[o + 3] = this.now + p.wait;

@@ -20,6 +20,7 @@ export const RIG = {
   uRigSky: { value: new THREE.Color() }, uRigGround: { value: new THREE.Color() },
   uRigEnv: { value: null }, uRigEnvLod: { value: 5 }, uRigEnvPower: { value: 1 },
   uRigReflect: { value: 1 },   // 0 when the deck's reflections have been given up for speed
+  uRigRelief: { value: 1 },    // and 0 when its bumps have
 };
 
 const quat = new THREE.Quaternion();
@@ -78,8 +79,8 @@ export class LightRig {
     RIG.uRigFill.value.copy(fillAt).applyQuaternion(quat);
   }
 
-  // Give up (or bring back) the sky's reflection in the deck.
-  setReflect(on) { RIG.uRigReflect.value = on ? 1 : 0; }
+  // Give up (or bring back) the sky's reflection in the deck, and the deck's bumps.
+  setReflect(on, relief = on) { RIG.uRigReflect.value = on ? 1 : 0; RIG.uRigRelief.value = relief ? 1 : 0; }
 
   dispose() { this.target?.dispose(); this.pmrem.dispose(); this.scene.environment = null; }
 }

@@ -380,10 +380,11 @@ function roadShader(shader, renderer) {
       varying vec3 vAlong;
       varying vec2 vTurn;
       uniform sampler2D uTilt;
-      uniform float uRelief, uRoadGlow, uBlur;
+      uniform float uRelief, uRoadGlow, uBlur, uRigRelief;
       uniform vec3 uRigSun, uRigFill, uMirrored;`)
     .replace('outgoingLight *= vLight;', `
-      vec3 tilt = texture2D(uTilt, vMapUv).rgb;
+      vec3 tilt = vec3(0.502, 0.502, 0.0);
+      if (uRigRelief > 0.5) tilt = texture2D(uTilt, vMapUv).rgb;
       vec3 lean = (vAlong * (tilt.y - 0.502) + cross(vAlong, vFacing) * (tilt.x - 0.502)) * uRelief;
       // Slopes facing the sun or the lamp catch a little more of it.
       outgoingLight *= vLight * (1.0 + dot(lean, uRigSun * 0.6 + uRigFill * 0.8));`)

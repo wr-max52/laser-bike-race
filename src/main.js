@@ -14,6 +14,7 @@ import { mulberry32 } from './sim/rng.js';
 import { mainButton } from './sim/economy.js';
 import { World } from './render/world.js';
 import { LightRig } from './render/lighting.js';
+import { applyQuality } from './render/quality.js';
 import { Bloom, Finish } from './render/finish.js';
 import { THEMES, themeById } from './render/themes.js';
 import { Actors } from './render/actors.js';
@@ -1047,7 +1048,7 @@ let booted = false;
 const pace = { n: 0, sum: 0, hold: 3000, before: 0, undo: null, step: 0, next: 1, done: false };
 function setQuality(step) {
   pace.step = step;
-  rig.setReflect(QUALITY.STEPS[step].reflect);
+  applyQuality(step, { rig, composer, phone: PHONE });
 }
 setQuality(PHONE ? QUALITY.START_PHONE : QUALITY.START);
 pace.next = pace.step + 1; // the next one to try giving up

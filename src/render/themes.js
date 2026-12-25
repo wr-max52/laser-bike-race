@@ -1,35 +1,5 @@
 // The five circuits. They all ride exactly the same: a theme only changes colors,
 // textures, the sky, the scenery beside the track and what roadblocks look like.
-import { canvasTex, rng, grain, once } from './textures.js';
-
-// Draws something that must tile, by repeating it across the canvas edges.
-const wrapped = (w, h, draw) => { for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) draw(dx, dy); };
-
-// Basalt: dark rock with lava in the joints, for the rock spires beside the track.
-const basaltTexture = () => once('block-basalt', () => canvasTex(32, 32, (g, w, h) => {
-  const rand = rng(27);
-  g.fillStyle = '#1a0e0b';
-  g.fillRect(0, 0, w, h);
-  g.save(); g.transform(0, 1, 1, 0, 0, 0); grain(g, rand, 0, 0, h, w, 0.22); g.restore();
-  for (const [col, lw] of [['#6a1404', 1.8], ['#ff5a14', 0.7]]) {
-    g.strokeStyle = col; g.lineWidth = lw;
-    const r2 = rng(28);
-    for (let i = 0; i < 5; i++) {
-      let x = r2() * w, y = 0;
-      wrapped(w, h, (dx) => {
-        const r3 = rng(100 + i);
-        let px = x + dx, py = y;
-        g.beginPath(); g.moveTo(px, py);
-        while (py < h) { px += (r3() - 0.5) * 6; py += 3 + r3() * 5; g.lineTo(px, py); }
-        g.stroke();
-      });
-    }
-  }
-  const glow = g.createLinearGradient(0, h - 9, 0, h);
-  glow.addColorStop(0, 'rgba(255,90,20,0)'); glow.addColorStop(1, 'rgba(255,110,30,0.75)');
-  g.fillStyle = glow; g.fillRect(0, h - 9, w, 9);
-  g.fillStyle = 'rgba(255,200,150,0.3)'; g.fillRect(0, 0, w, 0.8);
-}));
 
 // ---------- The circuits ----------
 // `deck` is the road (ROADS in decks.js), `deckTile` how many of its tiles fit across the
@@ -226,4 +196,3 @@ export const COMMON_SIGNS = [
   ['LAST ONE RIDING', 'TAKES IT ALL', '#ff2a3a'],
 ];
 export const themeById = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
-export { basaltTexture };

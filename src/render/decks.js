@@ -345,7 +345,6 @@ const drawn = (name) => once('road-' + name, () => {
   map.anisotropy = PHONE ? 4 : 8; // keeps the road sharp where it stretches away
   return { map, relief: reliefTexture(name, height, glow) };
 });
-export const roadTexture = (name) => drawn(name).map;
 
 // ---------- The material ----------
 // The kit's deck, plus the tilt and glow above and the neon of the rails lying on the road.

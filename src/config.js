@@ -466,7 +466,6 @@ export const LOOK = {
     WINDOWS: 1.1,          // lit windows in the towers beside the track
     PROPS_STEP: 15,        // meters ridden before working out again which scenery is in view,
     PROPS_TURN: 0.12,      // or radians the camera has turned
-    PROPS_END: 1,          // and it is dropped this share of the way to where the haze hides all
   },
   // Level of detail (src/render/detail.js): far things are drawn with fewer triangles once
   // what is left out is this small on the screen.
@@ -497,16 +496,6 @@ export const LOOK = {
     matte: { rough: 0.62, metal: 0.1, coat: 0, grain: 0.15 },
   },
   COAT_ROUGH: 0.08,        // how sharp reflections in the lacquer are
-  // Ready-made materials for everything else (src/render/materials.js).
-  KIT: {
-    paint: { rough: 0.38, metal: 0.4, coat: 1 },
-    metal: { rough: 0.3 },
-    chrome: { rough: 0.05 },
-    rubber: { rough: 0.75 },
-    cloth: { rough: 0.9 },
-    leather: { rough: 0.5 },
-    glass: { rough: 0.04, opacity: 0.35 },
-  },
   // Light caught round the edge of a rider: this much of their own color, and of white.
   RIDER: { RIM: [0.35, 0.05] },
   // The riding surface and other large areas (`litMaterial`): cheap light, one reflection.

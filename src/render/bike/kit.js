@@ -278,8 +278,6 @@ export function makeKit(hex, design) {
   for (const [name, p] of Object.entries(kit)) if (p && p.kind) p.name = name;
   return kit;
 }
-export const additive = (color, opacity) =>
-  new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false });
 
 // The materials one bike is drawn with. Colours live in the vertices, so the whole
 // machine shares these few. The lit one is the bike's own, so that a paint finish can

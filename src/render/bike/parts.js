@@ -141,17 +141,6 @@ export function side(parent, sx) {
   return g;
 }
 
-// A racing number on a flank, built from seven little bars. sx is the side it is on.
-const DIGITS = ['', 'bc', 'abged', 'abgcd', 'fgbc', 'afgcd', 'afgedc', 'abc', 'abcdefg'];
-export function digit(parent, p, n, size, sx, x, y, z) {
-  const w = size * 0.5, t = size * 0.14, h = size / 2;
-  const seg = { a: [0, h, 1], g: [0, 0, 1], d: [0, -h, 1], f: [-w / 2, h / 2, 0], b: [w / 2, h / 2, 0], e: [-w / 2, -h / 2, 0], c: [w / 2, -h / 2, 0] };
-  for (const s of DIGITS[n] || '') {
-    const [u, v, flat] = seg[s];
-    box(parent, p, 0.012, flat ? t : h, flat ? w : t, x, y + v, z - sx * u);
-  }
-}
-
 // ---------- Wheels ----------
 // Every wheel is a group that spins on x. The tyre is turned from a profile so it
 // has a flat tread and rounded shoulders; `rin` is where the tyre meets the rim.
@@ -245,31 +234,10 @@ export function seg(parent, a, b, out) {
   return { g, len, f: z.dot(new THREE.Vector3(...out)) < 0 ? -1 : 1 };
 }
 
-// A box that tapers along y: w0 × t0 at its foot, w1 × t1 at its top, `len` tall,
-// its foot at (x, y, z).
-export function tbox(parent, p, w0, t0, w1, t1, len, x = 0, y = 0, z = 0) {
-  const geo = new THREE.BoxGeometry(1, len, 1), pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const top = pos.getY(i) > 0;
-    pos.setXYZ(i, pos.getX(i) * (top ? w1 : w0), pos.getY(i), pos.getZ(i) * (top ? t1 : t0));
-  }
-  const m = part(parent, geo, p);
-  m.position.set(x, y + len / 2, z);
-  return m;
-}
-
 // A faceted ball, stretched to sx × sy × sz.
 export function ball(parent, p, r, x, y, z, sx = 1, sy = 1, sz = 1, detail = 1) {
   const m = part(parent, new THREE.IcosahedronGeometry(r, detail), p);
   m.position.set(x, y, z);
   m.scale.set(sx, sy, sz);
-  return m;
-}
-
-// A spike standing at (x, y, z), then tipped by the rotation given.
-export function spike(parent, p, r, h, x, y, z, rx = 0, ry = 0, rz = 0, sides = 4) {
-  const m = part(parent, new THREE.ConeGeometry(r, h, sides), p);
-  m.position.set(x, y, z);
-  m.rotation.set(rx, ry, rz);
   return m;
 }

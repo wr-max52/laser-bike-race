@@ -2,8 +2,6 @@
 // which to use where and what each costs. All the numbers are LOOK in src/config.js.
 //
 //   litMaterial()     big areas and scenery: light per corner, one reflection. Cheap.
-//   carPaint() metal() chrome() rubber() cloth() leather() glass()   three's full
-//                     physical materials, for things that are small on screen.
 //   neon()            things that give off light.
 //   weldedMaterial()  the bikes: one material, many surfaces, picked per corner.
 //
@@ -35,24 +33,6 @@ export const bright = (color, gain = LOOK.NEON.TRACK) => new THREE.Color(color).
 // makes them all brighter.
 export const neon = ({ color = '#ffffff', gain = LOOK.NEON.TRACK, vertexColors = false, side = THREE.FrontSide, fog = true } = {}) =>
   shared(keyOf('neon', { color, gain, vertexColors, side, fog }), () => new THREE.MeshBasicMaterial({ color: bright(color, gain), vertexColors, side, fog }));
-
-// ---------- Physical materials ----------
-// `opts` can override any three.js property (map, normalMap, roughnessMap, side, ...).
-// They take the sun, the lamp and the circuit's reflections by themselves.
-const physical = (kind, base, opts) => {
-  const o = { ...base, ...opts };
-  return shared(keyOf(kind, o), () => (o.clearcoat ? new THREE.MeshPhysicalMaterial(o) : new THREE.MeshStandardMaterial(o)));
-};
-const K = LOOK.KIT;
-export const carPaint = (color = '#ffffff', opts = {}) => physical('paint', { color, roughness: K.paint.rough, metalness: K.paint.metal, clearcoat: K.paint.coat, clearcoatRoughness: LOOK.COAT_ROUGH }, opts);
-export const metal = (color = '#9aa0b0', opts = {}) => physical('metal', { color, roughness: K.metal.rough, metalness: 1 }, opts);
-export const chrome = (color = '#e8ecf4', opts = {}) => physical('chrome', { color, roughness: K.chrome.rough, metalness: 1 }, opts);
-export const rubber = (color = '#101014', opts = {}) => physical('rubber', { color, roughness: K.rubber.rough, metalness: 0 }, opts);
-export const cloth = (color = '#303040', opts = {}) => physical('cloth', { color, roughness: K.cloth.rough, metalness: 0 }, opts);
-export const leather = (color = '#201820', opts = {}) => physical('leather', { color, roughness: K.leather.rough, metalness: 0 }, opts);
-// See-through, but with a full-strength reflection. Not three's `transmission`, which
-// draws the whole scene again.
-export const glass = (color = '#ffffff', opts = {}) => physical('glass', { color, roughness: K.glass.rough, metalness: 0, transparent: true, opacity: K.glass.opacity, depthWrite: false }, opts);
 
 // ---------- Cheap light for large areas ----------
 // The sun, sky, ground and lamp are worked out at each corner of the mesh and one look at
@@ -261,20 +241,4 @@ export const glossyTexture = (key, w, h, drawColor, drawGloss) => once('glossy|'
   const a = flip(canvasOf([w, h], drawColor), w, h), b = flip(canvasOf([w, h], drawGloss), w, h);
   for (let i = 0; i < a.length; i += 4) a[i + 3] = b[i];
   return tiling(a, w, h, true, true);
-});
-
-// Bumps and roughness from one grey height picture (white is high), for the physical
-// materials: { normalMap, roughnessMap }, to be spread into their options. `depth` is how
-// steep the bumps are; `rough` is [roughness of the high spots, of the low ones], and
-// multiplies the material's own. 256 is plenty for anything smaller than a wall.
-export const reliefMaps = (key, w, h, drawHeight, { depth = 2, rough = [0.7, 1] } = {}) => once('relief|' + key, () => {
-  const src = flip(canvasOf([w, h], drawHeight), w, h), nor = new Uint8Array(w * h * 4), rgh = new Uint8Array(w * h * 4);
-  const at = (x, y) => src[(((y + h) % h) * w + ((x + w) % w)) * 4] / 255;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const dx = (at(x - 1, y) - at(x + 1, y)) * depth, dy = (at(x, y - 1) - at(x, y + 1)) * depth, l = Math.hypot(dx, dy, 1), i = (y * w + x) * 4;
-    nor.set([(dx / l * 0.5 + 0.5) * 255, (dy / l * 0.5 + 0.5) * 255, (1 / l * 0.5 + 0.5) * 255, 255], i);
-    const r = (rough[1] + (rough[0] - rough[1]) * at(x, y)) * 255;
-    rgh.set([r, r, r, 255], i); // three reads the green channel
-  }
-  return { normalMap: tiling(nor, w, h, false, true), roughnessMap: tiling(rgh, w, h, false, true) };
 });

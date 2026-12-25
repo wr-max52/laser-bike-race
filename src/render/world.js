@@ -1,13 +1,14 @@
 // The track itself: a decked halfpipe with a ribbed hull underneath, ring gates,
 // holo-signs overhead and roadblocks. Its paint, sky, roadside scenery and roadblock
-// shapes come from the current theme (see themes.js and scenery.js).
+// shapes come from the current theme (see themes.js, sky.js, roadside.js and blocks.js).
 import * as THREE from 'three';
 import { RACE, TRACK, FINISH, SPLIT, LOOK } from '../config.js';
 import { frameAt, newFrame, surfacePoint, splitAt, splitShape, wallAngle } from '../sim/track.js';
 import { signTexture } from './textures.js';
 import { COMMON_SIGNS } from './themes.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { buildSky, buildProps } from './scenery.js';
+import { buildSky } from './sky.js';
+import { buildProps } from './roadside.js';
 import { neon, disposeMaterial } from './materials.js';
 import { roadMaterial, wear } from './decks.js';
 import { sweep, hoop, block, structure, hullMaterial } from './trackkit.js';

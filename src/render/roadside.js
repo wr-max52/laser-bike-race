@@ -78,7 +78,7 @@ export function weld(items, material, far) {
   geo.index.setUsage(THREE.DynamicDrawUsage);
   const mesh = new THREE.Mesh(geo, material), last = new THREE.Vector3(Infinity, 0, 0), looked = new THREE.Vector3();
   let zoom = 0, detail = 0;
-  const { PROPS_STEP: STEP, PROPS_TURN: TURN, PROPS_END: END } = S;
+  const { PROPS_STEP: STEP, PROPS_TURN: TURN } = S;
   mesh.frustumCulled = false;
   // Everything within this much more than the picture is listed, so a small move or turn of
   // the camera needs no new list.
@@ -95,7 +95,7 @@ export function weld(items, material, far) {
     spans.sort((a, b) => a.away - b.away);
     let n = 0;
     for (const p of spans) {
-      const reach = far * END + p.r + STEP, d2 = p.away;
+      const reach = far + p.r + STEP, d2 = p.away;
       if (d2 > reach * reach) continue;
       if (!inView(p, far, spare)) continue;
       const small = d2 > fine * fine, from = small ? p.lightFrom : p.from, count = small ? p.lightCount : p.count;

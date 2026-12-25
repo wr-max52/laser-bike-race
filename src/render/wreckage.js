@@ -5,17 +5,20 @@
 // Both meet the race as they lie there: rivals' laser walls stop them and a living bike
 // sends them flying again. Looks only: the race itself never feels any of it.
 import * as THREE from 'three';
-import { WRECKS, TRAIL, BIKE, SPLIT } from '../config.js';
+import { WRECKS, TRAIL, BIKE, SPLIT, FX } from '../config.js';
 import { basisAt } from './world.js';
 import { splitAt, frameAt, newFrame } from '../sim/track.js';
 import { forEachWall } from '../sim/race.js';
 import { newPiece, stepAmong, eachSpot, lineAt, airKeep, rand } from './tumble.js';
 import { newRagdoll, stepRagdoll, moveBy, pushBy, launch, eachPoint, qmul, qinv } from './ragdoll.js';
 import { spinWheels } from './bike.js';
+import { Particles } from './particles.js';
 
 const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), local = new THREE.Quaternion();
 const box = new THREE.Box3(), mid = new THREE.Vector3(), size = new THREE.Vector3();
 const frame = newFrame();
+const upV = new THREE.Vector3(), acrossV = new THREE.Vector3(), velV = new THREE.Vector3();
+const FIRE = new THREE.Color('#ffb861'), EMBER = new THREE.Color('#ff4a0c');
 const between = ([a, b], r) => a + (b - a) * r;
 
 // Put `part` in a holder that turns about the part's middle, and say how big it is.
@@ -30,6 +33,24 @@ function hold(part) {
   part.position.copy(mid).negate();
   holder.add(part);
   return { holder, mid: mid.clone(), half: [size.x * 0.42, size.y * 0.42, size.z * 0.42] };
+}
+
+// Burn a machine: soot in uneven patches over its bodywork and most of its lights out. The
+// colors are in its own mesh (see bike/kit.js), so this changes nothing about how it is drawn.
+function scorch(machine, seed) {
+  const S = FX.SCORCH, a = (seed % 97) * 0.13;
+  machine.traverse((o) => {
+    const col = o.geometry?.attributes.color, p = o.geometry?.attributes.position;
+    if (!col || !p || (o.name !== 'lit' && o.name !== 'glow')) return;
+    for (let i = 0; i < col.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      const n = 0.5 + 0.28 * Math.sin(x * 5.3 + z * 3.1 + a) + 0.22 * Math.sin(y * 7.7 - z * 4.3 + a * 2.3);
+      if (o.name === 'glow') { const k = n > 0.62 ? S.LIGHTS * 2 : S.LIGHTS * 0.3; col.setXYZ(i, col.getX(i) * k, col.getY(i) * k, col.getZ(i) * k); continue; }
+      const k = 1 - S.SOOT * Math.min(1, Math.max(0, n * 1.5 - 0.15)), burnt = (1 - k) * 0.03;
+      col.setXYZ(i, col.getX(i) * k + burnt, col.getY(i) * k + burnt * 0.7, col.getZ(i) * k + burnt * 0.6);
+    }
+    col.needsUpdate = true;
+  });
 }
 
 // Read the piece's place and speed off the jointed body it stands for.
@@ -95,10 +116,12 @@ function pose({ doll, body }) {
 const PIVOT = { neck: 'head', shoulder: 'arm', elbow: 'fore', hip: 'leg', knee: 'shin' };
 
 export class Wreckage {
-  constructor(parent) {
+  // `soft` is the pool of particles its smoke and sparks come out of (none: it doesn't burn).
+  constructor(parent, soft = null) {
     this.parent = parent;
+    this.soft = soft;
     this.wrecks = new Map(); // bike id -> what is left of it
-    this.bumps = [];         // hard bounces this frame: { id, hit, at, color }
+    this.bumps = [];         // hard bounces this frame: { id, hit, at, quat, color }
   }
 
   // `model` is a bike built with `loose` limbs that is not in the scene. `at` is where
@@ -108,6 +131,7 @@ export class Wreckage {
     const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
     const either = () => rnd() * 2 - 1;
     model.flame.removeFromParent();
+    scorch(model.machine, seed);
     const speed = Math.max(8, b.v * c.KEEP), R = race.R;
     const parts = [];
     // A bike in the air past the lip (`at.h` meters past it) starts from where it is,
@@ -174,16 +198,16 @@ export class Wreckage {
       if (piece.off) {
         frameAt(race.track, piece.s, frame);
         const side = piece.x > 0 ? 1 : -1;
-        const upV = new THREE.Vector3(...frame.u), out = new THREE.Vector3(...frame.r).multiplyScalar(side);
+        const off = new THREE.Vector3(...frame.u), out = new THREE.Vector3(...frame.r).multiplyScalar(side);
         const vel = new THREE.Vector3(piece.vx, piece.vy, -piece.vs).applyQuaternion(quat);
         // It always arcs up and out over the lip, far enough to come down outside the
         // wall. Both pieces leave the lip moving much alike, so each is flung by its
         // own amount (`over`): the rider higher and wider, the machine less.
-        const rise = Math.max(WRECKS.OFF_UP, vel.dot(upV)) * part.over;
+        const rise = Math.max(WRECKS.OFF_UP, vel.dot(off)) * part.over;
         const clear = (Math.max(0, piece.y) + WRECKS.OFF_CLEAR * part.over * part.over) * WRECKS.GRAVITY / (2 * rise);
-        vel.addScaledVector(upV, rise - vel.dot(upV));
+        vel.addScaledVector(off, rise - vel.dot(off));
         vel.addScaledVector(out, Math.max(clear, vel.dot(out)) - vel.dot(out));
-        part.free = { t: 0, vel, down: upV.negate(), axis: new THREE.Vector3(piece.w[0], piece.w[1], piece.w[2]).applyQuaternion(quat) };
+        part.free = { t: 0, vel, down: off.negate(), axis: new THREE.Vector3(piece.w[0], piece.w[1], piece.w[2]).applyQuaternion(quat) };
         part.free.rate = part.free.axis.length();
         part.free.axis.normalize();
         if (part.doll) {
@@ -246,6 +270,43 @@ export class Wreckage {
     return 0;
   }
 
+  // Smoke, a little fire and, where it scrapes along the deck, sparks off a burnt machine.
+  burn(race, wreck, part, dt) {
+    const S = FX.SCORCH, { soft } = this, { piece, holder, free } = part, at = holder.position;
+    const n = basisAt(race.track, piece.s, Math.max(-race.track.thMax, Math.min(race.track.thMax, piece.x / race.R)), 0, pos, quat);
+    if (free) upV.copy(free.down).negate(); else upV.set(n[0], n[1], n[2]);
+    acrossV.set(1, 0, 0).applyQuaternion(quat);
+    if (free) velV.copy(free.vel); else velV.set(piece.vx, piece.vy, -piece.vs).applyQuaternion(quat);
+    const left = 1 - wreck.age / S.SMOKE_FOR;
+    for (wreck.smoke = (wreck.smoke || 0) + S.SMOKE * dt * Math.max(0, left); wreck.smoke >= 1; wreck.smoke--) {
+      const fire = Math.random() < 1 - wreck.age / S.FIRE_FOR, back = Math.random() * dt, p = soft.take();
+      p.x = at.x - velV.x * back + (Math.random() - 0.5) * 0.7; p.y = at.y - velV.y * back + (Math.random() - 0.5) * 0.7; p.z = at.z - velV.z * back + (Math.random() - 0.5) * 0.7;
+      const keep = fire ? 0.6 : 0.42;
+      p.vx = velV.x * keep + upV.x; p.vy = velV.y * keep + upV.y; p.vz = velV.z * keep + upV.z;
+      p.up = upV; p.fall = -1.4; p.drag = 1.8; p.turn = Math.random() * 6; p.spin = Math.random() - 0.5; p.eat = 0.6;
+      if (fire) {
+        p.tile = Math.random() < 0.5 ? 0 : 1; p.life = 0.25 + Math.random() * 0.2; p.r0 = 0.45; p.r1 = 0.8;
+        p.solid = 0.4; p.solid1 = 0.4;
+        soft.put(Particles.paint(p, FIRE, 1.7, EMBER, 0.5));
+      } else {
+        p.life = 0.8 + Math.random() * 0.8; p.r0 = 0.4; p.r1 = 1.5 + Math.random();
+        p.eat = 0.4;
+        soft.put(Particles.smoke(p, '#4b4853', 0.75 * (0.4 + 0.6 * left), 0.3));
+      }
+    }
+    // Metal on the deck.
+    const pace = velV.length();
+    if (free || piece.air || piece.rest || pace < 5) return;
+    for (wreck.grind = (wreck.grind || 0) + S.SPARKS * dt * Math.min(1, pace / 20); wreck.grind >= 1; wreck.grind--) {
+      const p = soft.take(), k = 0.4 + Math.random() * 0.5, out = (Math.random() - 0.5) * 6, rise = 1 + Math.random() * 4;
+      p.x = at.x - n[0] * piece.y; p.y = at.y - n[1] * piece.y; p.z = at.z - n[2] * piece.y;
+      p.vx = velV.x * k + acrossV.x * out + upV.x * rise; p.vy = velV.y * k + acrossV.y * out + upV.y * rise; p.vz = velV.z * k + acrossV.z * out + upV.z * rise;
+      p.up = upV; p.across = acrossV; p.height = 0.02; p.fall = 18; p.drag = 0.8;
+      p.life = 0.3 + Math.random() * 0.5; p.r0 = 0.04; p.r1 = 0.02; p.tail = 0.03;
+      soft.put(Particles.paint(p, FIRE, 2.4, EMBER, 1.2));
+    }
+  }
+
   update(race, dt, view = null, c = WRECKS) {
     this.bumps.length = 0;
     const { thMax } = race.track;
@@ -283,7 +344,8 @@ export class Wreckage {
           }
           if (!piece.rest) moving = true;
         }
-        if (hit > c.BUMP_MIN) this.bumps.push({ id: wreck.id, hit, at: part.holder.position.clone(), color: wreck.color });
+        if (hit > c.BUMP_MIN) this.bumps.push({ id: wreck.id, hit, at: part.holder.position.clone(), quat: (basisAt(race.track, piece.s, piece.x / race.R, 0, pos, quat), quat.clone()), color: wreck.color });
+        if (this.soft && !part.doll && moving && wreck.age < FX.SCORCH.SMOKE_FOR && dt > 0) this.burn(race, wreck, part, dt);
       }
       // The wheels run down.
       wreck.wheels *= Math.exp(-dt * 0.9);

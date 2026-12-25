@@ -602,7 +602,6 @@ export const FX = {
     WALL_FROM: 1.0,        // meters behind the bike's middle where its wall starts
     WALL_LENGTH: 3.2,      // meters of wall drawn behind the bike
     WALL_SCALE: 0.8,       // the wall's height against a real one, so it fits the picture
-    WALL_STEPS: 28,
     WALL_METERS: 22,       // meters of real wall pattern squeezed into that length
     WALL_SPEED: 10,        // how fast the pattern streams back, meters per second
     SPARK_DRIFT: 3.2,      // meters per second sparks stream back on the turntable
@@ -670,7 +669,6 @@ export const FX = {
     SECOND: 0.3,           // a second arc joins once the gain passes this
     THIRD: 0.65,           // and a third past this
     FULL: 0.6,             // past this gain the slipstream is "locked in": the arcs burn white-hot
-    HOT: 0.65,             // how far toward white they go
     PULSE: 0.5,            // seconds a flash on the bike lasts, on entering range and on locking in
     PULSE_IN: [0.3, 2],    // that flash's extra brightness and size on entering range
     PULSE_FULL: [0.5, 3.2], // and on locking in

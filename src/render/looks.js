@@ -11,6 +11,8 @@ const tmp = new THREE.Color();
 // (and to hit) as a standard one.
 // A style marked `pure` keeps its own color along the top edge, where other walls get
 // a little white mixed in.
+// The wall itself is drawn by the graphics card (wallfx.js), which has its own version of each of
+// these: change one and change the other. These color what goes with a wall: hops and sparks.
 export const TRAIL_STYLES = {
   standard: null,
   pulse(out, c, s, t) {
@@ -75,16 +77,20 @@ export function applyFinish(model, look) {
   });
 }
 
-// Wreck effects. `count` sparks fly at `speed`; `palette` replaces the usual
-// bike-color and fire mix when given; `rings` shockwaves; `blocks` snaps the sparks
-// to a grid so the bike breaks up in chunks; `shells` adds late second bursts.
+// Wreck effects: what a blast is made of (src/render/blast.js). Counts of `fire` balls, puffs of
+// `smoke`, flying `sparks`, torn `debris` and `cubes` of light; `flash`, `size` and `speed`
+// against the standard blast; `rings` shock waves. `heat` is the fire from new to old,
+// `palette` the sparks' and cubes' colors (left out: hot metal and the bike's own), `shells`
+// late second bursts, `glitter` sparks that hang and twinkle down like a firework's.
 export const WRECK_STYLES = {
-  standard: { count: 160, speed: 1, size: 0.7, rings: 1, flash: 1 },
-  supernova: { count: 320, speed: 1.7, size: 0.85, rings: 2, flash: 2.2, palette: ['#ffffff', '#fff1a8', '#ffc93a', '#9fd8ff'] },
-  glitch: { count: 220, speed: 1.1, size: 1.25, rings: 1, flash: 0.8, blocks: 1.1, palette: ['#00f0ff', '#ff2bd6', '#ffffff', '#39ff14'] },
-  // One of a firework's late bursts: small, one color.
-  // Sparks where a tumbling piece hits the deck.
-  bump: { count: 18, speed: 0.4, size: 0.5, rings: 0, flash: 0.3 },
-  shell: { count: 70, speed: 0.7, size: 0.7, rings: 1, flash: 0.6 },
-  fireworks: { count: 150, speed: 1.2, size: 0.8, rings: 1, flash: 1, shells: 4, palette: ['#ff2a3a', '#ffe600', '#39ff14', '#00f0ff', '#a35cff', '#ffffff'] },
+  standard: { fire: 12, smoke: 6, sparks: 64, debris: 16, speed: 1, size: 1, rings: 1, flash: 1, heat: ['#ffd45a', '#ff6c06', '#5a1206'] },
+  // A star going off: blue-white, twice the size, long rays and two shock waves, hardly any smoke.
+  supernova: { fire: 13, smoke: 3, sparks: 130, debris: 8, speed: 1.7, size: 1.45, rings: 2, flash: 2, rays: true, heat: ['#eef6ff', '#5a8cff', '#101c66'], palette: ['#ffffff', '#fff1a8', '#ffc93a', '#9fd8ff'] },
+  // You break up into blocks of light that jump away along a grid.
+  glitch: { fire: 0, smoke: 0, sparks: 26, debris: 0, cubes: 84, blocks: 6, speed: 1, size: 1, rings: 1, flash: 0.7, palette: ['#00f0ff', '#ff2bd6', '#ffffff', '#39ff14'] },
+  fireworks: { fire: 6, smoke: 5, sparks: 60, debris: 8, speed: 1.1, size: 0.8, rings: 1, flash: 0.9, shells: 5, heat: ['#ffdc8a', '#ff7c14', '#5a1206'], palette: ['#ff2a3a', '#ffe600', '#39ff14', '#00f0ff', '#a35cff', '#ffffff'] },
+  // One of a firework's late bursts: one color.
+  shell: { fire: 0, smoke: 2, sparks: 58, debris: 0, speed: 0.8, size: 0.6, rings: 0, flash: 0.75, glitter: true },
+  // Sparks and dust where a tumbling piece hits the deck.
+  bump: { fire: 0, smoke: 3, sparks: 20, debris: 2, speed: 0.55, size: 0.45, rings: 0, flash: 0.18, scrape: true },
 };

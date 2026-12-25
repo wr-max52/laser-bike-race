@@ -1,59 +1,135 @@
-// A wreck's blast: sparks, a flash and a shockwave ring, in the style of the wreck
-// effect the rider wears (WRECK_STYLES in looks.js). It plays in whatever group it is
-// given, so the race and the shop's turntable use the very same one.
+// A wreck's blast: a flash, a fireball, smoke that lingers and drifts, sparks and torn metal
+// that arc down and bounce, and a shock wave over the deck, in the style of the wreck effect
+// the rider wears (WRECK_STYLES in looks.js). It plays in whatever group it is given, so the
+// race and the shop's turntable use the very same one. Everything comes out of the shared
+// pools (particles.js, rings.js): a blast adds at most two draws, however many are going off.
 import * as THREE from 'three';
+import { FX } from '../config.js';
 import { WRECK_STYLES } from './looks.js';
+import { Particles, TILE } from './particles.js';
+import { Rings } from './rings.js';
+
+const B = FX.BLAST;
+const up = new THREE.Vector3(), across = new THREE.Vector3(), along = new THREE.Vector3(), v = new THREE.Vector3(), base = new THREE.Vector3();
+const c = new THREE.Color(), d = new THREE.Color(), WHITE = new THREE.Color('#ffffff'), WARM = [new THREE.Color('#ffd27a'), new THREE.Color('#ff9a2a'), new THREE.Color('#ffb84d')];
+const between = ([a, b]) => a + Math.random() * (b - a);
+// The palettes as colors, made once each.
+const colors = new Map();
+const paletteOf = (list) => { let p = colors.get(list); if (!p) colors.set(list, (p = list.map((h) => new THREE.Color(h)))); return p; };
+const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
 export class Blasts {
-  constructor(group) {
-    this.group = group;
-    this.explosions = [];
+  // `soft` and `rings` are the pools to use. Without them it makes its own and runs them.
+  constructor(group, soft = null, rings = null) {
+    this.own = !soft;
+    this.soft = soft || new Particles(group, 700);
+    this.rings = rings || new Rings(group, 1e4); // on its own it stands on something flat
+    this.drop = this.own ? group.position.y / group.scale.y : 0; // how far under the middle of the group the ground is
     this.pending = [];
   }
 
-  explode(at, color, quat, look) {
-    const st = WRECK_STYLES[look] || WRECK_STYLES.standard;
-    const count = st.count;
-    const pos = new Float32Array(count * 3);
-    const col = new Float32Array(count * 3);
-    const vel = [];
-    const palette = st.palette ? [color, ...st.palette.map((h) => new THREE.Color(h))] : [color, new THREE.Color('#ffffff'), new THREE.Color('#ff9a2a'), new THREE.Color('#ffe14d')];
-    for (let i = 0; i < count; i++) {
-      pos.set([at.x, at.y, at.z], i * 3);
-      const v = new THREE.Vector3().randomDirection().multiplyScalar((4 + Math.random() * 18) * st.speed);
-      // Blocks: sparks only fly along a coarse grid of directions, in a few set speeds.
-      if (st.blocks) v.set(Math.round(v.x / 7) * 7, Math.round(v.y / 7) * 7, Math.round(v.z / 7) * 7).multiplyScalar(st.blocks);
-      vel.push(v);
-      const pc = palette[i % palette.length];
-      col.set([pc.r, pc.g, pc.b], i * 3);
+  // A particle `r` meters or less from the middle, flying off at `speed` or less. `flat`
+  // squashes it toward the deck's plane, `lift` sends it up.
+  piece(r, speed, flat = 1, lift = 0) {
+    const p = this.soft.take();
+    v.randomDirection();
+    const u = v.dot(up);
+    v.addScaledVector(up, (Math.abs(u) * flat - u)); // never down into the deck
+    p.x = base.x + v.x * r; p.y = base.y + v.y * r; p.z = base.z + v.z * r;
+    p.vx = v.x * speed + up.x * lift; p.vy = v.y * speed + up.y * lift; p.vz = v.z * speed + up.z * lift;
+    p.up = up; p.across = across;
+    p.height = B.LIFT * this.lift + Math.abs(u) * flat * r;
+    p.turn = Math.random() * 6.28;
+    return p;
+  }
+
+  explode(at, color, quat, look, th = 0) {
+    const st = WRECK_STYLES[look] || WRECK_STYLES.standard, { soft } = this, S = st.size;
+    up.set(0, 1, 0).applyQuaternion(quat); across.set(1, 0, 0).applyQuaternion(quat); along.set(0, 0, 1).applyQuaternion(quat);
+    // A shell goes off up in the air, a scrape right on the deck.
+    this.lift = look === 'shell' ? 4 : st.scrape ? 0.15 : 1;
+    base.copy(at).addScaledVector(up, look === 'shell' ? 0 : B.LIFT * this.lift);
+    const heat = st.heat ? paletteOf(st.heat) : null, palette = st.palette ? paletteOf(st.palette) : null;
+
+    // The flash: a hard white heart in a wide soft bloom, gone in a blink.
+    let p = this.piece(0, 0);
+    p.r0 = 3 + 1.3 * st.flash; p.r1 = 4 + 2.4 * st.flash; p.life = 0.14 + 0.07 * st.flash;
+    if (st.scrape) { p.r0 = 0.5; p.r1 = 0.9; }
+    soft.put(Particles.paint(p, c.copy(heat ? heat[0] : color).lerp(WHITE, 0.35), 1.5, color, 0.4));
+    p = this.piece(0, 0);
+    p.r0 = 1.5 * S * Math.min(1.2, st.flash); p.r1 = p.r0 * 1.6; p.life = 0.12 + 0.05 * st.flash;
+    soft.put(Particles.paint(p, WHITE, 3, WHITE, 1));
+
+    // The fireball: lumps of fire that swell, darken and are eaten away from inside.
+    for (let i = 0; i < st.fire; i++) {
+      p = this.piece(0.7 * S * Math.random(), (2 + 8 * Math.random()) * S, 0.9, 2);
+      p.tile = i % 2 ? TILE.PUFF : TILE.WISP;
+      p.life = between(B.FIRE_LIFE) * (0.8 + 0.3 * S);
+      if (st.rays) p.life *= 0.7;
+      p.r0 = 0.7 * S; p.r1 = (2 + Math.random() * 1.4) * S;
+      p.drag = 3.2; p.fall = -3; p.height = -1;
+      p.spin = (Math.random() - 0.5) * 2.4; p.eat = 0.62;
+      p.solid = st.rays ? 0.55 : 0.92; p.solid1 = st.rays ? 0.35 : 0.85;
+      if (st.rays) p.eat = 0.85; // thick enough to stand out against a bright sky
+      soft.put(Particles.paint(p, c.copy(heat[0]).lerp(heat[1], i % 3 ? 0.25 + Math.random() * 0.4 : 0), i % 3 ? 1.25 : 2, d.copy(heat[2]).lerp(color, 0.05), 1));
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    const mat = new THREE.PointsMaterial({ size: st.size, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-    const pts = new THREE.Points(geo, mat);
-    pts.frustumCulled = false;
-    const flash = new THREE.Mesh(
-      new THREE.SphereGeometry(1, 8, 6),
-      new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
-    );
-    flash.position.copy(at);
-    // A shockwave ring in the bike's color.
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(1, 0.06, 4, 28),
-      new THREE.MeshBasicMaterial({ color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
-    );
-    ring.position.copy(at);
-    ring.quaternion.copy(quat);
-    ring.rotateX(Math.PI / 2);
-    ring.visible = st.rings > 0;
-    this.group.add(pts, flash, ring);
-    this.explosions.push({ pts, flash, ring, vel, life: 0, flashSize: st.flash, twin: st.rings > 1 });
+    // Smoke comes up out of the fire, hangs there and drifts off.
+    for (let i = 0; i < st.smoke; i++) {
+      p = this.piece(1.1 * S * Math.random(), (1 + 3.5 * Math.random()) * S, 0.8, st.scrape ? 0.5 : 1.8);
+      p.life = between(B.SMOKE_LIFE) * (st.scrape ? 0.45 : 1); p.wait = st.scrape ? 0 : 0.07 + Math.random() * 0.2;
+      p.r0 = 0.6 * S; p.r1 = (1.9 + Math.random() * 0.9) * S;
+      p.drag = 1.5; p.fall = -0.7; p.height = -1;
+      p.spin = (Math.random() - 0.5) * 0.9; p.eat = 0.42;
+      soft.put(Particles.smoke(p, i % 3 ? '#45424c' : '#6d6a78', B.SMOKE_SOLID * (st.scrape ? 0.6 : 1), B.SMOKE_SOLID * 0.5));
+    }
+    // Sparks: streaks that arc out, fall and bounce on the deck.
+    for (let i = 0; i < st.sparks; i++) {
+      const far = Math.random();
+      p = this.piece(0.4 * S, (5 + 19 * far * (st.rays ? 0.6 + far : 1)) * st.speed, st.glitter ? 1 : 0.75, st.glitter ? 0 : 3 * st.speed);
+      if (st.glitter) { const w = 9 + 4 * Math.random(), l = Math.hypot(p.vx, p.vy, p.vz) || 1; p.vx *= w / l; p.vy *= w / l; p.vz *= w / l; p.height = -1; }
+      p.life = between(B.SPARK_LIFE) * (st.glitter ? 1.2 : 1);
+      p.fall = st.glitter ? 5 : st.rays ? 4 : B.FALL; p.drag = st.glitter ? 2.2 : st.rays ? 2.4 : 0.9;
+      p.tail = B.SPARK_TAIL * (st.rays ? 3 : st.glitter ? 2.4 : 1);
+      p.r0 = (0.045 + 0.05 * Math.random()) * (0.5 + 0.5 * S) * (st.rays ? 1.3 : 1); p.r1 = p.r0 * 0.5;
+      const own = look === 'shell' ? color : palette ? pick(palette) : i % 5 === 0 ? color : pick(WARM);
+      soft.put(Particles.paint(p, c.copy(own).lerp(WHITE, 0.25), 2.6, own, 1.1));
+    }
+    // Torn pieces of the bike, tumbling: dark metal, some with the bike's paint on.
+    for (let i = 0; i < st.debris; i++) {
+      p = this.piece(0.5 * S, (4 + 11 * Math.random()) * st.speed, 0.8, 5 * st.speed);
+      p.tile = TILE.SHARD;
+      p.life = between(B.DEBRIS_LIFE) * (st.scrape ? 0.5 : 1);
+      p.r0 = p.r1 = (0.14 + 0.24 * Math.random()) * (0.6 + 0.4 * S);
+      p.fall = B.FALL; p.drag = 0.5; p.spin = (Math.random() < 0.5 ? -1 : 1) * (5 + 9 * Math.random());
+      p.solid = 1; p.solid1 = 0.9;
+      c.set('#4a4c5c'); if (i % 3 === 0) c.lerp(color, 0.65);
+      soft.put(Particles.paint(p, c, 1, c, 0.7));
+    }
+    // Blocks of light, flying off along a coarse grid in a few set speeds.
+    for (let i = 0; i < (st.cubes || 0); i++) {
+      const g = st.blocks, tile = 0.55;
+      p = this.piece(0, 1);
+      const a = Math.round(v.dot(across) * 2.4) * g, h = Math.round(Math.abs(v.dot(up)) * 2.2) * g * 0.7, l = Math.round(v.dot(along) * 2.4) * g, slow = 0.5 + 0.5 * Math.floor(Math.random() * 3);
+      p.vx = (across.x * a + up.x * h + along.x * l) * slow; p.vy = (across.y * a + up.y * h + along.y * l) * slow; p.vz = (across.z * a + up.z * h + along.z * l) * slow;
+      for (const [dir, n] of [[across, 3], [up, 3], [along, 5]]) { const k = (Math.floor(Math.random() * n) - (n - 1) / 2) * tile; p.x += dir.x * k; p.y += dir.y * k; p.z += dir.z * k; }
+      p.tile = TILE.CUBE; p.turn = 0; p.height = -1;
+      p.life = 0.5 + Math.random() * 0.9; p.drag = 1.5;
+      p.r0 = pick([0.16, 0.24, 0.24, 0.4]); p.r1 = p.r0;
+      const own = i % 4 === 0 ? color : pick(palette);
+      p.solid = 0.4; p.solid1 = 0.3;
+      soft.put(Particles.paint(p, own, 1.7, own, 1.1));
+    }
+    if (st.rings) {
+      if (this.drop) at = at.clone().addScaledVector(up, -this.drop);
+      this.rings.add(at, quat, st.rays ? heat[0] : color, { r0: 0.8, r1: 9.5 * S * (0.6 + 0.4 * st.speed), life: 0.62, gain: 1.15, white: 0.6, th });
+      if (st.rings > 1) this.rings.add(at, quat, heat[1], { r0: 0.8, r1: 12 * S, life: 0.75, gain: 1.25, white: 0.6, wait: 0.2, th });
+    }
     // Shells: smaller bursts go off around the wreck a moment later.
     for (let i = 0; i < (st.shells || 0); i++) {
-      const where = at.clone().add(new THREE.Vector3().randomDirection().multiplyScalar(5 + Math.random() * 5));
-      const shellColor = new THREE.Color(st.palette[i % st.palette.length]);
-      this.pending.push({ at: where, color: shellColor, quat: quat.clone(), wait: 0.25 + i * 0.16 });
+      v.randomDirection().multiplyScalar(4 + Math.random() * 3);
+      const h = v.dot(up);
+      const where = at.clone().add(v).addScaledVector(up, Math.abs(h) - h + 4.5);
+      this.pending.push({ at: where, color: palette[i % palette.length], quat: quat.clone(), wait: 0.08 + i * 0.1 }); // quick: you ride past it in half a second
     }
   }
 
@@ -64,36 +140,14 @@ export class Blasts {
       this.pending.splice(i, 1);
       this.explode(p.at, p.color, p.quat, 'shell');
     }
-    for (let i = this.explosions.length - 1; i >= 0; i--) {
-      const e = this.explosions[i];
-      e.life += dt;
-      const arr = e.pts.geometry.attributes.position.array;
-      for (let k = 0; k < e.vel.length; k++) {
-        const v = e.vel[k];
-        v.multiplyScalar(1 - 1.2 * dt);
-        arr[k * 3] += v.x * dt; arr[k * 3 + 1] += v.y * dt; arr[k * 3 + 2] += v.z * dt;
-      }
-      e.pts.geometry.attributes.position.needsUpdate = true;
-      e.pts.material.opacity = Math.max(0, 1 - e.life / 2);
-      e.flash.scale.setScalar(1 + e.life * 14 * (e.flashSize || 1));
-      e.flash.material.opacity = Math.max(0, 1 - e.life * 4);
-      // A twin shockwave: the ring runs out, then a second one follows it.
-      e.ring.scale.setScalar(1 + (e.twin ? ((e.life * 1.6) % 0.9) / 1.6 * 44 : e.life * 22));
-      e.ring.material.opacity = Math.max(0, 1 - e.life * 1.4);
-      if (e.life > 2) {
-        this.group.remove(e.pts, e.flash, e.ring);
-        e.pts.geometry.dispose();
-        this.explosions.splice(i, 1);
-      }
-    }
+    if (!this.own) return;
+    this.soft.update(dt);
+    this.rings.update(dt);
   }
 
   clear() {
-    for (const e of this.explosions) {
-      this.group.remove(e.pts, e.flash, e.ring);
-      for (const o of [e.pts, e.flash, e.ring]) { o.geometry.dispose(); o.material.dispose(); }
-    }
-    this.explosions.length = 0;
     this.pending.length = 0;
+    this.soft.clear();
+    this.rings.clear();
   }
 }

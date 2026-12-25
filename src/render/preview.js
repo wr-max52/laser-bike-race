@@ -6,9 +6,10 @@ import { deckTexture } from './textures.js';
 import { applyFinish, TRAIL_STYLES } from './looks.js';
 import { Blasts } from './blast.js';
 import { Sparks } from './sparks.js';
+import { ShowWall } from './wallfx.js';
 import { studioEnvironment } from './lighting.js';
 import { TONE_OF } from './finish.js';
-import { TRAIL, FX, LOOK } from '../config.js';
+import { FX, LOOK } from '../config.js';
 
 const UP = new THREE.Vector3(0, 1, 0), BACK = new THREE.Vector3(0, 0, 1), SPARK_AT = new THREE.Vector3(0, 0.02, FX.PREVIEW.WALL_FROM);
 
@@ -57,25 +58,12 @@ export class BikePreview {
     this.w = this.h = 0;
 
     // A short stretch of laser wall behind the bike, in the wall style being worn or tried.
-    const W = FX.PREVIEW, n = W.WALL_STEPS;
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 18), 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 24), 4).setUsage(THREE.DynamicDrawUsage));
-    const pos = geo.attributes.position.array;
-    const z = (i) => W.WALL_FROM + (i / n) * W.WALL_LENGTH;
-    for (let i = 0; i < n; i++) {
-      const a = z(i), b = z(i + 1), h = TRAIL.HEIGHT * W.WALL_SCALE;
-      pos.set([0, 0.02, a, 0, 0.02, b, 0, h, a, 0, h, a, 0, 0.02, b, 0, h, b], i * 18);
-    }
-    this.wall = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
-      vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    }));
-    this.turn.add(this.wall);
+    const W = FX.PREVIEW;
+    this.wall = new ShowWall(this.turn, { from: W.WALL_FROM, length: W.WALL_LENGTH, meters: W.WALL_METERS, scale: W.WALL_SCALE, speed: W.WALL_SPEED });
     this.angle = 2.4;
     this.posed = false;
     this.trail = 'standard';
     this.base = new THREE.Color('#ffffff');
-    this.tint = new THREE.Color();
     this.sparks = new Sparks(this.turn, 160);
     this.sparks.points.material.size *= W.SPARK_SCALE;
 
@@ -108,24 +96,7 @@ export class BikePreview {
   }
 
   paintWall(time) {
-    const W = FX.PREVIEW, n = W.WALL_STEPS, col = this.wall.geometry.attributes.color.array;
-    const style = TRAIL_STYLES[this.trail];
-    let v = 0;
-    const put = (i, top) => {
-      // The wall streams back from the bike as it would in a race, and fades out at its far end.
-      const s = -(i / n) * W.WALL_METERS + time * W.WALL_SPEED;
-      let c = this.base;
-      if (style) { style(this.tint, this.base, s, time, top); c = this.tint; }
-      // Bright along the top edge and see-through below it, like the real thing.
-      // A color pushed past full strength is brought back whole, so it keeps its hue.
-      const lift = top && !(style && style.pure) ? 0.18 : 0, over = Math.max(1, c.r, c.g, c.b);
-      col[v++] = Math.min(1, c.r / over + lift);
-      col[v++] = Math.min(1, c.g / over + lift);
-      col[v++] = Math.min(1, c.b / over + lift);
-      col[v++] = Math.pow(1 - i / n, 0.6) * Math.min(1, i / 2) * (top ? 1 : 0.78);
-    };
-    for (let i = 0; i < n; i++) { put(i, false); put(i + 1, false); put(i, true); put(i, true); put(i + 1, false); put(i + 1, true); }
-    this.wall.geometry.attributes.color.needsUpdate = true;
+    this.wall.paint(this.trail, this.base, time);
   }
 
   set(hex, finish) {

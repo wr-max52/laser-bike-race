@@ -14,6 +14,7 @@
 import * as THREE from 'three';
 import { LOOK } from '../config.js';
 import { RIG } from './lighting.js';
+import { leanLight } from './shade.js';
 
 const kept = new Map();
 // Make once, keep for good. Shaders are only compiled again if every material using them is
@@ -222,8 +223,8 @@ function weldedShader(shader) {
           float turned = 1.0 - clamp(dot(nonPerturbedNormal, normalize(vViewPosition)), 0.0, 1.0);
           diffuseColor.rgb = mix(diffuseColor.rgb, uFlop.rgb * max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), uFlop.a * turned);
         }
-      }`)
-    .replace('#include <lights_physical_fragment>', THREE.ShaderChunk.lights_physical_fragment.replace('material.clearcoat = clearcoat;', 'material.clearcoat = skin.z;'));
+      }`);
+  shader.fragmentShader = leanLight(shader.fragmentShader, 'skin.z');
 }
 
 // ---------- Textures drawn in code ----------

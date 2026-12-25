@@ -23,6 +23,7 @@ const tmpP = [0, 0, 0], tmpN = [0, 0, 0];
 
 // Orientation at (s, th): x = across the pipe, y = inward normal, z = backwards.
 const tmpM = new THREE.Matrix4(), tmpM2 = new THREE.Matrix4();
+const axisX = new THREE.Vector3(), axisY = new THREE.Vector3(), axisZ = new THREE.Vector3();
 
 export function basisAt(track, s, th, h, outPos, outQuat) {
   const f = frameAt(track, s, tmpF);
@@ -31,10 +32,10 @@ export function basisAt(track, s, th, h, outPos, outQuat) {
   if (outQuat) {
     const a = wallAngle(track, f.split, th);
     const c = Math.cos(a), sn = Math.sin(a);
-    const ax = new THREE.Vector3(sn * f.u[0] + c * f.r[0], sn * f.u[1] + c * f.r[1], sn * f.u[2] + c * f.r[2]);
-    const ny = new THREE.Vector3(tmpN[0], tmpN[1], tmpN[2]);
-    const bz = new THREE.Vector3(-f.t[0], -f.t[1], -f.t[2]);
-    outQuat.setFromRotationMatrix(new THREE.Matrix4().makeBasis(ax, ny, bz));
+    axisX.set(sn * f.u[0] + c * f.r[0], sn * f.u[1] + c * f.r[1], sn * f.u[2] + c * f.r[2]);
+    axisY.set(tmpN[0], tmpN[1], tmpN[2]);
+    axisZ.set(-f.t[0], -f.t[1], -f.t[2]);
+    outQuat.setFromRotationMatrix(tmpM.makeBasis(axisX, axisY, axisZ));
   }
   return tmpN;
 }

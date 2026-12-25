@@ -102,6 +102,9 @@ export function pickLevel(renderer, scene, camera, geometry) {
   geometry.setDrawRange(levels[i].start, levels[i].count);
 }
 
+// Was a mesh last drawn from so far that it is down to its lightest?
+export const isFar = (mesh) => !!mesh?.userData.level && mesh.userData.level === mesh.geometry.userData.levels.length - 1;
+
 // ---------- Bikes ----------
 // Gives every lit part of a bike and its rider its lighter versions. Two bikes of one
 // design are made of the same points, so each design is worked out once.

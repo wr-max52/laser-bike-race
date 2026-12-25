@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { makeBike } from '../src/render/bike.js';
-import { lightenBike, levelAt, tooSmall } from '../src/render/detail.js';
+import { lightenBike, levelAt, tooSmall, isFar } from '../src/render/detail.js';
 import { weld } from '../src/render/roadside.js';
 import { COLORS, LOOK } from '../src/config.js';
 
@@ -25,9 +25,12 @@ for (const c of COLORS) {
     const drawn = () => mine.reduce((n, o) => n + o.geometry.drawRange.count, 0), all = drawn();
     draw(model, camera(0, 10, -90));
     assert.ok(drawn() < all * 0.4, 'under half of it at 90 meters');
+    const body = model.rider.children.find((o) => o.isSkinnedMesh);
+    assert.ok(isFar(body), 'and its rider moves in bigger steps');
     for (const o of mine) for (const i of o.geometry.index.array) assert.ok(i < o.geometry.attributes.position.count);
     draw(model, camera(0, 2, -4));
     assert.ok(mine.every(whole), 'and whole again when it comes back');
+    assert.ok(!isFar(body));
   });
 }
 

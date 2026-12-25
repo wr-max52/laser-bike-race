@@ -10,7 +10,7 @@ import { Wreckage } from './wreckage.js';
 import { Sparks } from './sparks.js';
 import { Ground } from './ground.js';
 import { disposeMaterial } from './materials.js';
-import { lightenBike } from './detail.js';
+import { lightenBike, isFar } from './detail.js';
 import { Particles } from './particles.js';
 import { Rings } from './rings.js';
 import { Walls, STYLE_NUMBER } from './wallfx.js';
@@ -18,7 +18,7 @@ import { jetTime } from './jet.js';
 import { feel } from './camera.js';
 import { FX, BUMP } from '../config.js';
 
-const upV = new THREE.Vector3(), backV = new THREE.Vector3();
+const upV = new THREE.Vector3(), backV = new THREE.Vector3(), pos = new THREE.Vector3(), quat = new THREE.Quaternion();
 
 export class Actors {
   constructor(scene) {
@@ -43,7 +43,7 @@ export class Actors {
       const spare = lightenBike(makeBike(b.color, { loose: true }), true);
       applyFinish(spare, look.finish);
 
-      this.bikes.set(b.id, { model, spare, wasAlive: true, lean: null, pitch: 0, motion: newMotion(), trail: TRAIL_STYLES[look.trail] || null, wreck: look.wreck });
+      this.bikes.set(b.id, { model, spare, body: model.rider.children.find((o) => o.isSkinnedMesh), wasAlive: true, lean: null, pitch: 0, motion: newMotion(), trail: TRAIL_STYLES[look.trail] || null, wreck: look.wreck });
     }
     // Pickups, and what a bike wears while a power-up is working.
     this.powerups = new PowerupFx(this.group, race, this.bikes, this.scene);
@@ -73,8 +73,8 @@ export class Actors {
   // bikes are drawn where the simulation last left them.
   update(race, time, dtFrame, view = null) {
     const ease = 1 - Math.exp(-dtFrame * 14);
-    const pos = new THREE.Vector3(), quat = new THREE.Quaternion();
     jetTime(time);
+    this.turn = (this.turn || 0) + 1;
     this.walls.begin(race);
     for (const [i, b] of race.bikes.entries()) {
       const a = this.bikes.get(b.id);
@@ -107,7 +107,9 @@ export class Actors {
         // Whatever else moves on the machine and its rider (see bike/motion.js).
         const motion = readMotion(a.motion, race, b, at, a.lean + rock, a.pitch, time, dtFrame);
         animateMachine(model, motion, dtFrame);
-        animateRider(model, motion, dtFrame);
+        // A rider far off moves in bigger steps: one frame in three, each on its own turn.
+        a.waited = (a.waited || 0) + dtFrame;
+        if (!isFar(a.body) || (this.turn + i) % 3 === 0) { animateRider(model, motion, a.waited); a.waited = 0; }
         // A burning wall throws sparks from where it is being laid, just behind the bike.
         if (a.trail && a.trail.sparks && !b.air && race.phase === 'racing') {
           upV.set(up[0], up[1], up[2]);

@@ -12,6 +12,7 @@ import { neon, disposeMaterial } from './materials.js';
 import { roadMaterial, wear } from './decks.js';
 import { sweep, hoop, block, structure, hullMaterial } from './trackkit.js';
 import { roadblock, blockMaterial, BLOCK_SHEET } from './blocks.js';
+import { lighter, addLevels, pickLevel } from './detail.js';
 import { mulberry32 } from '../sim/rng.js';
 import { blockShift } from '../sim/race.js';
 
@@ -97,7 +98,15 @@ function pipeGeometry(track, tints, i0, i1, [across, along] = [8, 7]) {
   g.setAttribute('along', new THREE.BufferAttribute(along3, 3));
   g.setAttribute('lip', new THREE.BufferAttribute(lip, 2));
   g.setIndex(new THREE.BufferAttribute(idx, 1));
-  return g;
+  // From further off, every other point each way will do. The seams between tiles stay.
+  const cols = [], far = [];
+  for (let j = 0; j < stride; j++) if ((j % (WIDE + 1)) % 2 === 0 || j % (WIDE + 1) === WIDE) cols.push(j);
+  for (let i = 0; i < rows - 1; i += 2) for (let k = 0; k < cols.length - 1; k++) {
+    if (cols[k] % (WIDE + 1) === WIDE) continue;
+    const next = Math.min(rows - 1, i + 2), a = i * stride + cols[k], b = i * stride + cols[k + 1], d = next * stride + cols[k], e = next * stride + cols[k + 1];
+    far.push(a, d, b, b, d, e);
+  }
+  return addLevels(g, [{ cell: LOOK.DETAIL.TRACK, index: far }]);
 }
 
 // The places a rail along the track passes through, for `sweep`: at angle `th`, x points
@@ -226,6 +235,16 @@ const ARCH = [
 ];
 const ARCH_LIGHT = lights([[1.44, 0.6], [0.98, 0.46]], [[0.98, -0.46], [1.44, -0.6]]);
 
+// Many shapes as one mesh, with the lighter version of each for when it is far away. A shape
+// that is used over and over brings its own (`light`), worked out once.
+const light = (geo, cell = LOOK.DETAIL.FRAME) => { geo.userData.light = lighter(geo, cell, false); return geo; };
+function merged(list, cell) {
+  const far = [];
+  let from = 0;
+  for (const g of list) { for (const i of g.userData.light ?? lighter(g, cell, false)) far.push(i + from); from += g.attributes.position.count; }
+  return addLevels(mergeGeometries(list), [{ cell, index: far }]);
+}
+
 // The track is built in stretches this many samples long. Stretches further away than
 // the fog reaches are not drawn at all.
 const CHUNK = 32;
@@ -330,7 +349,12 @@ export class World {
     for (const c of chunks) {
       if (!c) continue;
       const pipeGeo = pipeGeometry(track, theme.pipe, c.i0, c.i1, theme.deckTile);
-      c.group.add(new THREE.Mesh(pipeGeo, deckMat), new THREE.Mesh(pipeGeo, hullMat));
+      for (const mat of [deckMat, hullMat]) {
+        const pipe = new THREE.Mesh(pipeGeo, mat);
+        pipe.userData.wide = c.radius; // from its near end, not its middle
+        pipe.onBeforeRender = pickLevel;
+        c.group.add(pipe);
+      }
       for (const th of [track.thMax, -track.thMax]) {
         const st = edgeStations(track, th, c.i0, c.i1);
         c.frame.push(sweep(LIP, st));
@@ -354,9 +378,9 @@ export class World {
 
     // Structural ribs hug the outside of the hull, each tipped with a beacon at both lips.
     const arc = 2 * track.thMax + 0.16;
-    const ribGeo = hoop(RIB, R, -Math.PI / 2 - arc / 2, -Math.PI / 2 + arc / 2, 36);
+    const ribGeo = light(hoop(RIB, R, -Math.PI / 2 - arc / 2, -Math.PI / 2 + arc / 2, 36));
     const beaconGeo = block(0.34, 0.34, 1.0, { cut: 0.1 });
-    const mountGeo = mergeGeometries([-0.62, 0.62].map((z) => block(0.56, 0.56, 0.3, { cut: 0.12, bands: ['trim'], end: 'trim' }).translate(0, 0, z)));
+    const mountGeo = light(mergeGeometries([-0.62, 0.62].map((z) => block(0.56, 0.56, 0.3, { cut: 0.12, bands: ['trim'], end: 'trim' }).translate(0, 0, z))));
     const beaconCols = theme.beacons.map((c) => new THREE.Color(c));
     const bth = track.thMax + 0.085;
     for (let s = RIB_GAP / 2, i = 0; s < track.length; s += RIB_GAP, i++) {
@@ -397,7 +421,7 @@ export class World {
       beam(17.2, 5.3, 0.3, 0, 7.5, -0.2, ['dark', 'dark', 'panel', 'dark'], { cut: 0.05 }),
       ...(grand ? [-1, 1].map((side) => beam(2.2, 1.5, 1.3, side * 5.4, 11.35, -0.1, ['checker', 'panel', 'checker', 'trim'], { cut: 0.15 })) : []),
     ]);
-    const plainGantry = gantry(false), grandGantry = gantry(true);
+    const plainGantry = light(gantry(false)), grandGantry = light(gantry(true));
     // A thread of light up the inside of each leg.
     const legGlow = mergeGeometries([-1, 1].map((side) => sweep([{ band: 'white', pts: [[-0.44, 0.09], [-0.44, -0.09]] }], legStations(side))));
     const signGeo = new THREE.PlaneGeometry(17, 5.3).translate(0, 7.5, 0);
@@ -414,9 +438,9 @@ export class World {
     };
 
     // Ring gates every 300 m, with a sign hanging between each pair.
-    const gateGeo = hoop(GATE, R, 0, Math.PI * 2, 80);
+    const gateGeo = light(hoop(GATE, R, 0, Math.PI * 2, 80));
     const gateGlow = hoop(GATE_LIGHT, R, 0, Math.PI * 2, 80);
-    const clampGeo = block(1.5, 1.7, 2.5, { cut: 0.22, bands: ['trim', 'panel', 'trim', 'dark'], end: 'face' });
+    const clampGeo = light(block(1.5, 1.7, 2.5, { cut: 0.22, bands: ['trim', 'panel', 'trim', 'dark'], end: 'face' }));
     const lampGeo = block(0.62, 0.3, 2.62, { cut: 0.08 }).translate(0, 0.3, 0);
     const ringCols = theme.rings.map((c) => new THREE.Color(c));
     const clampAt = new THREE.Object3D();
@@ -485,7 +509,7 @@ export class World {
     const fin = race.finishS;
     if (Number.isFinite(fin) && fin < track.length - 20 && chunkAt(fin)) {
       checkers(fin, 5, 1);
-      const archGeo = hoop(ARCH, R, 0, Math.PI * 2, 72), archGlow = hoop(ARCH_LIGHT, R, 0, Math.PI * 2, 72);
+      const archGeo = light(hoop(ARCH, R, 0, Math.PI * 2, 72)), archGlow = hoop(ARCH_LIGHT, R, 0, Math.PI * 2, 72);
       const tower = mergeGeometries([
         block(1.9, 5, 2.6, { cut: 0.3, bands: ['checker', 'trim', 'checker', 'dark'], end: 'checker' }).translate(0, 1.6, 0),
         block(1.3, 7, 1.8, { cut: 0.25, bands: ['panel', 'trim', 'panel', 'dark'], end: 'panel' }).translate(0, 7, 0),
@@ -590,15 +614,18 @@ export class World {
 
     for (const c of chunks) {
       if (!c) continue;
-      for (const [list, mat, into] of [[c.glow, glowMat, c.group], [c.frame, frameMat, c.group], [c.blockMain, blockMat, c.blocks], [c.blockGlow, glowMat, c.blocks]]) {
+      const { FRAME, BLOCK } = LOOK.DETAIL;
+      for (const [list, mat, into, cell] of [[c.glow, glowMat, c.group], [c.frame, frameMat, c.group, FRAME], [c.blockMain, blockMat, c.blocks, BLOCK], [c.blockGlow, glowMat, c.blocks]]) {
         if (!list?.length) continue;
-        into.add(new THREE.Mesh(mergeGeometries(list), mat));
+        const mesh = new THREE.Mesh(cell ? merged(list, cell) : mergeGeometries(list), mat);
+        if (cell) { mesh.userData.wide = c.radius; mesh.onBeforeRender = pickLevel; }
+        into.add(mesh);
         for (const geo of list) geo.dispose();
       }
       c.glow = c.frame = c.blockMain = c.blockGlow = null;
     }
     this.chunks = chunks.filter(Boolean);
-    this.reach = theme.fog[2] + 5;
+    this.reach = theme.fog[2];
 
     // Scenery beside the track, placed where the track never goes.
     const props = buildProps(theme, track, race.seed);

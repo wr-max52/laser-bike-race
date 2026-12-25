@@ -10,6 +10,7 @@ import { Wreckage } from './wreckage.js';
 import { Sparks } from './sparks.js';
 import { Ground } from './ground.js';
 import { disposeMaterial } from './materials.js';
+import { lightenBike } from './detail.js';
 import { Particles } from './particles.js';
 import { Rings } from './rings.js';
 import { Walls, STYLE_NUMBER } from './wallfx.js';
@@ -34,12 +35,12 @@ export class Actors {
     this.group = new THREE.Group();
     this.bikes = new Map();
     for (const b of race.bikes) {
-      const model = makeBike(b.color);
+      const model = lightenBike(makeBike(b.color));
       const look = looks[b.id] || {};
       applyFinish(model, look.finish);
       this.group.add(model.root);
       // A second copy with loose limbs waits off stage: it is what gets thrown in a wreck.
-      const spare = makeBike(b.color, { loose: true });
+      const spare = lightenBike(makeBike(b.color, { loose: true }), true);
       applyFinish(spare, look.finish);
 
       this.bikes.set(b.id, { model, spare, wasAlive: true, lean: null, pitch: 0, motion: newMotion(), trail: TRAIL_STYLES[look.trail] || null, wreck: look.wreck });

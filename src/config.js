@@ -464,7 +464,21 @@ export const LOOK = {
     SHIMMER_RATE: 2,       // and how fast water, lava and street lamps glitter
     WHEEL_GLOW: 1.5,       // windows and running lights on stations and satellites
     WINDOWS: 1.1,          // lit windows in the towers beside the track
-    PROPS_STEP: 25,        // meters ridden before working out again which scenery is in range
+    PROPS_STEP: 15,        // meters ridden before working out again which scenery is in view,
+    PROPS_TURN: 0.12,      // or radians the camera has turned
+    PROPS_END: 1,          // and it is dropped this share of the way to where the haze hides all
+  },
+  // Level of detail (src/render/detail.js): far things are drawn with fewer triangles once
+  // what is left out is this small on the screen.
+  DETAIL: {
+    PIXELS: 1.3,           // pixels
+    NEAR: 10,              // but never nearer the camera than this, meters: the bike you ride is always whole
+    STICK: 0.12,           // how much further off a thing must get to lose detail than to get it back
+    BIKE: [0.03, 0.07, 0.15], // bikes and riders: meters from point to point in each lighter version
+    TRACK: 0.15,           // the road and the hull,
+    FRAME: 0.3,            // and the rails, ribs, gates and signs
+    BLOCK: 0.15,           // roadblocks
+    PROPS: 0.6,            // scenery beside the track
   },
   // The light that follows the camera, so a bike is never black, whichever way up it is.
   // Where it stands, as seen from the camera: right, up, back.

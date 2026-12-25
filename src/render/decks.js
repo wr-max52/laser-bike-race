@@ -26,13 +26,18 @@ const [W, H] = TILE;
 function hills(size, nx, ny, seed) {
   const rand = rng(seed), grid = Float32Array.from({ length: nx * ny }, rand), out = new Float32Array(size * size);
   const ease = (t) => t * t * (3 - 2 * t);
-  const xs = Array.from({ length: size }, (_, x) => { const u = (x / size) * nx, i = Math.floor(u); return [i % nx, (i + 1) % nx, ease(u - i)]; });
+  const i0 = new Uint16Array(size), i1 = new Uint16Array(size), f = new Float64Array(size);
+  for (let x = 0; x < size; x++) { const u = (x / size) * nx, i = Math.floor(u); i0[x] = i % nx; i1[x] = (i + 1) % nx; f[x] = ease(u - i); }
+  // Each row of hills is smoothed across once, and the pixel rows between two only blend them.
+  const across = (j, row) => { const a = (j % ny) * nx; for (let x = 0; x < size; x++) { const l = grid[a + i0[x]]; row[x] = l + (grid[a + i1[x]] - l) * f[x]; } return row; };
+  let top = new Float64Array(size), low = new Float64Array(size), at = -1;
   for (let y = 0; y < size; y++) {
-    const v = (y / size) * ny, j = Math.floor(v), t = ease(v - j), a = (j % ny) * nx, b = ((j + 1) % ny) * nx;
-    for (let x = 0; x < size; x++) {
-      const [i0, i1, f] = xs[x], top = grid[a + i0] + (grid[a + i1] - grid[a + i0]) * f, low = grid[b + i0] + (grid[b + i1] - grid[b + i0]) * f;
-      out[y * size + x] = top + (low - top) * t;
+    const v = (y / size) * ny, j = Math.floor(v), t = ease(v - j), o = y * size;
+    if (j !== at) {
+      if (j === at + 1 && at >= 0) { [top, low] = [low, top]; across(j + 1, low); } else { across(j, top); across(j + 1, low); }
+      at = j;
     }
+    for (let x = 0; x < size; x++) out[o + x] = top[x] + (low[x] - top[x]) * t;
   }
   return out;
 }

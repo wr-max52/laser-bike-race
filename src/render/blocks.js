@@ -57,9 +57,9 @@ const across = (runs, w, segs, opts) => bar(runs, w, { segs, ...O, ...opts }).ro
 const chunk = (w, h, d, x, y, z, bands, opts) => block(w, h, d, { bands: [].concat(bands), cut: 0.05, ...O, ...opts }).translate(x, y + h / 2, z);
 // A warning lamp: a dark collar and a lit dome.
 const beacon = (r, x, y, z) => turned([
-  { band: 'dark', pts: [[r * 1.25, 0], [r * 1.25, r * 0.5], [r, r * 0.7]] },
-  { band: 'lamp', pts: [[r, r * 0.7], [r * 0.92, r * 1.4], [r * 0.6, r * 1.85], [0.001, r * 2]] },
-], 10, O).translate(x, y, z);
+  { band: 'dark', pts: [[r * 1.25, 0], [r * 1.1, r * 0.65]] },
+  { band: 'lamp', pts: [[r, r * 0.65], [r * 0.85, r * 1.6], [0.001, r * 2]] },
+], 8, O).translate(x, y, z);
 
 const SHAPES = {
   // One slab of station armor, wider at the foot, with a lit slot and three clamps.
@@ -117,7 +117,7 @@ const SHAPES = {
         { band: 'lamp', pts: [[r * 0.9, h * 0.7], [r * 0.9, h * 0.78]] },
         { band: 'trim', pts: [[r, h * 0.78], [r, h * 0.85]] },
         { band: 'trim', pts: [[r * 1.04, h * 0.85], [r * 0.98, h * 0.93], [r * 0.66, h * 0.98], [0.001, h]] },
-      ], 14, O).translate(-w / 2 + r + 0.1 + (i * (w - 2 * r - 0.2)) / (nx - 1), 0, z));
+      ], 12, O).translate(-w / 2 + r + 0.1 + (i * (w - 2 * r - 0.2)) / (nx - 1), 0, z));
       // A striped board across the front and the back, under a lit rail.
       if (row) parts.push(across([
         { band: 'mark', pts: [[0.05, -0.27], [0.05, 0.27]] }, { band: 'trim', pts: [[0.05, 0.27], [-0.05, 0.27]] }, { band: 'mark', pts: [[-0.05, 0.27], [-0.05, -0.27]] }, { band: 'trim', pts: [[-0.05, -0.27], [0.05, -0.27]] },

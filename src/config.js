@@ -489,6 +489,7 @@ export const LOOK = {
     EDGE: 0.9,            // and looking along it
     RELIEF: 0.9,           // how much bumps, joints and facets in the road bend its reflection
     GLOW: 1.6,             // how bright lit seams and hot cracks in the road are
+    BLUR: 0.28,            // how soft the sky is in it, 0 a mirror to 1
     MIRRORED: 1.1,         // how bright the lip rails are, mirrored in the road
     INSIDE: 0.12,          // how much light is left where the road mirrors the far wall, not the sky
     SPILL: 0.4,            // light the lip rails throw on the road next to them

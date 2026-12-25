@@ -260,6 +260,7 @@ const forgeSky = () => once('sky-forge', () => canvasTex(256, 128, (g, w, h) => 
 // ---------- The circuits ----------
 // `deck` is the road (ROADS in decks.js), `deckTile` how many of its tiles fit across the
 // pipe and how many meters one runs. `pipe` tints it, at the bottom and at the lips.
+// `deckSkin` overrides any of roadMaterial's numbers.
 // `build` is what everything standing on the circuit is painted with (trackkit.js):
 //   body, body2, dark, dark2, trim   panels, the odd panel, gaps, machinery, bare metal
 //   accent, lamp                     a painted stripe, and lit windows and strips
@@ -302,7 +303,7 @@ export const THEMES = [
     id: 'nebula', name: 'VEIL NEBULA', tag: 'Crystal drift', accent: '#19f5c1',
     bg: '#020812', fog: ['#03131b', 60, 440],
     light: { sun: [-0.5, 0.45, -0.8], sunColor: '#b8fff0', sunPower: 0.75, sky: '#4fd0c8', ground: '#7a3fae', ambient: 0.85, fillColor: '#d4f4ff', fillPower: 0.85, horizon: ['#19c5a8', 0.8], reflect: 1.1, exposure: 1 },
-    deck: 'crystal', deckTile: [4, 14], pipe: ['#e6fffa', '#f0c8e6'],
+    deck: 'crystal', deckTile: [4, 14], deckSkin: { blur: 0.14 }, pipe: ['#e6fffa', '#f0c8e6'],
     build: { body: '#2f6d78', body2: '#478f96', dark: '#0f2630', dark2: '#1f4350', trim: '#bfe6e0', accent: '#d6a24a', lamp: '#ffd9a0', kerb: ['#e6fff8', '#12806c'], check: ['#effffb', '#0c2028'], hazard: ['#ffd27a', '#10242c'] },
     hullTint: '#bff6ff', gateTint: '#ffffff',
     rail: '#10b08c', cap: '#c8f2e6', guide: '#ffd27a',
@@ -323,7 +324,7 @@ export const THEMES = [
     id: 'coast', name: 'CHROME COAST', tag: 'Steel on the sand', accent: '#ff8a3c',
     bg: '#1a0a3a', fog: ['#5a2458', 70, 480],
     light: { sun: [0.05, 0.3, -1], sunColor: '#ffb070', sunPower: 1.3, sky: '#a070d0', ground: '#c07a5a', ambient: 0.6, fillColor: '#ffe2cc', fillPower: 0.7, horizon: ['#ff8a4a', 0.8], reflect: 0.85, exposure: 1 },
-    deck: 'steel', deckTile: [4, 14], pipe: ['#ffffff', '#ffb890'],
+    deck: 'steel', deckTile: [4, 14], deckSkin: { gloss: 0.6, blur: 0.36 }, pipe: ['#ffffff', '#ffb890'],
     build: { body: '#98a1b0', body2: '#c2c9d4', dark: '#2b303b', dark2: '#535b6a', trim: '#eef2f8', accent: '#e8702a', lamp: '#ffb27a', kerb: ['#fff6ea', '#e2571e'], check: ['#ffffff', '#1a1d26'], hazard: ['#ffb02a', '#1b1c22'], metal: 0.6 },
     hullTint: '#ffffff', gateTint: '#ffffff',
     rail: '#ff8a3c', cap: '#fff0d6', guide: '#3af0e0',
@@ -344,7 +345,7 @@ export const THEMES = [
     id: 'city', name: 'NEON DISTRICT', tag: 'Midnight skyline', accent: '#ffe600',
     bg: '#03040c', fog: ['#141028', 60, 460],
     light: { sun: [-0.5, 0.6, -0.8], sunColor: '#b4c8ff', sunPower: 0.6, sky: '#5a68b8', ground: '#e09050', ambient: 0.8, fillColor: '#eef0ff', fillPower: 1.0, horizon: ['#ffa040', 1.1], reflect: 1.1, exposure: 1 },
-    deck: 'asphalt', deckTile: [4, 14], pipe: ['#eef1ff', '#fff0cc'],
+    deck: 'asphalt', deckTile: [4, 14], deckSkin: { blur: 0.2 }, pipe: ['#eef1ff', '#fff0cc'],
     build: { body: '#5a6072', body2: '#757c90', dark: '#1d2029', dark2: '#363b49', trim: '#b4bccd', accent: '#e8b41e', lamp: '#ffd98a', kerb: ['#f4f4f0', '#d5202c'], check: ['#f6f6f6', '#14151c'], hazard: ['#ffc21e', '#17181e'] },
     hullTint: '#c8ccdc', gateTint: '#ffffff',
     rail: '#f0b400', cap: '#fff8c0', guide: '#ff3355',

@@ -104,10 +104,11 @@ function pipeGeometry(track, tints, i0, i1, [across, along] = [8, 7]) {
 // off the edge of the deck and y into the pipe. `off` is 1 when "off the edge" is up the
 // wall (a lip) and -1 when it is toward the middle (the ridge of a split); `size` may
 // shrink the rail where the pipe is only starting to part.
+const EDGE_STEP = 2; // track samples between them: bends are gentle enough
 function edgeStations(track, th, i0, i1, off = 1, size = null) {
   const f = newFrame(), p = [0, 0, 0], nn = [0, 0, 0], out = [];
   const sg = (th >= 0 ? 1 : -1) * off;
-  for (let i = i0; i <= i1; i++) {
+  for (let i = i0; i <= i1; i = i === i1 ? i + 1 : Math.min(i1, i + EDGE_STEP)) {
     frameAt(track, i * TRACK.STEP, f);
     surfacePoint(track, f, th, 0, p, nn);
     const a = wallAngle(track, f.split, th), sn = Math.sin(a), c = Math.cos(a);
@@ -124,7 +125,7 @@ const LIP = [
   { band: 'panel', pts: [[-0.5, -0.02], [-0.3, -0.62], [0.25, -0.86], [0.62, -0.6], [0.66, 0.05]] },
   { band: 'trim', pts: [[0.66, 0.05], [0.6, 0.36], [0.4, 0.56], [0.1, 0.6]] },
   { band: 'dark', pts: [[0.1, 0.6], [-0.18, 0.1]] },
-  { band: 'kerb', pts: [[-0.18, 0.1], [-0.3, 0.06], [-0.78, 0.035]] },
+  { band: 'kerb', pts: [[-0.18, 0.1], [-0.3, 0.075], [-0.78, 0.055]] },
 ];
 const LIP_LIGHT = [[0.065, 0.575], [-0.135, 0.21]], LIP_CAP = [[0.34, 0.6], [0.24, 0.615]];
 // The rail along the ridge of a split: slimmer, since the two stand back to back.
@@ -132,7 +133,7 @@ const RIDGE = [
   { band: 'dark', pts: [[0.1, -0.3], [0.1, 0.4]] },
   { band: 'trim', pts: [[0.1, 0.4], [0.05, SPLIT.RAIL + 0.04], [-0.08, SPLIT.RAIL + 0.04]] },
   { band: 'dark', pts: [[-0.08, SPLIT.RAIL + 0.04], [-0.3, 0.05]] },
-  { band: 'kerb', pts: [[-0.3, 0.05], [-0.58, 0.03]] },
+  { band: 'kerb', pts: [[-0.3, 0.06], [-0.58, 0.05]] },
 ];
 const RIDGE_LIGHT = [[-0.085, SPLIT.RAIL + 0.03], [-0.28, 0.1]], GUIDE_FLAT = [[0, 0.045], [-0.07, 0.045]];
 

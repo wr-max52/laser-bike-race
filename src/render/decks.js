@@ -329,7 +329,7 @@ function reliefTexture(key, height, glow) {
   t.magFilter = THREE.LinearFilter;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.generateMipmaps = true;
-  t.anisotropy = PHONE ? 2 : 4;
+  t.anisotropy = 1; // left soft into the distance: that is what stops glints crawling at speed
   t.needsUpdate = true;
   return t;
 }
@@ -345,13 +345,13 @@ export const roadTexture = (name) => drawn(name).map;
 // ---------- The material ----------
 // The kit's deck, plus the tilt and glow above and the neon of the rails lying on the road.
 // `rail` and `guide` are the colors of the light at the lips and down the middle.
-export function roadMaterial(name, { rail, guide, gloss = LOOK.DECK.GLOSS, metal = 0, relief = LOOK.DECK.RELIEF, glow = LOOK.DECK.GLOW } = {}) {
+export function roadMaterial(name, { rail, guide, gloss = LOOK.DECK.GLOSS, metal = 0, relief = LOOK.DECK.RELIEF, glow = LOOK.DECK.GLOW, blur = LOOK.DECK.BLUR } = {}) {
   const { map, relief: tilt } = drawn(name);
   const m = litMaterial({ map, vertexColors: true, side: THREE.BackSide, gloss, glossMap: true, metal });
   if (m.userData.road) return m;
   m.userData.road = m.onBeforeCompile;
   Object.assign(m.userData.u, {
-    uTilt: { value: tilt }, uRelief: { value: relief }, uRoadGlow: { value: glow },
+    uTilt: { value: tilt }, uRelief: { value: relief }, uRoadGlow: { value: glow }, uBlur: { value: blur },
     uRail: { value: new THREE.Color(rail).multiplyScalar(LOOK.DECK.SPILL) },
     uMirrored: { value: new THREE.Color(rail).multiplyScalar(LOOK.DECK.MIRRORED) },
     uGuide: { value: new THREE.Color(guide).multiplyScalar(LOOK.DECK.SPILL_GUIDE) },
@@ -367,26 +367,26 @@ function roadShader(shader, renderer) {
     .replace('#include <common>', `#include <common>
       attribute vec3 along;
       attribute vec2 lip;
-      varying vec3 vAlong, vSpill;
+      varying vec3 vAlong;
       varying vec2 vTurn;
       uniform vec3 uRail, uGuide;`)
     .replace('#include <fog_vertex>', `#include <fog_vertex>
       vAlong = along;
       vTurn = vec2(cos(lip.y), sin(lip.y));
       float nearLip = lip.x * lip.x, nearMid = max(0.0, 1.0 - lip.x * 5.0);
-      vSpill = uRail * (nearLip * nearLip * nearLip * nearLip) + uGuide * nearMid * nearMid;`);
+      vLight += uRail * (nearLip * nearLip * nearLip * nearLip) + uGuide * nearMid * nearMid;`);
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', `#include <common>
-      varying vec3 vAlong, vSpill;
+      varying vec3 vAlong;
       varying vec2 vTurn;
       uniform sampler2D uTilt;
-      uniform float uRelief, uRoadGlow;
+      uniform float uRelief, uRoadGlow, uBlur;
       uniform vec3 uRigSun, uRigFill, uMirrored;`)
     .replace('outgoingLight *= vLight;', `
       vec3 tilt = texture2D(uTilt, vMapUv).rgb;
       vec3 lean = (vAlong * (tilt.y - 0.502) + cross(vAlong, vFacing) * (tilt.x - 0.502)) * uRelief;
       // Slopes facing the sun or the lamp catch a little more of it.
-      outgoingLight *= (vLight + vSpill) * (1.0 + dot(lean, uRigSun * 0.6 + uRigFill * 0.8));`)
+      outgoingLight *= vLight * (1.0 + dot(lean, uRigSun * 0.6 + uRigFill * 0.8));`)
     // Bumps bend what the road mirrors.
     .replace('face = normalize(vFacing)', 'face = normalize(vFacing + lean)')
     .replace('rim * rim * rim', 'rim * rim')
@@ -394,14 +394,21 @@ function roadShader(shader, renderer) {
     // Follow the bounced ray across the pipe to the far side: `rise` is how high up it comes
     // out, 0 at the lips. Below them it meets more road, which is dark; at them, the lit
     // rails, which is what draws their long streaks down a wet deck.
-    .replace('outgoingLight = mix(outgoingLight + seen', `
+    .replace('vec3 seen;', `
       vec2 way = vec2(dot(bounce, cross(vAlong, vFacing)), dot(bounce, vFacing));
       float rise = 2.0 * way.y * (way.y * vTurn.x + way.x * vTurn.y) / (dot(way, way) + 0.002) - vTurn.x + 0.07;
       float wide = 0.05 + 0.3 * (1.0 - gloss);
+      vec3 seen;`)
+    // One sharpness of sky for the whole road: a lookup whose blur changes from pixel to
+    // pixel costs three times as much. How wet a spot is still sets how strongly it mirrors.
+    .replace('float rough = 1.0 - gloss;', 'float rough = uBlur;')
+    // No need to look at the sky where the far wall hides it.
+    .replace('uRigReflect > 0.5', 'uRigReflect > 0.5 && rise > -wide')
+    .replace('outgoingLight = mix(outgoingLight + seen', `
       seen = seen * mix(${f(LOOK.DECK.INSIDE)}, 1.0, smoothstep(-wide, wide, rise)) + uMirrored / (1.0 + rise * rise / (wide * wide * 0.3));
       outgoingLight = mix(outgoingLight + seen`)
     .replace('#include <opaque_fragment>', `
-      outgoingLight += vSpill * share * 2.5 + diffuseColor.rgb * tilt.z * uRoadGlow;
+      outgoingLight += diffuseColor.rgb * tilt.z * uRoadGlow;
       #include <opaque_fragment>`);
 }
 

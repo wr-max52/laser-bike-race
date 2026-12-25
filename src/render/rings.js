@@ -11,7 +11,9 @@ const VERT = `
   uniform float uNow, uRadius, uLip;
   varying float vR;
   varying vec4 vCol;
-  #include <fog_pars_vertex>
+  #ifdef USE_FOG
+    varying float vFogDepth;
+  #endif
   void main() {
     float t = (uNow - aPos.w) / aUp.w;
     gl_Position = vec4(0.0, 0.0, 2.0, 1.0); vR = 0.0; vCol = vec4(0.0);
@@ -36,7 +38,10 @@ const VERT = `
 const FRAG = `
   varying float vR;   // 0 at the inside edge, 1 at the outside
   varying vec4 vCol;
-  #include <fog_pars_fragment>
+  #ifdef USE_FOG
+    uniform float fogNear, fogFar;
+    varying float vFogDepth;
+  #endif
   void main() {
     float front = smoothstep(1.0, 0.95, vR) * smoothstep(0.8, 0.95, vR), wake = vR * vR * smoothstep(1.0, 0.85, vR);
     vec3 c = vCol.rgb * (wake * 0.4 + front) + vec3(vCol.a) * front * front * max(vCol.r, max(vCol.g, vCol.b));

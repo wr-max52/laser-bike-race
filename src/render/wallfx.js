@@ -47,7 +47,9 @@ const VERT = `
   varying vec4 vAt;             // across, up, meters along, part
   varying vec4 vCol;            // color, and how much is left of it
   varying float vStyle, vThin;
-  #include <fog_pars_vertex>
+  #ifdef USE_FOG
+    varying float vFogDepth;
+  #endif
   void main() {
     vec4 foot = position.x < 0.5 ? aFootA : aFootB, up = position.x < 0.5 ? aUpA : aUpB;
     vec3 side = position.x < 0.5 ? aSideA.xyz : aSideB.xyz;
@@ -92,7 +94,10 @@ const FRAG = `
   uniform float uClock, uGain, uSolid;
   varying vec4 vAt, vCol;
   varying float vStyle, vThin;
-  #include <fog_pars_fragment>
+  #ifdef USE_FOG
+    uniform float fogNear, fogFar;
+    varying float vFogDepth;
+  #endif
   void main() {
     float h = vAt.y, s = vAt.z, left = vCol.a;
     vec3 c = vCol.rgb, hot = mix(c, vec3(1.0), 0.72), sum;

@@ -14,7 +14,9 @@ const VERT = `
   uniform float uTime, uLength, uWide, uSeed;
   varying vec3 vN, vEye;
   varying vec4 vAt;        // across a disc (x, y), along the jet, disc or shell
-  #include <fog_pars_vertex>
+  #ifdef USE_FOG
+    varying float vFogDepth;
+  #endif
   void main() {
     // The plume swells and shivers more the further it gets from the nozzle.
     float t = aFlame.w, shiver = 1.0 + 0.10 * t * sin(uTime * 61.0 + t * 9.0 + uSeed * 7.0) + 0.06 * t * sin(uTime * 97.0 - t * 17.0 + uSeed);
@@ -33,7 +35,10 @@ const FRAG = `
   uniform float uTime, uSeed, uGain;
   varying vec3 vN, vEye;
   varying vec4 vAt;
-  #include <fog_pars_fragment>
+  #ifdef USE_FOG
+    uniform float fogNear, fogFar;
+    varying float vFogDepth;
+  #endif
   void main() {
     float t = vAt.z, heat, hot;
     if (vAt.w > 0.5) {

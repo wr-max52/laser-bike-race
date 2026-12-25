@@ -9,7 +9,9 @@ const VERT = `
   attribute vec4 aFrom, aTo, aCol;   // place and half width; place and whether it thins out at its ends; color and how white its heart is
   varying vec4 vCol, vAt;
   varying float vThin;
-  #include <fog_pars_vertex>
+  #ifdef USE_FOG
+    varying float vFogDepth;
+  #endif
   void main() {
     vec4 p = modelViewMatrix * vec4(aFrom.xyz, 1.0), q = modelViewMatrix * vec4(aTo.xyz, 1.0);
     vec3 dir = q.xyz - p.xyz;
@@ -36,7 +38,10 @@ const VERT = `
 const FRAG = `
   varying vec4 vCol, vAt;
   varying float vThin;
-  #include <fog_pars_fragment>
+  #ifdef USE_FOG
+    uniform float fogNear, fogFar;
+    varying float vFogDepth;
+  #endif
   void main() {
     float past = vAt.x - clamp(vAt.x, 0.0, vAt.z);
     float near = max(0.0, 1.0 - length(vec2(past, vAt.y)) / vAt.w);

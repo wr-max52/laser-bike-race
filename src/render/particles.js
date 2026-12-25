@@ -90,7 +90,9 @@ const VERT = `
   varying vec2 vUv;
   varying vec4 vCol;
   varying vec3 vCut;   // eaten this far, how sharp the edge is, how much the picture's shading shows
-  #include <fog_pars_vertex>
+  #ifdef USE_FOG
+    varying float vFogDepth;
+  #endif
   void main() {
     float age = uNow - aPos.w, t = age / aVel.w;
     gl_Position = vec4(0.0, 0.0, 2.0, 1.0); // out of sight, which is where the dead ones stay
@@ -176,7 +178,11 @@ const FRAG = `
   varying vec2 vUv;
   varying vec4 vCol;
   varying vec3 vCut;
-  #include <fog_pars_fragment>
+  #ifdef USE_FOG
+    uniform vec3 fogColor;
+    uniform float fogNear, fogFar;
+    varying float vFogDepth;
+  #endif
   void main() {
     vec2 pic = texture2D(uAtlas, vUv).rg;
     float d = clamp((pic.r - vCut.x) * vCut.y, 0.0, 1.0);

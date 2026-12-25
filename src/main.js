@@ -7,14 +7,15 @@ import * as THREE from 'three';
 import { frameAt, newFrame } from './sim/track.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { ECONOMY, RACE, COLORS, BOT_NAMES, INPUT, HOP, FINISH, PICKUPS, FX, SLIP, SHOP, SHOP_KINDS, WRECKS, BUMP, BETS, FILM, betFor, GLOW } from './config.js';
+import { ECONOMY, RACE, COLORS, BOT_NAMES, INPUT, HOP, FINISH, PICKUPS, FX, SLIP, SHOP, SHOP_KINDS, WRECKS, BUMP, BETS, FILM, betFor, GLOW, LOOK, QUALITY } from './config.js';
 import { createRace, step } from './sim/race.js';
 import { createBrain, botInput } from './sim/bot.js';
 import { mulberry32 } from './sim/rng.js';
 import { mainButton } from './sim/economy.js';
 import { World } from './render/world.js';
+import { LightRig } from './render/lighting.js';
+import { applyQuality } from './render/quality.js';
+import { Bloom, Finish } from './render/finish.js';
 import { THEMES, themeById } from './render/themes.js';
 import { Actors } from './render/actors.js';
 import { ChaseCam } from './render/camera.js';
@@ -59,15 +60,8 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color('#05010d');
 scene.fog = new THREE.Fog('#10042a', 60, 420);
 const camera = new THREE.PerspectiveCamera(70, 1, 0.3, 2000);
-// Bikes are lit from over the camera's shoulder, so they read the same on loops
-// and corkscrews. The track and all neon are unlit.
 scene.add(camera);
-const ambient = new THREE.AmbientLight('#9a90ff', 1.5);
-scene.add(ambient);
-const keyLight = new THREE.DirectionalLight('#ffffff', 2.8);
-keyLight.position.set(3, 8, 5);
-keyLight.target.position.set(0, 0, -8);
-camera.add(keyLight, keyLight.target);
+const rig = new LightRig(renderer, scene, camera); // the sun, the sky's light and reflections
 const chase = new ChaseCam(camera);
 const world = new World(scene);
 const actors = new Actors(scene);
@@ -76,10 +70,18 @@ const slipFx = new SlipFx(scene, camera);
 const floatFx = new FloatFx(scene);
 const shotFx = new ShotFx(scene);
 
-// Neon glow. The scene is drawn into a multisampled buffer so edges come out smooth.
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: PHONE ? 2 : 4 }));
+// The scene is drawn into a multisampled buffer, so edges come out smooth, that can hold
+// light brighter than white. What is brighter glows, and the finish brings it all down to
+// what a screen can show. The glow is a blur, so it is worked out on a smaller picture.
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, {
+  type: THREE.HalfFloatType, samples: PHONE ? 2 : 4,
+  resolveDepthBuffer: false, // nothing reads the depth afterwards, so it is not worth smoothing down as well
+}));
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), GLOW.STRENGTH, 0.35, 0.6);
+const bloom = new Bloom(PHONE ? LOOK.BLOOM.SCALE_PHONE : LOOK.BLOOM.SCALE);
+const finish = new Finish(bloom);
+composer.addPass(bloom);
+composer.addPass(finish);
 // The player's glow setting, 0..1.
 let glow = (() => {
   const v = localStorage.getItem('lbr.glow');
@@ -90,12 +92,6 @@ function applyGlow(v = glow) {
   bloom.enabled = v > 0; // at zero the whole pass is skipped, which also saves the work
 }
 applyGlow();
-// The glow is a blur, so it can be worked out on a smaller picture and nobody can tell.
-const BLOOM_SCALE = PHONE ? 0.5 : 1;
-const bloomSize = bloom.setSize.bind(bloom);
-bloom.setSize = (w, h) => bloomSize(Math.max(64, Math.round(w * BLOOM_SCALE)), Math.max(64, Math.round(h * BLOOM_SCALE)));
-composer.addPass(bloom);
-composer.addPass(new OutputPass());
 let jumpHint = false;
 let baseFov = 70;
 let fovKick = 0;
@@ -109,7 +105,8 @@ function applyTheme(next) {
   scene.fog.color.set(next.fog[0]);
   scene.fog.near = next.fog[1];
   scene.fog.far = next.fog[2];
-  ambient.color.set(next.ambient);
+  rig.setTheme(next, world.sky.group);
+  finish.exposure = next.light.exposure;
   sfx.musicTheme(next.id);
 }
 const randomTheme = (not) => {
@@ -369,7 +366,16 @@ function pickColor(i) {
 // ---------- Track picker ----------
 // A small picture of each circuit, rendered once from the real scene: the same stretch
 // of the same track, a few bikes on it, a roadblock ahead.
-const THUMBS_KEY = 'lbr.thumbs.4';
+// Stand beside the track, `back` meters short of `s`, looking at the road `ahead` of it.
+function standBy(track, s, back, up, side, ahead) {
+  const a = frameAt(track, s - back, newFrame()), b = frameAt(track, s + ahead, newFrame());
+  camera.position.set(...a.p.map((v, i) => v + a.u[i] * up + a.r[i] * side));
+  camera.up.set(...a.u);
+  camera.lookAt(...b.p);
+  world.update(camera, 0);
+  rig.update();
+}
+const THUMBS_KEY = 'lbr.thumbs.6';
 let thumbs = null;
 try { thumbs = JSON.parse(localStorage.getItem(THUMBS_KEY)); } catch { /* no saved pictures */ }
 if (!thumbs || THEMES.some((t) => !thumbs[t.id])) thumbs = null;
@@ -396,9 +402,7 @@ function shootThumbs() {
     world.build(demo, { from: at - 40, to: at + 520 });
     actors.build(demo);
     actors.update(demo, 0, 0);
-    chase.ready = false;
-    chase.target(demo.track, at, 0.12, 0, 0, { back: 7, height: 3.4, ahead: 30 });
-    world.update(camera, 0);
+    standBy(demo.track, at, 40, 9, 24, 60); // off to one side, where the sky and the scenery show
     composer.render(0);
     ctx.drawImage(renderer.domElement, 0, 0, W, H);
     thumbs[t.id] = shot.toDataURL('image/jpeg', 0.86);
@@ -669,16 +673,78 @@ onTap(() => {
 
 // Dev server only: lets a test script reach the running race. Left out of the build.
 if (import.meta.env.DEV) { window.__race = () => race; window.__world = () => world; window.__preview = () => preview; window.__actors = () => actors;
+  window.__render = { THREE, renderer, scene, camera, composer, bloom, finish, rig, world };
   // A still of the track from off the bike: stand `back` meters before s, `up` above the
   // pipe's axis and `side` to the right of it, and look at the axis `ahead` meters on.
   window.__look = (s, back, up, side, ahead) => {
-    const a = frameAt(race.track, s - back, newFrame()), b = frameAt(race.track, s + ahead, newFrame());
-    camera.position.set(...a.p.map((v, i) => v + a.u[i] * up + a.r[i] * side));
-    camera.up.set(...a.u);
-    camera.lookAt(...b.p);
-    world.update(camera, 0);
+    standBy(race.track, s, back, up, side, ahead);
     composer.render(0);
     return renderer.domElement.toDataURL('image/png');
+  };
+  // Holds the game and hands it to a script (tools/bench.mjs and tools/shots.mjs): the
+  // same seed, circuit and bikes every time, a bot at the player's bars, and nothing
+  // moves until the script says so. `bet` is the ante; `color` is the player's bike.
+  window.__bench = ({ seed = 20260, theme: id = 'orbital', bet: ante = ECONOMY.ANTE, color = 0, quality = 0 } = {}) => {
+    held = true;
+    pixelRatio = MAX_RATIO;
+    resize();
+    setQuality(quality);
+    Math.random = mulberry32(seed); // sparks and flicker come out the same too
+    bet = betFor(ante);
+    colorIndex = color;
+    applyTheme(themeById(id));
+    const you = { id: PLAYER, name: 'YOU', color: COLORS[color].hex, isBot: true, skill: 1 };
+    setupRace(seed, [you, ...pickBots(mulberry32(seed), you.color)]);
+    follow = PLAYER;
+    followSince = 0;
+    fovKick = 0;
+    mode = 'race';
+    show('hud');
+    let clock = 0;
+    const TICK = RACE.TICK, me = race.bikes.find((b) => b.id === PLAYER);
+    const at = new THREE.Vector3(), quat = new THREE.Quaternion(), arm = new THREE.Vector3(), aim = new THREE.Vector3();
+    return {
+      race, me, model: () => actors.bikes.get(PLAYER).model,
+      // Ride on for `n` ticks of the simulation without drawing.
+      step: (n) => { for (let i = 0; i < n; i++) { clock += TICK; play(TICK, clock * 1000); } return { t: race.t, s: me.s, alive: me.alive, living: race.bikes.filter((b) => b.alive).length }; },
+      // Draw `n` frames, a tick apart, and time them. `finish` waits for the graphics
+      // card, so the time covers the drawing and not just the asking. `still` draws the same
+      // moment again and again, to compare two ways of drawing it.
+      frames: (n, { still = false } = {}) => {
+        const gl = renderer.getContext(), info = renderer.info, px = new Uint8Array(4), out = [];
+        info.autoReset = false; // one frame is many passes: count all of them
+        for (let i = 0; i < n; i++) {
+          const t0 = performance.now();
+          if (!still) { clock += TICK; play(TICK, clock * 1000); }
+          const t1 = performance.now();
+          info.reset();
+          composer.render(TICK);
+          gl.finish();
+          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); // finish alone may return early
+          out.push({ ms: performance.now() - t1, play: t1 - t0, calls: info.render.calls, triangles: info.render.triangles });
+        }
+        info.autoReset = true;
+        return { frames: out, programs: info.programs.length, textures: info.memory.textures, geometries: info.memory.geometries };
+      },
+      // The picture from the chase camera, or from the last camera set by `near`.
+      shot: () => { composer.render(0); return renderer.domElement.toDataURL('image/png'); },
+      // Stand near a bike, in its own frame: `side` to its right, `up` off the deck and
+      // `back` behind it, looking at the point (`atSide`, `atUp`, `atBack`).
+      near: (id, side, up, back, { atSide = 0, atUp = 0.8, atBack = 0, fov = 40 } = {}) => {
+        const { root } = actors.bikes.get(id).model;
+        root.getWorldPosition(at); root.getWorldQuaternion(quat);
+        camera.position.copy(at).add(arm.set(side, up, back).applyQuaternion(quat));
+        aim.copy(at).add(arm.set(atSide, atUp, atBack).applyQuaternion(quat));
+        camera.up.set(0, 1, 0).applyQuaternion(quat);
+        camera.lookAt(aim);
+        camera.fov = fov; camera.updateProjectionMatrix();
+        world.update(camera, clock);
+        rig.update();
+      },
+      // Blow up a bike where it is, for a picture of a wreck.
+      wreck: (id) => { const b = race.bikes.find((x) => x.id === id); b.alive = false; b.wreckT = race.t; b.v = Math.max(b.v, 40); },
+      release: () => { held = false; },
+    };
   };
 }
 
@@ -973,39 +1039,71 @@ function passSounds(f) {
 let last = performance.now();
 let booted = false;
 
-// Frame rate comes before sharpness. Every second of play the average frame time is
-// checked; if the device is missing 60 fps the picture is drawn a step smaller. If a
-// step buys nothing (a phone in low-power mode is capped at 30 fps whatever is drawn),
-// the step is undone and the picture is left alone.
-const pace = { n: 0, sum: 0, hold: 3000, before: 0, from: 0, done: false };
+// Frame rate comes before looks. Every second of play the average frame time is checked;
+// if the device is missing 60 fps the picture first gives up things that are easy to miss
+// (QUALITY.STEPS in config.js), then is drawn a step smaller. A step that buys nothing is
+// undone. When it was one of the first kind the next step is tried; when a smaller picture
+// buys nothing (a phone in low-power mode is capped at 30 fps whatever is drawn) the
+// picture is left alone from then on.
+const pace = { n: 0, sum: 0, hold: 3000, before: 0, undo: null, step: 0, next: 1, done: false };
+function setQuality(step) {
+  pace.step = step;
+  applyQuality(step, { rig, composer, phone: PHONE });
+}
+setQuality(PHONE ? QUALITY.START_PHONE : QUALITY.START);
+pace.next = pace.step + 1; // the next one to try giving up
+const setRatio = (r) => { pixelRatio = r; resize(); };
 function keepPace(raw, now) {
   if (pace.done || now < pace.hold) return;
   if (raw > 0.25) { pace.n = pace.sum = 0; return; } // tab was in the background
   pace.sum += raw;
-  if (++pace.n < 60) return;
+  if (++pace.n < QUALITY.FRAMES) return;
   const avg = pace.sum / pace.n;
   pace.n = pace.sum = 0;
-  if (pace.from) {
-    const helped = avg < pace.before * 0.93;
-    if (!helped) { pixelRatio = pace.from; pace.done = true; resize(); return; }
-    pace.from = 0;
+  if (pace.undo) {
+    if (avg >= pace.before * QUALITY.HELPED) pace.undo();
+    pace.undo = null;
+    if (pace.done) return;
   }
-  if (avg > 1 / 52 && pixelRatio > MIN_RATIO) {
-    pace.before = avg;
-    pace.from = pixelRatio;
-    pixelRatio = Math.max(MIN_RATIO, pixelRatio - 0.25);
-    pace.hold = now + 700;
-    resize();
-  }
+  if (avg <= QUALITY.SLOW) return;
+  pace.before = avg;
+  if (pace.next < QUALITY.STEPS.length) {
+    const from = pace.step;
+    pace.undo = () => setQuality(from);
+    setQuality(pace.next++);
+  } else if (pixelRatio > MIN_RATIO) {
+    const from = pixelRatio;
+    pace.undo = () => { pace.done = true; setRatio(from); };
+    setRatio(Math.max(MIN_RATIO, pixelRatio - QUALITY.RATIO_STEP));
+  } else return;
+  pace.hold = now + 700;
 }
+
+// Dev server only: while a test script holds the game, nothing moves until it says so.
+let held = false;
 
 function frame(now) {
   requestAnimationFrame(frame);
+  if (import.meta.env.DEV && held) { last = now; return; }
   const raw = (now - last) / 1000;
   const dt = Math.min(0.05, raw);
   last = now;
   keepPace(raw, now);
   if (!race) return;
+  play(dt, now);
+  composer.render(dt);
+
+  // The first picture is on screen: lift the loading screen.
+  if (!booted) {
+    booted = true;
+    const cover = $('loading');
+    cover.classList.add('done');
+    setTimeout(() => cover.remove(), 500);
+  }
+}
+
+// Move the race and everything on screen on by dt seconds, ready to be drawn.
+function play(dt, now) {
   // Your own wreck plays in slow motion, then eases back to full speed.
   let slow = 1;
   if (wreckAt) {
@@ -1087,7 +1185,7 @@ function frame(now) {
     chase.filmShot(race.track, race.R, view.get(fb.id), fb.v, filmT, dt);
     filmT += dt;
   } else if (fb) {
-    const fv = view.get(fb.id);
+    const fv = view.get(fb.id) || fb; // (a race behind the menu that began this very frame has no entry yet)
     chase.target(race.track, fv.s, fv.th, fv.h, dt);
   }
 
@@ -1104,6 +1202,7 @@ function frame(now) {
   shotFx.update(race, sdt, now / 1000);
   world.moveBlocks(Math.max(0, race.t));
   world.update(camera, now / 1000);
+  rig.update();
   if (mode === 'menu') preview.render(now / 1000, dt);
 
   if (mode === 'race') {
@@ -1130,16 +1229,6 @@ function frame(now) {
   const slipping = fb && fb.alive && !filming ? fb.slip : 0;
   fovKick += ((boosting ? 12 + (fb.boostTier - 1) * FX.BOOST.TIER_FOV : 0) + slipping * 7 - fovKick) * Math.min(1, dt * 4);
   if (Math.abs(camera.fov - (baseFov + fovKick)) > 0.05) { camera.fov = baseFov + fovKick; camera.updateProjectionMatrix(); }
-
-  composer.render(dt);
-
-  // The first picture is on screen: lift the loading screen.
-  if (!booted) {
-    booted = true;
-    const cover = $('loading');
-    cover.classList.add('done');
-    setTimeout(() => cover.remove(), 500);
-  }
 }
 
 // Wait briefly for the display fonts so the track signs are drawn with them. The

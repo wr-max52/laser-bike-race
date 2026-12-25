@@ -8,7 +8,9 @@
     "phone": "vite --mode phone",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test"
+    "test": "node --test",
+    "bench": "node tools/bench.mjs",
+    "shots": "node tools/shots.mjs"
   },
   "dependencies": {
     "@fontsource/orbitron": "^5.3.1",

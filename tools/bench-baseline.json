@@ -1,0 +1,71 @@
+{
+  "when": "2026-12-25",
+  "size": "1280x720",
+  "themes": {
+    "orbital": {
+      "median": 157.1,
+      "p90": 185.4,
+      "play": 0.6,
+      "calls": 151,
+      "triangles": 62593,
+      "programs": 38,
+      "textures": 39,
+      "geometries": 176,
+      "alive": true
+    },
+    "nebula": {
+      "median": 158,
+      "p90": 187.4,
+      "play": 0.6,
+      "calls": 160,
+      "triangles": 69383,
+      "programs": 39,
+      "textures": 39,
+      "geometries": 196,
+      "alive": true
+    },
+    "coast": {
+      "median": 174.5,
+      "p90": 200.5,
+      "play": 0.6,
+      "calls": 161,
+      "triangles": 113295,
+      "programs": 38,
+      "textures": 39,
+      "geometries": 208,
+      "alive": true
+    },
+    "city": {
+      "median": 177.6,
+      "p90": 204.2,
+      "play": 0.6,
+      "calls": 159,
+      "triangles": 79629,
+      "programs": 40,
+      "textures": 37,
+      "geometries": 204,
+      "alive": true
+    },
+    "forge": {
+      "median": 178.9,
+      "p90": 200,
+      "play": 0.6,
+      "calls": 153,
+      "triangles": 71745,
+      "programs": 38,
+      "textures": 37,
+      "geometries": 184,
+      "alive": true
+    }
+  },
+  "overall": {
+    "median": 172.3,
+    "p90": 197.1,
+    "play": 0.6,
+    "calls": 157,
+    "triangles": 79329,
+    "programs": 40,
+    "textures": 39,
+    "geometries": 208
+  }
+}

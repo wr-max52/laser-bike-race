@@ -31,211 +31,9 @@ export function rng(seed) {
   };
 }
 
-// Brushed metal: fine light and dark streaks running across a rectangle.
-export function grain(g, rand, x, y, w, h, amount = 0.08) {
-  const row = 0.25;
-  for (let py = y; py < y + h; py += row) {
-    let px = x;
-    while (px < x + w) {
-      const len = Math.min(x + w - px, 0.5 + rand() * 5);
-      const r = rand();
-      if (r < 0.3) { g.fillStyle = `rgba(255,255,255,${amount * 0.7 * rand()})`; g.fillRect(px, py, len, row); }
-      else if (r > 0.7) { g.fillStyle = `rgba(0,0,0,${amount * 1.4 * rand()})`; g.fillRect(px, py, len, row); }
-      px += len;
-    }
-  }
-}
-
 const cache = {};
 export const once = (key, make) => (cache[key] ??= make());
 
-// Riding surface: station deck plating. One tile is two lanes (about 8 m) across and
-// 14 m along the track (the theme's `deckTile`); "up" on the canvas is the way you ride.
-export const deckTexture = () => once('deck', () => canvasTex(128, 128, (g, w, h) => {
-  const rand = rng(11);
-  g.fillStyle = '#070418';
-  g.fillRect(0, 0, w, h);
-  // Four long plates per tile, two in each lane, their end joints staggered.
-  const shades = ['#170f42', '#120b35', '#1b124c', '#140d3a'];
-  const plates = [[0, 0, 64], [0, 64, 64], [64, -32, 64], [64, 32, 64], [64, 96, 64]];
-  plates.forEach(([x, y, len], k) => {
-    g.fillStyle = shades[k % 4];
-    g.fillRect(x + 1, y + 0.6, 62, len - 1.2);
-    grain(g, rand, x + 1, Math.max(0, y + 0.6), 62, Math.min(h, y + len) - Math.max(0, y) - 1.2, 0.05);
-    // Bevel: a faint light edge at the top and left of each plate.
-    g.fillStyle = 'rgba(170,150,255,0.16)';
-    g.fillRect(x + 1, y + 0.6, 62, 0.5); g.fillRect(x + 1, y + 0.6, 0.5, len - 1.2);
-    // Rivets in the corners.
-    g.fillStyle = '#4c4290';
-    for (const [rx, ry] of [[5, 5], [58, 5], [5, len - 6], [58, len - 6]]) g.fillRect(x + rx, y + ry, 1, 1);
-  });
-  // One dim chevron pointing down-track, and one set of vent slats.
-  g.strokeStyle = '#5a2a8a'; g.lineWidth = 2; g.lineCap = 'butt'; g.lineJoin = 'miter';
-  g.beginPath(); g.moveTo(25, 39); g.lineTo(32, 32); g.lineTo(39, 39); g.stroke();
-  g.fillStyle = '#05030f';
-  for (let i = 0; i < 4; i++) g.fillRect(87, 72 + i * 3, 18, 1);
-  // One glowing seam per tile, running the way you ride: bright core, soft halo.
-  g.fillStyle = '#134e66';
-  g.fillRect(0, 0, 1.5, h); g.fillRect(w - 1.5, 0, 1.5, h);
-  g.fillStyle = '#5fd0e0';
-  g.fillRect(0, 0, 0.5, h); g.fillRect(w - 0.5, 0, 0.5, h);
-  // A short dash of light on the lane joint between.
-  g.fillStyle = '#9a30ac';
-  g.fillRect(63.4, 8, 1.2, 12);
-}));
-
-// Outside of the pipe: dark hull plates with scattered lit windows.
-export const hullTexture = () => once('hull', () => canvasTex(64, 64, (g, w, h) => {
-  const rand = rng(23);
-  g.fillStyle = '#07050f';
-  g.fillRect(0, 0, w, h);
-  for (let y = 0; y < h; y += 16) {
-    const off = (y / 16) % 2 ? 12 : 0;
-    for (let x = -off; x < w; x += 24) {
-      const v = 16 + Math.floor(rand() * 14);
-      g.fillStyle = `rgb(${v},${v - 4},${v + 20})`;
-      g.fillRect(x + 1, y + 1, 22, 14);
-      grain(g, rand, Math.max(0, x + 1), y + 1, 22, 14, 0.1);
-      g.fillStyle = 'rgba(150,140,220,0.18)';
-      g.fillRect(x + 1, y + 1, 22, 1);
-    }
-  }
-  const lights = ['#ffd27a', '#7ff4ff', '#ff5ad1', '#ffd27a'];
-  for (let i = 0; i < 26; i++) {
-    g.fillStyle = lights[Math.floor(rand() * lights.length)];
-    const x = Math.floor(rand() * 30) * 2 + 2, y = Math.floor(rand() * 4) * 16 + 5 + Math.floor(rand() * 2) * 5;
-    g.fillRect(x, y, rand() < 0.3 ? 3 : 1, 1);
-  }
-  g.fillStyle = '#2a1f55';
-  g.fillRect(0, 31, w, 2);
-}));
-
-// Roadblocks: armored barrier with warning chevrons and a hot core strip.
-export const hazardTexture = () => once('hazard', () => canvasTex(32, 32, (g, w, h) => {
-  const rand = rng(5);
-  g.fillStyle = '#16040a';
-  g.fillRect(0, 0, w, h);
-  grain(g, rand, 0, 0, w, h, 0.1);
-  g.fillStyle = '#ff3355';
-  for (let i = -h; i < w + h; i += 12) {
-    g.beginPath(); g.moveTo(i, 10); g.lineTo(i + 5, 10); g.lineTo(i + 17, 22); g.lineTo(i + 12, 22); g.fill();
-  }
-  g.fillStyle = '#16040a';
-  g.fillRect(0, 22, w, 10);
-  g.fillStyle = '#3a0a14';
-  g.fillRect(0, 0, w, 9); g.fillRect(0, 23, w, 9);
-  g.fillStyle = '#ffb37a';
-  g.fillRect(0, 4, w, 1);
-  g.fillStyle = '#ff5a3c';
-  g.fillRect(0, 3, w, 1); g.fillRect(0, 5, w, 1);
-  g.fillStyle = '#7a1424';
-  for (let x = 2; x < w; x += 8) { g.fillRect(x, 26, 4, 3); }
-  g.fillStyle = '#000';
-  g.fillRect(0, 9, w, 1); g.fillRect(0, 22, w, 1);
-}));
-
-export const checkerTexture = () => once('checker', () => canvasTex(8, 2, (g, w, h) => {
-  for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) {
-    g.fillStyle = (x + y) % 2 ? '#6e6890' : '#0d0526'; // muted so the glow pass leaves it alone
-    g.fillRect(x, y, 1, 1);
-  }
-}, { scale: 16 }));
-
-// The retro striped sun, kept from the first build but now a distant star.
-export const sunTexture = () => once('sun', () => canvasTex(64, 64, (g, w, h) => {
-  const grad = g.createLinearGradient(0, 0, 0, h);
-  grad.addColorStop(0, '#ffe14d');
-  grad.addColorStop(0.5, '#ff5ea8');
-  grad.addColorStop(1, '#a02bff');
-  g.fillStyle = grad;
-  g.beginPath();
-  g.arc(w / 2, h / 2, w / 2 - 1, 0, Math.PI * 2);
-  g.fill();
-  g.globalCompositeOperation = 'destination-out';
-  for (let y = h / 2, gap = 1; y < h; y += 4 + gap, gap++) g.fillRect(0, y, w, gap);
-}, { repeat: false }));
-
-// A banded gas giant with a ring, lit from the upper left.
-export const planetTexture = () => once('planet', () => canvasTex(160, 96, (g, w, h) => {
-  const rand = rng(77);
-  const cx = w / 2, cy = h / 2, r = 34;
-  const ring = (front) => {
-    g.save();
-    g.translate(cx, cy);
-    g.rotate(-0.32);
-    g.scale(1, 0.26);
-    for (const [rad, col, lw] of [[72, 'rgba(255,94,200,0.75)', 3], [66, 'rgba(127,244,255,0.8)', 4], [58, 'rgba(180,120,255,0.55)', 5], [50, 'rgba(255,225,120,0.5)', 2]]) {
-      g.strokeStyle = col; g.lineWidth = lw;
-      g.beginPath();
-      g.arc(0, 0, rad, front ? 0 : Math.PI, front ? Math.PI : Math.PI * 2);
-      g.stroke();
-    }
-    g.restore();
-  };
-  ring(false);
-  g.save();
-  g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.clip();
-  const bands = ['#2a0e5c', '#5b1c96', '#a42bb8', '#ff5ea8', '#ff9a5a', '#ffd06a', '#ff7a8c', '#8a2bc8', '#3a1478', '#1c0a48'];
-  let y = cy - r;
-  while (y < cy + r) {
-    const bh = 3 + Math.floor(rand() * 6);
-    g.fillStyle = bands[Math.floor(rand() * bands.length)];
-    g.fillRect(cx - r, y, r * 2, bh);
-    y += bh;
-  }
-  // Storm spots and a dark side.
-  g.fillStyle = 'rgba(255,240,200,0.7)';
-  g.fillRect(cx - 14, cy + 6, 9, 3); g.fillRect(cx + 8, cy - 12, 5, 2);
-  const shade = g.createRadialGradient(cx - 14, cy - 14, 6, cx, cy, r * 1.15);
-  shade.addColorStop(0, 'rgba(255,255,255,0.12)');
-  shade.addColorStop(0.55, 'rgba(10,0,30,0.1)');
-  shade.addColorStop(1, 'rgba(4,0,14,0.92)');
-  g.fillStyle = shade;
-  g.fillRect(cx - r, cy - r, r * 2, r * 2);
-  g.restore();
-  ring(true);
-}, { repeat: false }));
-
-export const moonTexture = () => once('moon', () => canvasTex(32, 32, (g, w, h) => {
-  const rand = rng(3);
-  g.beginPath(); g.arc(16, 16, 14, 0, Math.PI * 2); g.clip();
-  g.fillStyle = '#8fa6d8';
-  g.fillRect(0, 0, w, h);
-  g.fillStyle = '#5f74ad';
-  for (let i = 0; i < 9; i++) { const s = 1 + rand() * 2.2; g.beginPath(); g.arc(2 + rand() * 28, 2 + rand() * 28, s, 0, Math.PI * 2); g.fill(); }
-  const shade = g.createLinearGradient(4, 4, 28, 28);
-  shade.addColorStop(0.35, 'rgba(0,0,0,0)');
-  shade.addColorStop(1, 'rgba(4,0,14,0.95)');
-  g.fillStyle = shade;
-  g.fillRect(0, 0, w, h);
-}, { repeat: false }));
-
-// Wrapped around the whole sky: dim clouds of gas, kept dark enough that the
-// glow pass leaves them alone.
-export const nebulaTexture = () => once('nebula', () => canvasTex(256, 128, (g, w, h) => {
-  const rand = rng(41);
-  g.fillStyle = '#05010d';
-  g.fillRect(0, 0, w, h);
-  const cols = ['64,20,140', '150,24,130', '20,70,140', '90,20,160', '16,90,110'];
-  for (let i = 0; i < 46; i++) {
-    const x = rand() * w, y = h * (0.15 + rand() * 0.7), r = 14 + rand() * 46;
-    for (const dx of [-w, 0, w]) { // wrap around the seam
-      const grad = g.createRadialGradient(x + dx, y, 0, x + dx, y, r);
-      const c = cols[Math.floor(rand() * cols.length)];
-      grad.addColorStop(0, `rgba(${c},${0.16 + rand() * 0.22})`);
-      grad.addColorStop(1, `rgba(${c},0)`);
-      g.fillStyle = grad;
-      g.fillRect(x + dx - r, y - r, r * 2, r * 2);
-    }
-  }
-  // Dust lanes.
-  for (let i = 0; i < 500; i++) {
-    g.fillStyle = `rgba(0,0,0,${rand() * 0.35})`;
-    g.fillRect(rand() * w, rand() * h, 1 + rand() * 3, 0.5);
-  }
-}, { scale: 4 }));
-
-// Soft round glow for headlights, thrusters and beacons.
 export const glowTexture = () => once('glow', () => canvasTex(32, 32, (g) => {
   const grad = g.createRadialGradient(16, 16, 0, 16, 16, 16);
   grad.addColorStop(0, 'rgba(255,255,255,1)');
@@ -245,88 +43,40 @@ export const glowTexture = () => once('glow', () => canvasTex(32, 32, (g) => {
   g.fillRect(0, 0, 32, 32);
 }, { repeat: false, scale: 4 }));
 
-// Holographic signs that hang over the track.
+// The boards that hang over the track: dark glass lit from behind, the words in the sign's
+// color with a wash of it around them, and running lights along the edge.
 export function signTexture(text, sub, color) {
-  return canvasTex(128, 40, (g, w, h) => {
-    g.fillStyle = 'rgba(8,2,24,0.72)';
+  return canvasTex(256, 80, (g, w, h) => {
+    g.fillStyle = '#070912';
     g.fillRect(0, 0, w, h);
-    g.fillStyle = color;
-    g.fillRect(0, 0, w, 2); g.fillRect(0, h - 2, w, 2);
-    g.fillRect(0, 0, 2, 8); g.fillRect(w - 2, 0, 2, 8); g.fillRect(0, h - 8, 2, 8); g.fillRect(w - 2, h - 8, 2, 8);
+    const tint = (a) => { g.globalAlpha = a; g.fillStyle = color; };
+    // The panel's backlight: strongest behind the words.
+    const wash = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+    wash.addColorStop(0, color); wash.addColorStop(1, 'rgba(0,0,0,0)');
+    g.save(); g.globalAlpha = 0.3; g.translate(w / 2, 32); g.scale(w * 0.62, 46); g.fillStyle = wash; g.fillRect(-1, -1, 2, 2); g.restore();
+    // A band of slanted light at each end, and a thin double frame.
+    for (const flip of [1, -1]) {
+      g.save(); g.translate(w / 2, 0); g.scale(flip, 1);
+      for (let i = 0; i < 4; i++) { tint(0.75 - i * 0.17); g.beginPath(); g.moveTo(w / 2 - 6 - i * 6, 6); g.lineTo(w / 2 - 9.5 - i * 6, 6); g.lineTo(w / 2 - 15.5 - i * 6, 18); g.lineTo(w / 2 - 12 - i * 6, 18); g.fill(); }
+      g.restore();
+    }
+    g.globalAlpha = 1; g.strokeStyle = color; g.lineWidth = 1.6;
+    g.beginPath(); g.roundRect(3, 3, w - 6, h - 6, 5); g.stroke();
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.font = '900 17px Orbitron, "Arial Narrow", "Helvetica Neue", Arial, sans-serif';
-    g.fillText(text, w / 2, sub ? 15 : 21, w - 10);
+    g.font = '900 35px Orbitron, "Arial Narrow", "Helvetica Neue", Arial, sans-serif';
+    const wide = w - 26, y = sub ? 32 : 42;
+    tint(1); g.shadowColor = color; g.shadowBlur = 60;
+    g.fillText(text, w / 2, y, wide);
+    g.shadowBlur = 0;
+    // The middle of a lit tube is whiter than its edge.
+    g.globalAlpha = 0.42; g.fillStyle = '#ffffff'; g.fillText(text, w / 2, y, wide);
     if (sub) {
-      g.fillStyle = '#ffffff';
-      g.font = '8.5px "Share Tech Mono", Menlo, Consolas, monospace';
-      g.fillText(sub, w / 2, 31, w - 10);
+      tint(0.9); g.fillRect(14, 54, w - 28, 0.9);
+      g.globalAlpha = 1; g.fillStyle = '#ffffff';
+      g.font = '16.5px "Share Tech Mono", Menlo, Consolas, monospace';
+      g.fillText(sub, w / 2, 65, w - 24);
     }
-    // Faint holo scanlines.
-    g.globalCompositeOperation = 'destination-out';
-    g.fillStyle = 'rgba(0,0,0,0.22)';
-    for (let y = 0; y < h; y += 2) g.fillRect(0, y, w, 0.6);
-  }, { repeat: false });
+    g.globalAlpha = 1;
+  }, { repeat: false, scale: 4 });
 }
-
-// Power-up effects. Both are drawn white on black and added onto the picture, so
-// black is clear.
-
-// Honeycomb for the shield bubble.
-export const hexTexture = () => once('fx-hex', () => canvasTex(64, 64, (g, w, h) => {
-  g.fillStyle = '#000';
-  g.fillRect(0, 0, w, h);
-  const r = w / 2 / Math.sqrt(3);          // two columns across the tile
-  g.scale(1, h / (3 * r));                 // squeezed a little so it repeats exactly
-  g.lineWidth = 1.5;
-  g.strokeStyle = '#fff';
-  for (let j = -1; j <= 3; j++) {
-    for (let i = -1; i <= 2; i++) {
-      const cx = i * (w / 2) + (j & 1 ? w / 4 : 0), cy = j * 1.5 * r;
-      g.beginPath();
-      for (let k = 0; k < 6; k++) {
-        const a = Math.PI / 6 + (k * Math.PI) / 3;
-        g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
-      }
-      g.closePath();
-      g.stroke();
-    }
-  }
-}, { scale: 4 }));
-
-// Boost exhaust and speed streaks, which scroll along their length. The left half is
-// a flame: bright down the middle and torn into streaks. The right half is eight
-// lanes, each with a couple of dashes, one lane per speed streak.
-export const streakTexture = () => once('fx-streak', () => canvasTex(64, 64, (g, w, h) => {
-  const rand = rng(1818);
-  g.fillStyle = '#000';
-  g.fillRect(0, 0, w, h);
-  g.globalCompositeOperation = 'lighter';
-  const half = w / 2;
-  const across = g.createLinearGradient(1, 0, half - 1, 0);
-  across.addColorStop(0, 'rgba(255,255,255,0)');
-  across.addColorStop(0.5, 'rgba(255,255,255,0.5)');
-  across.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = across;
-  g.fillRect(1, 0, half - 2, h);
-  for (let i = 0; i < 60; i++) {
-    const x = half / 2 + (rand() + rand() + rand() - 1.5) * 8;
-    const len = 8 + rand() * 30, y = rand() * h, wd = 0.5 + rand() * 1.6;
-    g.fillStyle = `rgba(255,255,255,${0.12 + rand() * 0.3})`;
-    for (const yy of [y, y - h]) g.fillRect(x, yy, wd, len); // drawn twice so it wraps
-  }
-  for (let lane = 0; lane < 8; lane++) {
-    const x = half + lane * 4 + 2;
-    for (let d = 0; d < 2; d++) {
-      const len = 10 + rand() * 16, y = rand() * h;
-      for (const yy of [y, y - h]) {
-        const fade = g.createLinearGradient(0, yy, 0, yy + len);
-        fade.addColorStop(0, 'rgba(255,255,255,0)');
-        fade.addColorStop(0.75, 'rgba(255,255,255,0.9)');
-        fade.addColorStop(1, 'rgba(255,255,255,0)');
-        g.fillStyle = fade;
-        g.fillRect(x - 0.9, yy, 1.8, len);
-      }
-    }
-  }
-}, { scale: 4 }));

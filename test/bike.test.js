@@ -2,7 +2,7 @@
 // textures), so they can be put together here without a browser.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeBike, designFor, spinWheels, disposeBike } from '../src/render/bike.js';
+import { makeBike, designFor, spinWheels, disposeBike, animateMachine, newMotion } from '../src/render/bike.js';
 import { applyFinish } from '../src/render/looks.js';
 import { COLORS } from '../src/config.js';
 
@@ -98,16 +98,16 @@ for (const c of COLORS) {
     model.root.traverse((o) => {
       if (!o.userData.paints) return;
       lit++;
-      assert.ok(o.material.isMeshPhongMaterial && o.material.map, `${o.name} has a texture`);
+      assert.ok(o.material.isMeshPhysicalMaterial && o.material.userData.u.uDetail.value.isDataArrayTexture, `${o.name} has a texture`);
       assert.equal(o.geometry.attributes.uv.count, o.geometry.attributes.position.count);
       assert.equal(o.geometry.attributes.surf.count, o.geometry.attributes.position.count);
     });
-    assert.equal(lit, 2 + model.wheels.length, 'one lit mesh each for the machine, the rider and every wheel');
+    assert.equal(lit, 2 + model.wheels.length + model.moving.length, 'one lit mesh each for the machine, the rider, every wheel and every moving part');
     // A shop finish brings its own surface for the bodywork.
-    const glint = () => model.mats.lit.userData.u.uSpec.value[0].getHex();
-    const own = glint();
+    const skin = () => model.mats.lit.userData.u.uSurf.value[0].toArray();
+    const own = skin();
     applyFinish(model, 'gold');
-    assert.notEqual(glint(), own, 'gold glints gold');
+    assert.notDeepEqual(skin(), own, 'gold shines like metal');
     disposeBike(model);
   });
 
@@ -128,3 +128,54 @@ for (const c of COLORS) {
     assert.equal(makeBike(c.hex).rider.userData.limbs.length, 0);
   });
 }
+
+// Every state a machine can be asked to show, one after another.
+const DOING = [
+  { phase: 'countdown' }, { speed: 90, pace: 1, steer: 1, lean: -0.4 }, { speed: 90, pace: 1, steer: -1, lean: 0.4, slip: 1 }, { pace: 1.4, boost: 3, kicked: 1 },
+  { pace: 1, air: true, airTime: 0.5, hop: 3 }, { pace: 1, landed: 1 }, { pace: 0.6, slowed: true, unstable: 1, jolted: 1 }, { pace: 1, rival: 1, rivalNear: 1 }, { phase: 'garage' },
+];
+for (const c of COLORS) {
+  test(`${c.model}: its parts move with what it is doing, but never carry the bike away`, () => {
+    const model = makeBike(c.hex);
+    const state = { ...newMotion() }, was = model.root.matrix.clone();
+    const seen = new Set();
+    for (const doing of DOING) {
+      Object.assign(state, newMotion(), { time: state.time }, doing);
+      for (let i = 0; i < 90; i++) {
+        state.time += 1 / 60;
+        if (model.hover) model.lean.position.y = 0.06; // actors.js sets this every frame
+        animateMachine(model, state, 1 / 60);
+        assert.ok(Math.abs(model.lean.position.y) < 0.15 && Math.abs(model.machine.position.y) < 0.02, 'the body stays within its springs');
+        assert.ok(Math.abs(model.lean.rotation.x - state.pitch) < 0.1);
+        for (const g of [...model.wheels, ...model.moving]) {
+          for (const v of [...g.position.toArray(), ...g.quaternion.toArray()]) assert.ok(Number.isFinite(v));
+          if (g.userData.home?.isVector3) assert.ok(g.position.distanceTo(g.userData.home) < 0.15);
+        }
+      }
+      seen.add(model.moving.map((g) => g.quaternion.toArray().concat(g.position.toArray()).map((v) => v.toFixed(3)).join()).join());
+    }
+    model.root.updateMatrix();
+    assert.deepEqual(model.root.matrix.toArray(), was.toArray(), 'where the bike is is not its business');
+    assert.ok(seen.size > 4, 'and it does move');
+    disposeBike(model);
+  });
+}
+
+test('smooth parts have normals that agree with their faces', () => {
+  for (const c of COLORS) {
+    const model = makeBike(c.hex, { rider: false });
+    model.root.traverse((o) => {
+      if (o.name !== 'lit') return;
+      const p = o.geometry.attributes.position, n = o.geometry.attributes.normal, ix = o.geometry.index;
+      let agree = 0;
+      for (let i = 0; i < ix.count; i += 3) {
+        const [a, b, d] = [0, 1, 2].map((k) => [p.getX(ix.getX(i + k)), p.getY(ix.getX(i + k)), p.getZ(ix.getX(i + k))]);
+        const u = b.map((v, k) => v - a[k]), w = d.map((v, k) => v - a[k]);
+        const face = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], at = ix.getX(i);
+        if (face[0] * n.getX(at) + face[1] * n.getY(at) + face[2] * n.getZ(at) >= 0) agree++;
+      }
+      assert.ok(agree > (ix.count / 3) * 0.99, `${c.model}: faces and normals agree`);
+      for (let i = 0; i < n.count; i++) assert.ok(Math.abs(Math.hypot(n.getX(i), n.getY(i), n.getZ(i)) - 1) < 0.02, `${c.model}: every normal has a length of 1`);
+    });
+  }
+});

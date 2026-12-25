@@ -130,7 +130,7 @@ export const BUMP = {
   SLIDE_RATE: 8,           // how fast it swings
   SLIDE_PIVOT: 1.1,        // meters ahead of the bike's middle that it swings about
   // Sparks thrown where a bike rubs a wall or a rival. Same fields as FX.SPARKS.
-  SPARKS: { COUNT: 46, RATE: 1, HEIGHT: 0.9, SPREAD: 1.8, RISE: [1, 7], SIDE: 9, LIFE: [0.3, 0.8], KEEP: 1, TIGHT: true },
+  SPARKS: { COUNT: 46, RATE: 1, HEIGHT: 0.9, SPREAD: 1.8, RISE: [1, 7], SIDE: 9, LIFE: [0.3, 0.9], KEEP: 1, TIGHT: true, FALL: 24, TAIL: 0.022, SIZE: 0.026 },
   SHAKE: 0.35,             // camera shake when the bike on screen is bumped
 };
 
@@ -418,23 +418,274 @@ export const SLIP = {
 // The neon glow: how strongly bright things spill light past their own edges. The slider
 // in settings scales it, 0 (no glow) to 1 (STRENGTH in full). The colors stay the same.
 export const GLOW = {
-  STRENGTH: 0.8,
+  STRENGTH: 0.27,
   DEFAULT: 0.75,           // where the slider starts
 };
 
+// The look: light, materials and the last pass over the picture. docs/art-direction.md says
+// how it is meant to be used; each circuit's own sun, fill and exposure are in the `light`
+// row of THEMES (src/render/themes.js).
+export const LOOK = {
+  // Things that glow are drawn brighter than white (1), which is what makes them spill light.
+  // Keep to 4 at most: past that their edges go jagged.
+  NEON: {
+    BIKE: 1.7,             // the lit lines, rims and lamps on a bike
+    TRACK: 1.5,            // rails, beacons, gate rings, painted chevrons
+    WALL: 1.25,            // laser walls
+  },
+  BLOOM: {
+    THRESHOLD: 0.85,       // how bright the brightest channel must be before it glows
+    KNEE: 0.5,             // and over how much more it comes up to full
+    RADIUS: 0.08,          // 0 tight, 1 wide: a wide one lays a mist of color over the dark parts
+    SCALE: 0.5,            // worked out at this share of the picture's size (it is a blur)
+    SCALE_PHONE: 0.5,
+  },
+  // The last pass. `TONE` picks how light past white is folded back into the screen's range:
+  // 'vivid' (ours) keeps colors as chosen; 'neutral', 'aces' and 'agx' look more like film.
+  FINISH: {
+    TONE: 'vivid',
+    CONTRAST: 0.3,         // 0 none, 1 a lot
+    SATURATION: 1.05,
+    VIGNETTE: 0.22,        // how much the corners darken
+  },
+  // Reflections, from the circuit's own sky.
+  ENV: {
+    SUN_SIZE: 0.11,        // the sun put into the reflections: its radius, radians,
+    SUN_GAIN: 3.5,         // and how much brighter than white it is
+    SOFTBOX: 1.25,         // the two soft lights overhead that only reflections see
+    HORIZON: 0.2,          // height of the band of light round the horizon, as a share of the way up
+  },
+  // Skies and roadside scenery (src/render/sky.js, roadside.js). What each circuit's sky
+  // holds is its `sky` row in THEMES.
+  SKY: {
+    CUBE: 1024, CUBE_PHONE: 512,    // pixels across each of the six pictures round the sky
+    SHEET: 1024, SHEET_PHONE: 768,  // and across the sheet of planets, moons and landmarks
+    DRIFT_RATE: 0.03,      // how fast clouds sway, radians a second
+    SHIMMER_RATE: 2,       // and how fast water, lava and street lamps glitter
+    WHEEL_GLOW: 1.5,       // windows and running lights on stations and satellites
+    WINDOWS: 1.1,          // lit windows in the towers beside the track
+    PROPS_STEP: 15,        // meters ridden before working out again which scenery is in view,
+    PROPS_TURN: 0.12,      // or radians the camera has turned
+  },
+  // Level of detail (src/render/detail.js): far things are drawn with fewer triangles once
+  // what is left out is this small on the screen.
+  DETAIL: {
+    PIXELS: 1.3,           // pixels (a slow device goes further: QUALITY.STEPS)
+    NEAR: 10,              // but never nearer the camera than this, meters: the bike you ride is always whole
+    STICK: 0.12,           // how much further off a thing must get to lose detail than to get it back
+    BIKE: [0.03, 0.07, 0.15], // bikes and riders: meters from point to point in each lighter version
+    TRACK: 0.15,           // the road and the hull,
+    FRAME: [0.1, 0.3],     // and the rails, ribs, gates and signs
+    BLOCK: [0.15],          // roadblocks
+    PROPS: 0.6,            // scenery beside the track
+  },
+  // The light that follows the camera, so a bike is never black, whichever way up it is.
+  // Where it stands, as seen from the camera: right, up, back.
+  FILL_AT: [3, 8, 6],
+  // Surfaces a welded bike can wear (`surf` on a paint; see src/render/bike/kit.js).
+  // rough: 0 mirror to 1 chalk. metal: 0 or 1. coat: clear lacquer on top, 0 to 1.
+  // grain: how strongly the pattern shows, 0 to 1.
+  SURFACES: {
+    body: { rough: 0.42, metal: 0.35, coat: 1, grain: 0.3 },
+    metal: { rough: 0.24, metal: 1, coat: 0, grain: 0.35 },
+    soft: { rough: 0.82, metal: 0, coat: 0, grain: 0.45 },
+    chrome: { rough: 0.06, metal: 1, coat: 0, grain: 0 },
+    rubber: { rough: 0.72, metal: 0, coat: 0, grain: 0.15 },
+    leather: { rough: 0.5, metal: 0, coat: 0.15, grain: 0.35 },
+    visor: { rough: 0.05, metal: 0.6, coat: 1, grain: 0 },
+    matte: { rough: 0.62, metal: 0.1, coat: 0, grain: 0.15 },
+  },
+  COAT_ROUGH: 0.08,        // how sharp reflections in the lacquer are
+  // Light caught round the edge of a rider: this much of their own color, and of white.
+  RIDER: { RIM: [0.35, 0.05] },
+  // The riding surface and other large areas (`litMaterial`): cheap light, one reflection.
+  DECK: {
+    GLOSS: 0.95,           // 0 dry, 1 a sheet of water
+    FACING: 0.14,         // share of the sky it mirrors looking straight down on it
+    EDGE: 0.9,            // and looking along it
+    RELIEF: 0.9,           // how much bumps, joints and facets in the road bend its reflection
+    GLOW: 2.6,             // how bright lit seams and hot cracks in the road are
+    BLUR: 0.28,            // how soft the sky is in it, 0 a mirror to 1
+    MIRRORED: 0.7,         // how bright the lip rails are, mirrored in the road
+    INSIDE: 0.12,          // how much light is left where the road mirrors the far wall, not the sky
+    SPILL: 0.24,           // light the lip rails throw on the road next to them
+    SPILL_GUIDE: 0.12,     // and the line down the middle
+    WEAR: { DRIFT: 0.07, LINE: 0.16 }, // slow changes of tone, and how dark the riders' line is
+  },
+  SIGN: 1.5,               // how bright the boards over the track are
+  // The garage turntable's light (`studioEnvironment` in src/render/lighting.js).
+  STUDIO: {
+    REFLECT: 1.1,          // how strongly the soft lights show in the bike
+    KEY: 1.0,              // the lamp in front
+    RIM: 0.8,              // the one behind, in the bike's color
+    TURN: 0.4,             // how fast the bike turns, radians per second
+    MIRROR: 0.4,           // how clearly the floor mirrors it, seen from standing height
+    WALL: 7,               // the back wall, meters behind the bike
+    PAD: 1.75,             // the ring of light set in the floor round it, meters
+  },
+  // How a machine moves on its springs (animateMachine in src/render/bike/machines.js).
+  // Distances are meters at the axles, angles radians.
+  RIDE: {
+    SPRING: 17,            // how fast the springs answer, radians per second
+    DAMPING: 0.38,         // 1 settles without a bounce
+    TRAVEL: [-0.075, 0.055], // how far a wheel can hang and how far it can rise
+    LANDING: 1.5,          // how hard a full landing drives the body down, meters per second
+    DROOP: 0.05,           // wheels hang this far with no weight on them
+    CORNER: 0.045,         // how far a hard corner presses the body down, per radian of lean
+    SQUAT: 0.022,          // nose up under a boost,
+    DIVE: 0.03,            // nose down when slowed by a shot,
+    KICK: 0.5,             // and the jerk as a boost lights, radians per second
+    STEER: 0.2,            // the front wheel at full steer
+    STEER_RATE: 12,
+    IDLE: 0.0035,          // engine shake on the grid
+  },
+  // A soft dark patch under each bike with its neon's light around it. One draw for all.
+  GROUND: {
+    WIDTH: 3.6, LENGTH: 5,
+    SHADOW: 0.7,           // how dark the middle is
+    GLOW: 0.28,            // how strong the pool of colored light is
+    FADE_AT: 4,            // meters off the deck at which it is gone
+  },
+};
+
+// How the riders move (src/render/bike/ride.js). Looks only. Angles are radians, lengths
+// meters; 1 in a character's row is an ordinary amount.
+export const RIDERS = {
+  LEAN: 0.85,              // how far the body leans past the bike in a turn, as a share of the bike's lean
+  LEAN_MAX: 0.42,
+  HANG: 0.2,               // how far the hips slide to the inside, meters per radian of lean
+  HANG_MAX: 0.07,
+  LEVEL: 0.75,             // how much of the lean the head takes back out, to keep the eyes level
+  LOOK: 0.55,              // and how far it turns to look into the bend, per radian of lean
+  TUCK: { PITCH: 0.13, DROP: 0.03, NOD: 0.16 },    // down behind the screen on a boost
+  RISE: { PITCH: 0.24, LIFT: 0.07, NOD: 0.12 },    // sat up and braced in the air
+  LAND: { DROP: 0.1, PITCH: 0.2, NOD: 0.3 },       // soaking up a landing
+  FLINCH: { ROLL: 0.3, PITCH: 0.18, HEAD: 0.45 },  // knocked, or hit by a shot
+  GLANCE: { YAW: 0.95, NEAR: 0.3, FOR: 0.9, REST: 2.2 }, // a look across at a rival this near, how long, how long until the next
+  BREATH: 0.022,           // chest rise, sitting still
+  WIND: 0.012,             // the head's buffeting at full speed
+  SPRING: { STIFF: 130, DAMP: 15 },   // how the body follows: stiff is quick, damp stops it bouncing
+  REV: { EVERY: 1.5, TWIST: 0.5 },    // blips of the throttle on the grid
+  CHEER: { WAIT: 0.4, RATE: 6.5 },    // after the flag: seconds until an arm goes up, and how fast it pumps
+  // What trails in the wind. `rate` and `sweep` are how fast and how far it flutters.
+  TRAIL: { RATE: 9, SWEEP: 0.16, SIDE: 0.5, DROOP: 0.55 },
+  // Each character: `move` how much of all the above they show and `speed` how quickly they
+  // answer; then their quirks. `sit` leans the trunk back for good, `sway` a slow roll from
+  // side to side, `twitch` sudden darts of the head, `drift` floating about, `tuck` which way
+  // is down for them, `cheer` how high the arm goes, `pump` how hard it shakes and `bow` a nod.
+  WHO: {
+    spectre: { move: 1, speed: 1.2, sway: 0, twitch: 0, drift: 0.1, tuck: 0.7, cheer: 0.9, pump: 0.5, bow: 0 },
+    viper: { move: 1.1, speed: 0.85, sway: 1, twitch: 0, drift: 0, tuck: 0.8, cheer: 0, pump: 0, bow: 0, rear: 0.34 },
+    hornet: { move: 1.05, speed: 1.7, sway: 0, twitch: 1, drift: 0, tuck: 0.8, cheer: 1, pump: 1.4, bow: 0 },
+    mantis: { move: 0.95, speed: 1.1, sway: 0.35, twitch: 0.55, drift: 0, tuck: 0.9, cheer: 0.8, pump: 0.25, bow: 0 },
+    juggernaut: { move: 0.38, speed: 0.6, sway: 0, twitch: 0, drift: 0, tuck: 1, cheer: 0.85, pump: 0.6, bow: 0 },
+    ronin: { move: 0.65, speed: 1.35, sway: 0, twitch: 0, drift: 0, tuck: 0.9, cheer: 0, pump: 0, bow: 0.42 },
+    phantom: { move: 0.75, speed: 0.55, sway: 0.25, twitch: 0, drift: 1, tuck: -0.7, cheer: 0.7, pump: 0.12, bow: 0 },
+    seraph: { move: 0.7, speed: 0.8, sway: 0, twitch: 0, drift: 0.2, tuck: 0.9, cheer: 1, pump: 0.2, bow: 0, sit: 0.05 },
+  },
+};
+
+// Frame rate comes before looks. When the frames are slow these are given up one at a time,
+// cheapest to lose first, then the picture is drawn smaller (`keepPace` in main.js).
+export const QUALITY = {
+  SLOW: 1 / 52,            // seconds a frame, on average, that counts as too slow
+  HELPED: 0.93,            // a step must bring the average down to this share to be kept
+  FRAMES: 60,              // frames averaged before each decision
+  RATIO_STEP: 0.25,        // how much the pixel ratio drops at a time, once the rest is gone
+  // What each step leaves:
+  //   lose     how many pixels of far things may be missing (LOOK.DETAIL.PIXELS at full)
+  //   smooth   samples per pixel along edges; a phone never has more than 2
+  //   smoke    the share of the puffs of smoke that is drawn
+  //   reflect  the sky mirrored in the deck, the rails and the towers
+  //   relief   the bumps in the deck and what glows in its seams
+  STEPS: [
+    { lose: 1.3, smooth: 4, smoke: 1, reflect: true, relief: true },
+    { lose: 2.6, smooth: 2, smoke: 0.5, reflect: true, relief: true },
+    { lose: 2.6, smooth: 2, smoke: 0.5, reflect: false, relief: true },
+    { lose: 4, smooth: 2, smoke: 0.5, reflect: false, relief: false },
+  ],
+  START: 0,                // the step a computer starts at
+  START_PHONE: 1,          // and a phone
+};
+
 export const FX = {
+  // The one pool that all smoke, fire, sparks and flying bits come out of (src/render/particles.js).
+  SOFT: {
+    POOL: 1500,            // alive at once, all effects together; the oldest go first
+  },
+  // The laser walls' look (src/render/wallfx.js). Their height and life are in TRAIL.
+  WALL: {
+    GAIN: 1,               // brightness of the whole wall, on top of LOOK.NEON.WALL
+    SOLID: 0.42,           // how much of what is behind it the sheet hides, so it reads against a bright sky too
+    EDGE: 0.028,           // the white-hot top edge: its thickness, as a share of the wall's height and in meters seen from above
+    EDGE_ON: [7, 11],      // nearer the camera than this, a wall seen edge on fades out
+    // The wall styles' numbers, for the wall itself (wallfx.js) and what goes with it (looks.js):
+    // waves a meter along the wall, how fast they run (radians or cycles a second), how white.
+    STYLES: { PULSE: { WAVE: 0.42, RATE: 11, WHITE: 0.45 }, PRISM: { WAVE: 0.011, RATE: 0.22 }, EMBER: '#ff4d06' },
+    SPILL: 0.95,           // meters of deck to each side that the wall lights up
+    SPILL_GAIN: 0.42,      // and how brightly, right beside it
+  },
+  // Thruster jets: exhausts and hops (src/render/jet.js).
+  JET: {
+    RADIUS: 0.15,          // of the nozzle, meters
+    LENGTH: 2.1,           // of a boost's flame
+    BOOST_WIDE: 1.35,      // and how much wider than a slipstream's
+    BOOST_FLICKER: 0.16,   // how much a boost's flame flutters in length
+    GAIN: 1.15,
+    HOP_WIDE: 1.5,         // a hop's thruster against an exhaust
+  },
+  // Wreck blasts (src/render/blast.js). What each style is made of is WRECK_STYLES in looks.js.
+  BLAST: {
+    LIFT: 0.8,             // meters off the deck that the middle of it is
+    FIRE_LIFE: [0.35, 0.7],
+    SMOKE_LIFE: [1.1, 2.2],
+    SMOKE_SOLID: 0.7,      // how much of the view a fresh puff of smoke hides
+    SPARK_LIFE: [0.5, 1.3],
+    SPARK_TAIL: 0.035,     // seconds of flight that a spark's streak covers
+    DEBRIS_LIFE: [1, 1.9],
+    FALL: 20,              // gravity on sparks and debris, meters per second squared
+  },
+  // A wrecked machine, scorched and trailing smoke (src/render/wreckage.js).
+  SCORCH: {
+    SOOT: 0.8,             // how black the worst of it is burnt, 0 to 1
+    LIGHTS: 0.3,           // what is left of its neon
+    SMOKE: 45,             // puffs a second while it moves
+    SMOKE_FOR: 4.5,        // seconds until it has burnt out
+    FIRE_FOR: 1.6,         // seconds that flames still come off it
+    SPARKS: 26,            // sparks a second while it scrapes along the deck
+  },
+  // How the race feels through the chase camera (src/render/camera.js). Small on purpose: the
+  // road ahead must hold still. Angles are radians.
+  FEEL: {
+    BOOST: 0.006,          // shake as a boost lights
+    BOOST_ZOOM: 0.03,      // and the lens gives way by this share for a moment
+    BLAST: 0.014,          // shake from a blast right beside the camera
+    BLAST_REACH: 45,       // meters away at which a blast is no longer felt
+    BUMP: 0.02,            // shake per meter of jolt asked for by `shake` (BUMP.SHAKE)
+    MAX: 0.014,            // never more than this, whatever happens at once
+    FADE: 5.5,             // how fast a shake dies, per second
+    RATE: 9,               // shakes per second
+    DIP: 0.2,              // meters the camera sinks on a hard landing
+    DIP_RATE: 11,          // how quickly it comes back up,
+    DIP_DAMP: 0.62,        // and how little it bounces (1: not at all)
+    ROLL: 0.012,           // radians it leans into a move across the pipe, per radian a second,
+    ROLL_MAX: 0.022,       // up to this
+    ROLL_RATE: 5,
+  },
   // Sparks thrown behind a bike by a wall style that asks for them (Ember).
   SPARKS: {
     POOL: 700,             // sparks alive at once, all bikes together
-    RATE: 120,             // sparks a second from each bike
+    RATE: 90,              // sparks a second from each bike
     HEIGHT: 1.5,           // they start anywhere up to this high on the wall
     SPREAD: 1.6,           // and up to this far back along it, meters
     RISE: [1.5, 6],        // meters per second they climb
     SIDE: 5,               // meters per second they scatter sideways, edge to edge
     DRAG: 2.2,             // how fast they slow
     LIFE: [0.35, 0.9],     // seconds
-    SIZE: 0.15,
-    GLOW: 0.7,             // brightness when new; they add up where they overlap
+    SIZE: 0.032,           // half the width of the streak, meters
+    TAIL: 0.05,            // seconds of flight the streak covers
+    FALL: 9,               // meters per second squared back to the deck, where they bounce
+    GLOW: 1.9,             // brightness when new; past 1 they glow
     HOT: '#ffb43a',
     COOL: '#ff2a00',
     BEHIND: 1.3,           // meters behind the bike's middle where they start
@@ -442,69 +693,101 @@ export const FX = {
   // The garage and shop turntable.
   PREVIEW: {
     CAMERA: 6.2,           // how far back the camera sits
+    AIM: 0.8,              // and the height it looks at, meters
     WALL_FROM: 1.0,        // meters behind the bike's middle where its wall starts
     WALL_LENGTH: 3.2,      // meters of wall drawn behind the bike
     WALL_SCALE: 0.8,       // the wall's height against a real one, so it fits the picture
     WALL_METERS: 22,       // meters of real wall pattern squeezed into that length
     WALL_SPEED: 10,        // how fast the pattern streams back, meters per second
-    WALL_STEPS: 28,
     SPARK_DRIFT: 3.2,      // meters per second sparks stream back on the turntable
     SPARK_SCALE: 0.5,      // and their size against the real thing
     POSE_ANGLE: -2.1,      // in the shop the bike stands at this angle: side on, nose toward you
     POSE_SWAY: 0.22,       // and sways this far each way, radians
     POSE_SHIFT: 0.25,      // and stands this far right of centre, so the wall behind it fits
-    BLAST_SCALE: 0.11,     // a wreck effect's size on the pad against the real thing
+    BLAST_SCALE: 0.2,      // a wreck effect's size on the pad against the real thing
     BLAST_GONE: 1.8,       // seconds the bike stays gone after a wreck effect plays
   },
   PICKUP: {
-    SIZE: 1.15,            // scale of the model; the unit models are about 2 m tall
-    HOVER: 2.0,            // meters above the deck
-    BOB: 0.22,             // meters it floats up and down
+    SIZE: 1.08,            // scale of the model; the unit models are about 2.2 m tall
+    ORB: 1.42,             // radius of the glass round it, before SIZE
+    HOVER: 2.15,           // meters above the deck
+    HOVER_LIP: 1.3,        // a floating one hangs this far in from the wall's own line
+    BOB: 0.16,             // meters it floats up and down
     BOB_SPEED: 2.4,
-    SPIN: 2.4,             // radians per second, for models that turn
-    ROCK: 0.6,             // radians each way, for models that face the rider and rock
+    ROCK: 0.42,            // it faces the rider, rocking this far each way, radians,
     ROCK_SPEED: 1.9,
-    PULSE: 0.07,           // how much the model swells with each pulse
+    TWIRL_EVERY: 2.6,      // and spins half way round this often, seconds
+    TWIRL_TIME: 0.55,      // taking this long
+    HOLDER_SPIN: 0.9,      // the claws under it turn by themselves, radians per second
+    PULSE: 0.05,           // how much the model swells with each pulse
     PULSE_SPEED: 5.5,
     GLOW_PULSE: 0.22,      // how much the beam and deck glow breathe
+    ARRIVE: 0.6,           // seconds a new one takes to pop into place
+    ARRIVE_GLOW: 2.5,      // and how much brighter its light is as it does
     BEAM_HEIGHT: 17,       // meters; well above a bike
-    BEAM_WIDTH: 0.9,
-    BEAM_GLOW: 0.65,
-    DECK_GLOW: 3.6,        // radius of the pool of light on the deck
-    DECK_GLOW_STRENGTH: 0.6,
+    BEAM_WIDTH: 0.8,
+    BEAM_GLOW: 0.5,
+    DECK_GLOW: 3.8,        // radius of the pool of light on the deck
+    DECK_GLOW_STRENGTH: 0.5,
     DECK_RING: 1.9,        // radius of the bright ring drawn on the deck under it
     FAR_FROM: 45,          // beyond this many meters a pickup is drawn larger, so its shape still reads
     FAR_MAX: 2.8,          // at most this many times larger
     FAR_GLOW: 0.35,        // how much of that growth the beam and deck glow share
+    FAR_RISE: 1.1,         // meters it is lifted for each time larger, to keep it clear of the deck
+    FINE_WITHIN: 48,       // nearer than this it is drawn in full detail
+    GLASS_GONE: [26, 60],  // its glass fades between these distances, leaving the bare shape
+    BEHIND: 12,            // one this far behind the camera is not drawn
   },
   BURST: {
-    TIME: 0.38,            // seconds the pickup flash and ring last
-    FLASH_SIZE: 5.5,
+    TIME: 0.42,            // seconds the pickup flash and ring last
+    FLASH_SIZE: 5,
     FLASH_STRENGTH: 0.45,
-    RING_SIZE: 5.5,
+    RING_SIZE: 4,
+    GLASS_TIME: 0.36,      // seconds the pickup's glass takes to fly apart
     SHARDS: 44,            // most shards one bike can throw at once
-    SHARD_SIZE: 0.3,
-    SHARD_TIME: 0.55,
+    SHARD_SIZE: 0.14,
+    SHARD_TIME: 0.6,
+    SHARD_SPIN: 14,        // radians per second they tumble, at most
   },
   BOOST: {
     FADE: 0.18,            // seconds the flame takes to light and die
-    FLAME_LENGTH: 3.8,     // kept short so it never reaches the chase camera
-    FLAME_WIDTH: 1.1,
-    FLAME_GLOW: 0.75,
-    RING_START: 0.3,       // shock rings leave the tail this wide (radius, meters)
-    RING_END: 1.3,         // and grow to this
-    RING_GLOW: 0.9,
+    REACH: 3.8,            // how far behind the bike its light goes: short of the chase camera
+    POOL: 0.7,             // light the flame throws on the deck
+    RING_START: 0.24,      // shock rings leave the tail this wide (radius, meters)
+    RING_END: 0.62,         // and grow to this
+    RING_GLOW: 0.6,
+    RING_RATE: 2.1,        // how many times a second each one runs
     FLICKER: 0.3,
-    STREAKS: 10,
-    STREAK_LENGTH: 22,
-    STREAK_WIDTH: 0.07,
-    STREAK_SPEED: 3.2,     // how fast the streaks rush past
+    STREAKS: 14,
+    STREAK_LENGTH: 24,
+    STREAK_WIDTH: 0.04,
+    STREAK_GLOW: 1.2,
+    STREAK_SPEED: 2.4,     // how many times a second a streak rushes past
     CAM_BACK: 1.5,         // the chase camera drops back this far while boosting
     CAM_UP: 0.3,
     CAM_RATE: 4,
-    TIER_LENGTH: 0.16,     // each tier past the first makes the flame this much longer
+    TIER_LENGTH: 0.2,      // each tier past the first makes the jets this much longer
     TIER_WIDTH: 0.22,      // and this much wider
     TIER_FOV: 3,           // and widens the view by this many degrees more
+  },
+  // The forward shot: the bolt, where it lands, and the cage on a slowed rider.
+  SHOT: {
+    HEIGHT: 1.0,           // meters above the deck it flies
+    SPIN: 9,               // radians per second it turns about its nose
+    GLARE: 2.6,            // size of the light round it
+    FLAME: 5,              // meters of flame behind it
+    WAKE: 0.24,            // half the width of the ribbon it leaves
+    WAKE_POINTS: 14,       // the ribbon is this many frames long
+    CAGE: 1.75,            // radius of the hoops on a slowed rider
+    CUFF_SPIN: 2.6,        // radians per second they turn
+  },
+  // Pickups that hang above a lip: the light that leads up to them.
+  FLOAT: {
+    BEAM_GLOW: 0.6,
+    BEAM_OVER: 13,         // the beam goes on this far above the pickup
+    RUNWAY: 4,             // the climbing arrows start this many meters down the wall
+    CLIMBERS: 4,
+    CLIMB: 0.55,           // how many times a second an arrow makes the climb
   },
   // The slipstream arcs: energy jumping between a bike and the wall it is riding. They
   // start as one faint arc the moment the bike is in range, and thicken as the gain builds.
@@ -513,10 +796,14 @@ export const FX = {
     SECOND: 0.3,           // a second arc joins once the gain passes this
     THIRD: 0.65,           // and a third past this
     FULL: 0.6,             // past this gain the slipstream is "locked in": the arcs burn white-hot
-    HOT: 0.65,             // how far toward white they go
     PULSE: 0.5,            // seconds a flash on the bike lasts, on entering range and on locking in
-    PULSE_IN: [0.5, 5],    // that flash's extra brightness and size on entering range
-    PULSE_FULL: [0.9, 9],  // and on locking in
+    PULSE_IN: [0.3, 2],    // that flash's extra brightness and size on entering range
+    PULSE_FULL: [0.5, 3.2], // and on locking in
+    WIDTH: 0.13,           // half the width of an arc with its glow, meters
+    HOLD: [0.03, 0.07],    // seconds an arc keeps its shape before it jumps to another
+    WANDER: 0.24,          // how far it strays from straight, as a share of its length
+    GLOW: 0.3,             // brightness of the glow on the bike
+    AIR: 0.2,              // brightness of the air streaking past the camera at full gain
   },
   // The slipstream jet: the bike's own exhausts light as the gain builds, short and thin
   // at the edge of range and growing past a boost's flame right on the wall.
@@ -535,14 +822,14 @@ export const FX = {
     { color: '#ff4df0', hot: '#ffe2fb' },
   ],
   SHIELD: {
-    RADIUS: 1.9,
+    RADIUS: 1.85,
     STRETCH: 1.2,          // longer front to back, to fit a bike
     HEIGHT: 0.85,          // the bubble's center above the deck
     POP: 0.3,              // seconds to swell into place
-    GLOW: 0.7,
-    SHATTER_TIME: 0.24,    // the bubble blows outward this fast when it saves the rider
-    SHATTER_SPEED: 12,     // how fast the shards fly
-    SHATTER_SHARDS: 1.7,   // how much larger they are than pickup sparks
+    GLOW: 1.15,
+    SHATTER_TIME: 0.55,    // seconds its tiles take to fly apart when it saves the rider
+    SHATTER_SPEED: 12,     // how fast the splinters fly
+    SHATTER_SHARDS: 1.3,   // how much larger they are than a pickup's
     SHATTER_FLASH: 1.25,   // and how much larger the flash and ring
     GRACE_FLICKER: 28,     // flicker rate while the rider is still protected after a save
     LAYER_SIZE: 0.07,      // each layer past the first swells the bubble this much

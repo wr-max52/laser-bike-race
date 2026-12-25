@@ -2,8 +2,9 @@
 // Each table is keyed by the `look` name on an item in SHOP (src/config.js).
 import * as THREE from 'three';
 import { setSurface } from './bike.js';
+import { FX } from '../config.js';
 
-const tmp = new THREE.Color();
+const tmp = new THREE.Color(), { PULSE, PRISM } = FX.WALL.STYLES;
 
 // Wall styles. Each is given the bike's color, the distance along the track, the race
 // clock and whether this is the wall's top edge, and writes the color to use into
@@ -11,11 +12,13 @@ const tmp = new THREE.Color();
 // (and to hit) as a standard one.
 // A style marked `pure` keeps its own color along the top edge, where other walls get
 // a little white mixed in.
+// The wall itself is drawn by the graphics card (wallfx.js), from the same numbers
+// (FX.WALL.STYLES). These color what goes with a wall: hops and sparks.
 export const TRAIL_STYLES = {
   standard: null,
   pulse(out, c, s, t) {
-    const band = Math.max(0, Math.sin(s * 0.42 - t * 11)) ** 3;
-    out.copy(c).multiplyScalar(0.6 + 1.1 * band).lerp(tmp.set('#ffffff'), band * 0.45);
+    const band = Math.max(0, Math.sin(s * PULSE.WAVE - t * PULSE.RATE)) ** 3;
+    out.copy(c).multiplyScalar(0.6 + 1.1 * band).lerp(tmp.set('#ffffff'), band * PULSE.WHITE);
   },
   // Fire, whatever the bike's color: deep red at the foot, orange in the body and a
   // yellow-orange top edge, with tongues of flame that lick along it and flicker.
@@ -28,7 +31,7 @@ export const TRAIL_STYLES = {
     else out.setRGB(1, 0.1 + 0.3 * tongue, 0.01, THREE.SRGBColorSpace).multiplyScalar((2.4 + 1.6 * tongue) * flick);
   },
   prism(out, c, s, t, top) {
-    out.setHSL((s * 0.011 + t * 0.22) % 1, 1, top ? 0.62 : 0.5);
+    out.setHSL((s * PRISM.WAVE + t * PRISM.RATE) % 1, 1, top ? 0.62 : 0.5);
   },
 };
 
@@ -52,17 +55,17 @@ export function wallTint(out, style, base, s, t) {
 // tyres stay rubber and glowing parts (unlit materials) are never touched, so the
 // bike keeps its color identity. The rider's suit is kept apart from the bodywork;
 // only their armour takes the finish. A finish also brings its own surface for the
-// bodywork (`surface`: pattern, metres per tile, shine, how tight the highlight is)
-// in place of the machine's own, and the colour its highlights take (`glint`).
+// bodywork (`surface`, as in bike/kit.js) in place of the machine's own.
+// Not quite bare metal: that only shows what it mirrors, and under a night sky that is black.
 export const FINISHES = {
-  midnight: { hull: '#050508', paint: '#101018', dark: '#020204', steel: '#08080c', metal: '#2a2c3a', suit: '#060609', surface: ['stealth', 0.6, 0.3, 30], glint: '#8890c0' },
-  chrome: { hull: '#7d84a8', paint: '#a4abd0', dark: '#3a3f5c', steel: '#565c7c', metal: '#b8bede', suit: '#1c1e30', surface: ['chrome', 0.5, 1, 90], glint: '#ffffff' },
-  gold: { hull: '#a87a14', paint: '#d2a02a', dark: '#553a0a', steel: '#6e4e10', metal: '#e0c070', suit: '#241a0c', surface: ['chrome', 0.5, 1, 70], glint: '#ffe9a0' },
+  midnight: { hull: '#08080e', paint: '#1a1b28', dark: '#040407', steel: '#0c0c13', metal: '#2a2c3a', suit: '#060609', surface: { pattern: 'stealth', tile: 0.6, rough: 0.42, metal: 0.5, coat: 0.45, grain: 0.5, relief: 0.002, flop: ['#5060ff', 0.5] } },
+  chrome: { hull: '#a2a8c4', paint: '#c8cde4', dark: '#3a3f5c', steel: '#565c7c', metal: '#b8bede', suit: '#1c1e30', surface: { pattern: 'brushed', tile: 0.5, rough: 0.1, metal: 0.85, coat: 1, grain: 0.06, relief: 0, flop: ['#ffffff', 0] } },
+  gold: { hull: '#c08c1c', paint: '#e6b236', dark: '#553a0a', steel: '#6e4e10', metal: '#e0c070', suit: '#241a0c', surface: { pattern: 'brushed', tile: 0.5, rough: 0.2, metal: 0.78, coat: 1, grain: 0.1, relief: 0, flop: ['#ff9a20', 0.35] } },
 };
 export function applyFinish(model, look) {
   const f = FINISHES[look];
   if (!f) return;
-  setSurface(model.mats, 'lit', f.surface, tmp.set(f.glint));
+  setSurface(model.mats, 'body', f.surface);
   model.root.traverse((o) => {
     const paints = o.userData.paints, attr = o.geometry?.attributes.color;
     if (!paints || !attr) return;
@@ -75,16 +78,20 @@ export function applyFinish(model, look) {
   });
 }
 
-// Wreck effects. `count` sparks fly at `speed`; `palette` replaces the usual
-// bike-color and fire mix when given; `rings` shockwaves; `blocks` snaps the sparks
-// to a grid so the bike breaks up in chunks; `shells` adds late second bursts.
+// Wreck effects: what a blast is made of (src/render/blast.js). Counts of `fire` balls, puffs of
+// `smoke`, flying `sparks`, torn `debris` and `cubes` of light; `flash`, `size` and `speed`
+// against the standard blast; `rings` shock waves. `heat` is the fire from new to old,
+// `palette` the sparks' and cubes' colors (left out: hot metal and the bike's own), `shells`
+// late second bursts, `glitter` sparks that hang and twinkle down like a firework's.
 export const WRECK_STYLES = {
-  standard: { count: 160, speed: 1, size: 0.7, rings: 1, flash: 1 },
-  supernova: { count: 320, speed: 1.7, size: 0.85, rings: 2, flash: 2.2, palette: ['#ffffff', '#fff1a8', '#ffc93a', '#9fd8ff'] },
-  glitch: { count: 220, speed: 1.1, size: 1.25, rings: 1, flash: 0.8, blocks: 1.1, palette: ['#00f0ff', '#ff2bd6', '#ffffff', '#39ff14'] },
-  // One of a firework's late bursts: small, one color.
-  // Sparks where a tumbling piece hits the deck.
-  bump: { count: 18, speed: 0.4, size: 0.5, rings: 0, flash: 0.3 },
-  shell: { count: 70, speed: 0.7, size: 0.7, rings: 1, flash: 0.6 },
-  fireworks: { count: 150, speed: 1.2, size: 0.8, rings: 1, flash: 1, shells: 4, palette: ['#ff2a3a', '#ffe600', '#39ff14', '#00f0ff', '#a35cff', '#ffffff'] },
+  standard: { fire: 12, smoke: 6, sparks: 64, debris: 16, speed: 1, size: 1, rings: 1, flash: 1, heat: ['#ffd45a', '#ff6c06', '#5a1206'] },
+  // A star going off: blue-white, twice the size, long rays and two shock waves, hardly any smoke.
+  supernova: { fire: 13, smoke: 3, sparks: 130, debris: 8, speed: 1.7, size: 1.45, rings: 2, flash: 2, rays: true, heat: ['#eef6ff', '#5a8cff', '#101c66'], palette: ['#ffffff', '#fff1a8', '#ffc93a', '#9fd8ff'] },
+  // You break up into blocks of light that jump away along a grid.
+  glitch: { fire: 0, smoke: 0, sparks: 26, debris: 0, cubes: 84, blocks: 6, speed: 1, size: 1, rings: 1, flash: 0.7, palette: ['#00f0ff', '#ff2bd6', '#ffffff', '#39ff14'] },
+  fireworks: { fire: 6, smoke: 5, sparks: 60, debris: 8, speed: 1.1, size: 0.8, rings: 1, flash: 0.9, shells: 5, heat: ['#ffdc8a', '#ff7c14', '#5a1206'], palette: ['#ff2a3a', '#ffe600', '#39ff14', '#00f0ff', '#a35cff', '#ffffff'] },
+  // One of a firework's late bursts: one color.
+  shell: { fire: 0, smoke: 2, sparks: 58, debris: 0, speed: 0.8, size: 0.8, rings: 0, flash: 0.9, glitter: true },
+  // Sparks and dust where a tumbling piece hits the deck.
+  bump: { fire: 0, smoke: 3, sparks: 20, debris: 2, speed: 0.55, size: 0.45, rings: 0, flash: 0.18, scrape: true },
 };

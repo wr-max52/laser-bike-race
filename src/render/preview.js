@@ -1,12 +1,15 @@
 // The garage turntable: a small second view that shows the bike you've picked,
 // slowly rotating, so you can see each color's machine before you bet on it.
 import * as THREE from 'three';
-import { makeBike, disposeBike, spinWheels } from './bike.js';
-import { deckTexture } from './textures.js';
+import { makeBike, disposeBike, spinWheels, animateMachine, animateRider, newMotion } from './bike.js';
 import { applyFinish, TRAIL_STYLES } from './looks.js';
 import { Blasts } from './blast.js';
 import { Sparks } from './sparks.js';
-import { TRAIL, FX } from '../config.js';
+import { ShowWall } from './wallfx.js';
+import { studioEnvironment } from './lighting.js';
+import { Showroom } from './showroom.js';
+import { TONE_OF } from './finish.js';
+import { FX, LOOK } from '../config.js';
 
 const UP = new THREE.Vector3(0, 1, 0), BACK = new THREE.Vector3(0, 0, 1), SPARK_AT = new THREE.Vector3(0, 0.02, FX.PREVIEW.WALL_FROM);
 
@@ -18,56 +21,34 @@ export class BikePreview {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(30, 2, 0.1, 60);
     this.camera.position.set(0, 1.7, 5.0);
-    this.camera.lookAt(0, 0.9, 0);
 
-    this.scene.add(new THREE.AmbientLight('#9a90ff', 1.5));
-    const key = new THREE.DirectionalLight('#ffffff', 2.8);
+    // A photographer's studio: soft lights to reflect, one key light, and a rim light
+    // from behind in the bike's own color.
+    this.renderer.toneMapping = TONE_OF[LOOK.FINISH.TONE];
+    this.scene.environment = studioEnvironment(this.renderer).texture;
+    const S = LOOK.STUDIO;
+    this.scene.environmentIntensity = S.REFLECT;
+    const key = this.key = new THREE.DirectionalLight('#ffffff', S.KEY * Math.PI);
     key.position.set(3, 6, 5);
-    this.rim = new THREE.DirectionalLight('#ffffff', 2.2);
+    this.rim = new THREE.DirectionalLight('#ffffff', S.RIM * Math.PI);
     this.rim.position.set(-4, 3, -5);
     this.scene.add(key, this.rim);
 
     this.turn = new THREE.Group();
     this.scene.add(this.turn);
-    const top = deckTexture().clone();
-    top.repeat.set(2, 2);
-    top.needsUpdate = true;
-    const pad = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.6, 1.72, 0.12, 64),
-      [new THREE.MeshBasicMaterial({ color: '#150d3a' }), new THREE.MeshBasicMaterial({ map: top, color: '#b9c2ff' }), new THREE.MeshBasicMaterial({ color: '#05030f' })],
-    );
-    pad.position.y = -0.06;
-    this.turn.add(pad);
-    this.ringMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
-    for (const [r, t] of [[1.64, 0.03], [1.3, 0.012]]) {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(r, t, 4, 96), this.ringMat);
-      ring.rotation.x = Math.PI / 2;
-      ring.position.y = 0.01;
-      this.turn.add(ring);
-    }
+    this.room = new Showroom();
+    this.scene.add(this.room.group);
     this.model = null;
+    this.motion = Object.assign(newMotion(), { phase: 'garage' });
     this.w = this.h = 0;
 
     // A short stretch of laser wall behind the bike, in the wall style being worn or tried.
-    const W = FX.PREVIEW, n = W.WALL_STEPS;
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 18), 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 24), 4).setUsage(THREE.DynamicDrawUsage));
-    const pos = geo.attributes.position.array;
-    const z = (i) => W.WALL_FROM + (i / n) * W.WALL_LENGTH;
-    for (let i = 0; i < n; i++) {
-      const a = z(i), b = z(i + 1), h = TRAIL.HEIGHT * W.WALL_SCALE;
-      pos.set([0, 0.02, a, 0, 0.02, b, 0, h, a, 0, h, a, 0, 0.02, b, 0, h, b], i * 18);
-    }
-    this.wall = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
-      vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    }));
-    this.turn.add(this.wall);
+    const W = FX.PREVIEW;
+    this.wall = new ShowWall(this.turn, { from: W.WALL_FROM, length: W.WALL_LENGTH, meters: W.WALL_METERS, scale: W.WALL_SCALE, speed: W.WALL_SPEED });
     this.angle = 2.4;
     this.posed = false;
     this.trail = 'standard';
     this.base = new THREE.Color('#ffffff');
-    this.tint = new THREE.Color();
     this.sparks = new Sparks(this.turn, 160);
     this.sparks.points.material.size *= W.SPARK_SCALE;
 
@@ -100,24 +81,7 @@ export class BikePreview {
   }
 
   paintWall(time) {
-    const W = FX.PREVIEW, n = W.WALL_STEPS, col = this.wall.geometry.attributes.color.array;
-    const style = TRAIL_STYLES[this.trail];
-    let v = 0;
-    const put = (i, top) => {
-      // The wall streams back from the bike as it would in a race, and fades out at its far end.
-      const s = -(i / n) * W.WALL_METERS + time * W.WALL_SPEED;
-      let c = this.base;
-      if (style) { style(this.tint, this.base, s, time, top); c = this.tint; }
-      // Bright along the top edge and see-through below it, like the real thing.
-      // A color pushed past full strength is brought back whole, so it keeps its hue.
-      const lift = top && !(style && style.pure) ? 0.18 : 0, over = Math.max(1, c.r, c.g, c.b);
-      col[v++] = Math.min(1, c.r / over + lift);
-      col[v++] = Math.min(1, c.g / over + lift);
-      col[v++] = Math.min(1, c.b / over + lift);
-      col[v++] = Math.pow(1 - i / n, 0.6) * Math.min(1, i / 2) * (top ? 1 : 0.78);
-    };
-    for (let i = 0; i < n; i++) { put(i, false); put(i + 1, false); put(i, true); put(i, true); put(i + 1, false); put(i + 1, true); }
-    this.wall.geometry.attributes.color.needsUpdate = true;
+    this.wall.paint(this.trail, this.base, time);
   }
 
   set(hex, finish) {
@@ -127,7 +91,7 @@ export class BikePreview {
     this.model.flame.visible = false;
     this.turn.add(this.model.root);
     this.base.set(hex);
-    this.ringMat.color.set(hex);
+    this.room.color.set(hex);
     this.rim.color.set(hex);
     this.canvas.style.setProperty('--glow', hex);
   }
@@ -139,22 +103,30 @@ export class BikePreview {
       this.w = w; this.h = h;
       this.renderer.setSize(w, h, false);
       this.camera.aspect = w / h;
-      // Pull back on narrow bays so the whole bike stays in frame.
-      this.camera.position.z = FX.PREVIEW.CAMERA * Math.max(1, 1.6 / this.camera.aspect);
       this.camera.updateProjectionMatrix();
+      this.back = 0;
     }
     const W0 = FX.PREVIEW;
+    // Pull back on narrow bays so the whole bike stays in frame, and a little more in the
+    // shop, where the wall behind it has to fit too.
+    const back = W0.CAMERA * Math.max(1, (this.posed ? 1.6 : 1.36) / this.camera.aspect);
+    this.back = this.back ? this.back + (back - this.back) * (1 - Math.exp(-dt * 5)) : back;
+    this.camera.position.z = this.back;
+    this.camera.lookAt(0, W0.AIM, 0);
     if (this.posed) {
       // Ease round to the nearest side-on view, then sway a little.
       const want = W0.POSE_ANGLE + Math.sin(time * 0.6) * W0.POSE_SWAY;
       let d = (want - this.angle) % (Math.PI * 2);
       if (d > Math.PI) d -= Math.PI * 2; else if (d < -Math.PI) d += Math.PI * 2;
       this.angle += d * (1 - Math.exp(-dt * 5));
-    } else this.angle += dt * 0.6;
+    } else this.angle += dt * LOOK.STUDIO.TURN;
     this.turn.rotation.y = this.angle;
     this.turn.position.x += ((this.posed ? W0.POSE_SHIFT : 0) - this.turn.position.x) * (1 - Math.exp(-dt * 5));
     spinWheels(this.model, dt * 5);
     if (this.model.hover) this.model.lean.position.y = 0.06 + Math.sin(time * 3) * 0.05;
+    this.motion.time = time;
+    animateMachine(this.model, this.motion, dt);
+    animateRider(this.model, this.motion, dt);
     this.paintWall(time);
     // A wreck effect on show: the bike blows, stays gone a moment, then comes back and stays.
     if (this.wreck) {
@@ -174,6 +146,23 @@ export class BikePreview {
     }
     this.sparks.update(dt);
     this.blasts.update(dt);
-    this.renderer.render(this.scene, this.camera);
+    this.draw();
+  }
+
+  // Twice: first everything on the floor upside down under it, for its reflection, then the
+  // room, whose polished floor lets that show through, and the bike itself.
+  draw() {
+    const { renderer: r, scene, camera, turn, key, rim, room } = this, lamps = [key, rim];
+    room.place(turn.position.x, this.angle, this.model.root.visible ? 1 : 0);
+    const flip = (up) => { turn.scale.y = up; for (const l of lamps) l.position.y = Math.abs(l.position.y) * up; };
+    r.autoClear = false;
+    r.clear();
+    room.group.visible = false;
+    flip(-1);
+    r.render(scene, camera);
+    room.group.visible = true;
+    flip(1);
+    r.clearDepth();
+    r.render(scene, camera);
   }
 }

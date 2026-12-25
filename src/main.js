@@ -680,6 +680,69 @@ if (import.meta.env.DEV) { window.__race = () => race; window.__world = () => wo
     composer.render(0);
     return renderer.domElement.toDataURL('image/png');
   };
+  // Holds the game and hands it to a script (tools/bench.mjs and tools/shots.mjs): the
+  // same seed, circuit and bikes every time, a bot at the player's bars, and nothing
+  // moves until the script says so. `bet` is the ante; `color` is the player's bike.
+  window.__bench = ({ seed = 20260, theme: id = 'orbital', bet: ante = ECONOMY.ANTE, color = 0 } = {}) => {
+    held = true;
+    pixelRatio = MAX_RATIO;
+    resize();
+    Math.random = mulberry32(seed); // sparks and flicker come out the same too
+    bet = betFor(ante);
+    colorIndex = color;
+    applyTheme(themeById(id));
+    const you = { id: PLAYER, name: 'YOU', color: COLORS[color].hex, isBot: true, skill: 1 };
+    setupRace(seed, [you, ...pickBots(mulberry32(seed), you.color)]);
+    follow = PLAYER;
+    followSince = 0;
+    fovKick = 0;
+    mode = 'race';
+    show('hud');
+    let clock = 0;
+    const TICK = RACE.TICK, me = race.bikes.find((b) => b.id === PLAYER);
+    const at = new THREE.Vector3(), quat = new THREE.Quaternion(), arm = new THREE.Vector3(), aim = new THREE.Vector3();
+    return {
+      race, me,
+      // Ride on for `n` ticks of the simulation without drawing.
+      step: (n) => { for (let i = 0; i < n; i++) { clock += TICK; play(TICK, clock * 1000); } return { t: race.t, s: me.s, alive: me.alive, living: race.bikes.filter((b) => b.alive).length }; },
+      // Draw `n` frames, a tick apart, and time them. `finish` waits for the graphics
+      // card, so the time covers the drawing and not just the asking.
+      frames: (n) => {
+        const gl = renderer.getContext(), info = renderer.info, px = new Uint8Array(4), out = [];
+        info.autoReset = false; // one frame is many passes: count all of them
+        for (let i = 0; i < n; i++) {
+          clock += TICK;
+          const t0 = performance.now();
+          play(TICK, clock * 1000);
+          const t1 = performance.now();
+          info.reset();
+          composer.render(TICK);
+          gl.finish();
+          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); // finish alone may return early
+          out.push({ ms: performance.now() - t1, play: t1 - t0, calls: info.render.calls, triangles: info.render.triangles });
+        }
+        info.autoReset = true;
+        return { frames: out, programs: info.programs.length, textures: info.memory.textures, geometries: info.memory.geometries };
+      },
+      // The picture from the chase camera, or from the last camera set by `near`.
+      shot: () => { composer.render(0); return renderer.domElement.toDataURL('image/png'); },
+      // Stand near a bike, in its own frame: `side` to its right, `up` off the deck and
+      // `back` behind it, looking at the point (`atSide`, `atUp`, `atBack`).
+      near: (id, side, up, back, { atSide = 0, atUp = 0.8, atBack = 0, fov = 40 } = {}) => {
+        const { root } = actors.bikes.get(id).model;
+        root.getWorldPosition(at); root.getWorldQuaternion(quat);
+        camera.position.copy(at).add(arm.set(side, up, back).applyQuaternion(quat));
+        aim.copy(at).add(arm.set(atSide, atUp, atBack).applyQuaternion(quat));
+        camera.up.set(0, 1, 0).applyQuaternion(quat);
+        camera.lookAt(aim);
+        camera.fov = fov; camera.updateProjectionMatrix();
+        world.update(camera, clock);
+      },
+      // Blow up a bike where it is, for a picture of a wreck.
+      wreck: (id) => { const b = race.bikes.find((x) => x.id === id); b.alive = false; b.wreckT = race.t; b.v = Math.max(b.v, 40); },
+      release: () => { held = false; },
+    };
+  };
 }
 
 // One bot's steering and whether it hops this tick.
@@ -999,13 +1062,31 @@ function keepPace(raw, now) {
   }
 }
 
+// Dev server only: while a test script holds the game, nothing moves until it says so.
+let held = false;
+
 function frame(now) {
   requestAnimationFrame(frame);
+  if (import.meta.env.DEV && held) { last = now; return; }
   const raw = (now - last) / 1000;
   const dt = Math.min(0.05, raw);
   last = now;
   keepPace(raw, now);
   if (!race) return;
+  play(dt, now);
+  composer.render(dt);
+
+  // The first picture is on screen: lift the loading screen.
+  if (!booted) {
+    booted = true;
+    const cover = $('loading');
+    cover.classList.add('done');
+    setTimeout(() => cover.remove(), 500);
+  }
+}
+
+// Move the race and everything on screen on by dt seconds, ready to be drawn.
+function play(dt, now) {
   // Your own wreck plays in slow motion, then eases back to full speed.
   let slow = 1;
   if (wreckAt) {
@@ -1130,16 +1211,6 @@ function frame(now) {
   const slipping = fb && fb.alive && !filming ? fb.slip : 0;
   fovKick += ((boosting ? 12 + (fb.boostTier - 1) * FX.BOOST.TIER_FOV : 0) + slipping * 7 - fovKick) * Math.min(1, dt * 4);
   if (Math.abs(camera.fov - (baseFov + fovKick)) > 0.05) { camera.fov = baseFov + fovKick; camera.updateProjectionMatrix(); }
-
-  composer.render(dt);
-
-  // The first picture is on screen: lift the loading screen.
-  if (!booted) {
-    booted = true;
-    const cover = $('loading');
-    cover.classList.add('done');
-    setTimeout(() => cover.remove(), 500);
-  }
 }
 
 // Wait briefly for the display fonts so the track signs are drawn with them. The

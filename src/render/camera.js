@@ -10,6 +10,16 @@ const f = newFrame();
 const P = [0, 0, 0], N = [0, 0, 0];
 const U = new THREE.Vector3(), n = new THREE.Vector3(), T = new THREE.Vector3();
 const up = new THREE.Vector3(), base = new THREE.Vector3(), B = new THREE.Vector3();
+// What has just happened near the camera that it should feel: a blast, a landing. Whoever
+// draws it calls `feel`; the chase camera takes note on its next frame, and the film shots
+// don't (they have a shake of their own).
+const F = FX.FEEL, happened = Array.from({ length: 6 }, () => ({ kind: '', at: new THREE.Vector3(), power: 0 }));
+let events = 0;
+export function feel(kind, at, power = 1) {
+  if (events >= happened.length) return;
+  const e = happened[events++];
+  e.kind = kind; e.power = power; e.at.copy(at);
+}
 const ease = (k) => { k = Math.min(1, Math.max(0, k)); return k * k * (3 - 2 * k); };
 
 export class ChaseCam {
@@ -23,10 +33,21 @@ export class ChaseCam {
     this.boosting = false; // set by the game; the camera drops back a little while true
     this.pull = 0;
     this.ready = false;
+    this.rest();
+  }
+
+  // Forget anything felt.
+  rest() {
+    events = 0;
+    this.quake = this.clock = this.dip = this.sink = this.roll = this.high = 0;
+    this.kick = 99;       // seconds since a boost lit
+    this.was = null;      // where round the pipe the bike was last frame
+    this.lit = false;
   }
 
   target(track, s, th, h, dt, { back = 5.5, height = 2.3, ahead = 12 } = {}) {
-    this.lens(1);
+    if (!this.ready) this.rest();
+    this.sense(track, s, th, h, dt);
     const k = this.ready ? 1 - Math.exp(-dt * 7) : 1;
     this.th += (th * 0.92 - this.th) * k;
     this.h += (h - this.h) * k;
@@ -48,10 +69,56 @@ export class ChaseCam {
     this.look.copy(base).addScaledVector(this.up, 1.0);
     this.ready = true;
 
-    this.camera.position.copy(this.pos);
+    this.camera.position.copy(this.pos).addScaledVector(this.up, -this.dip);
     this.camera.up.copy(this.up);
-    this.camera.lookAt(this.look);
+    base.copy(this.look).addScaledVector(this.up, -this.dip * 0.6);
+    this.camera.lookAt(base);
+    // The shake turns the view a hair rather than moving it, so what is near and what is far
+    // move alike and the road ahead stays readable.
+    const c = this.clock * F.RATE * Math.PI * 2, q = this.quake;
+    this.camera.rotateX(q * (0.65 * Math.sin(c) + 0.35 * Math.sin(c * 1.73 + 1)));
+    this.camera.rotateY(q * 0.55 * (0.6 * Math.sin(c * 0.87 + 2) + 0.4 * Math.sin(c * 1.51)));
+    this.camera.rotateZ(q * 0.7 * Math.sin(c * 0.71 + 4) - this.roll);
   }
+
+  // Work out this frame's shake, dip, lean and lens from what the bike and the race are doing.
+  sense(track, s, th, h, dt) {
+    if (this.boosting && !this.lit) { this.kick = 0; this.jar(F.BOOST); }
+    this.lit = this.boosting;
+    if (this.jolt) { this.jar(this.jolt * F.BUMP); this.jolt = 0; }
+    // Back on the deck after going over a lip.
+    if (h > 0) this.high = Math.max(this.high, h);
+    else if (this.high) { this.land(Math.min(1, this.high / 2.5)); this.high = 0; }
+    for (let i = 0; i < events; i++) {
+      const e = happened[i];
+      if (e.kind === 'blast') this.jar(F.BLAST * e.power * Math.max(0, 1 - e.at.distanceTo(this.pos) / F.BLAST_REACH) ** 1.5);
+      else {
+        // Only the landing of the bike it follows.
+        frameAt(track, s, f);
+        surfacePoint(track, f, th, h, P, N);
+        if (Math.hypot(P[0] - e.at.x, P[1] - e.at.y, P[2] - e.at.z) < 3) this.land(e.power);
+      }
+    }
+    events = 0;
+    this.clock += dt;
+    this.quake *= Math.exp(-dt * F.FADE);
+    this.kick += dt;
+    // The dip is a soft spring, stepped finely enough to stay calm at any frame rate.
+    for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 1 / 120) {
+      const d = Math.min(left, 1 / 120);
+      this.sink += (-F.DIP_RATE * F.DIP_RATE * this.dip - 2 * F.DIP_DAMP * F.DIP_RATE * this.sink) * d;
+      this.dip += this.sink * d;
+    }
+    if (dt > 0) {
+      const across = this.was === null ? 0 : (th - this.was) / dt, want = Math.max(-F.ROLL_MAX, Math.min(F.ROLL_MAX, across * F.ROLL));
+      this.roll += (want - this.roll) * (1 - Math.exp(-dt * F.ROLL_RATE));
+      this.was = th;
+    }
+    const k = this.kick / 0.13;
+    this.lens(k > 8 ? 1 : 1 - F.BOOST_ZOOM * k * Math.exp(1 - k));
+  }
+  jar(angle) { this.quake = Math.min(F.MAX, Math.max(this.quake, angle)); }
+  land(hard) { this.sink = Math.max(this.sink, F.DIP * hard * F.DIP_RATE * 2.2); }
 
   // Hold still and watch a point (used for a moment after a wreck), zooming in on it
   // when it is thrown a long way off.
@@ -236,7 +303,7 @@ export class ChaseCam {
     this.camera.updateProjectionMatrix();
   }
 
-  // A hard bounce jolts the view.
+  // A hard bounce jolts the view, by about this many meters.
   shake(amount) {
     this.jolt = Math.max(this.jolt || 0, amount);
   }

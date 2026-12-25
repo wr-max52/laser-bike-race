@@ -9,7 +9,8 @@
 //   rider    the cyborg on top (null when built without one)
 //   wheels   spin with speed (each has userData.spin = the axis it turns on)
 //   moving   other parts of the machine that move, for animateMachine
-//   flame    boost exhausts, one child per thruster
+//   flame    boost exhausts: one mesh for all the thrusters, which reads how to burn
+//            from its userData.jet (see jet.js)
 // The machine and the rider are separate groups under `lean`, so a crash can throw
 // them apart. Nothing in the rider is needed by the machine: seat, bars and pegs
 // all belong to the bike.
@@ -24,8 +25,9 @@
 // bike/motion.js what a bike is doing, for the two animation hooks.
 import * as THREE from 'three';
 import { COLORS } from '../config.js';
-import { makeKit, makeMats, weld, additive } from './bike/kit.js';
+import { makeKit, makeMats, weld } from './bike/kit.js';
 import { disposeMaterial } from './materials.js';
+import { makeJet } from './jet.js';
 import { DESIGNS } from './bike/machines.js';
 import { makeRider } from './bike/riders.js';
 
@@ -66,20 +68,9 @@ export function makeBike(hex, { rider: withRider = true, loose = false } = {}) {
     weld(rider, mats);
   }
 
-  // Boost exhaust: a hot core inside a colored plume, one per thruster.
+  // The exhausts, in the bike's color. Every thruster is in the one mesh.
   const flame = new THREE.Group();
-  const scale = exhausts.length > 1 ? 0.75 : 1;
-  for (const [x, y, z] of exhausts) {
-    const f = new THREE.Group();
-    const plume = new THREE.Mesh(new THREE.ConeGeometry(0.22 * scale, 1.6, 6), additive(k.color, 0.5));
-    const core = new THREE.Mesh(new THREE.ConeGeometry(0.09 * scale, 1.0, 6), additive('#ffffff', 0.7));
-    for (const c of [plume, core]) c.rotation.x = Math.PI / 2;
-    plume.position.z = 0.8;
-    core.position.z = 0.5;
-    f.add(plume, core);
-    f.position.set(x, y, z);
-    flame.add(f);
-  }
+  flame.add(makeJet(exhausts, k.color, exhausts.length > 1 ? 0.8 : 1));
   machine.add(flame);
 
   return { root, lean, machine, rider, wheels, moving, flame, color: k.color, hover, design, mats };

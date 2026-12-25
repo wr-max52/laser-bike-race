@@ -554,54 +554,88 @@ export const FX = {
     BLAST_GONE: 1.8,       // seconds the bike stays gone after a wreck effect plays
   },
   PICKUP: {
-    SIZE: 1.15,            // scale of the model; the unit models are about 2 m tall
-    HOVER: 2.0,            // meters above the deck
-    BOB: 0.22,             // meters it floats up and down
+    SIZE: 1.08,            // scale of the model; the unit models are about 2.2 m tall
+    ORB: 1.42,             // radius of the glass round it, before SIZE
+    HOVER: 2.15,           // meters above the deck
+    HOVER_LIP: 1.3,        // a floating one hangs this far in from the wall's own line
+    BOB: 0.16,             // meters it floats up and down
     BOB_SPEED: 2.4,
-    SPIN: 2.4,             // radians per second, for models that turn
-    ROCK: 0.6,             // radians each way, for models that face the rider and rock
+    ROCK: 0.42,            // it faces the rider, rocking this far each way, radians,
     ROCK_SPEED: 1.9,
-    PULSE: 0.07,           // how much the model swells with each pulse
+    TWIRL_EVERY: 2.6,      // and spins half way round this often, seconds
+    TWIRL_TIME: 0.55,      // taking this long
+    HOLDER_SPIN: 0.9,      // the claws under it turn by themselves, radians per second
+    PULSE: 0.05,           // how much the model swells with each pulse
     PULSE_SPEED: 5.5,
     GLOW_PULSE: 0.22,      // how much the beam and deck glow breathe
+    ARRIVE: 0.6,           // seconds a new one takes to pop into place
+    ARRIVE_GLOW: 2.5,      // and how much brighter its light is as it does
     BEAM_HEIGHT: 17,       // meters; well above a bike
-    BEAM_WIDTH: 0.9,
-    BEAM_GLOW: 0.65,
-    DECK_GLOW: 3.6,        // radius of the pool of light on the deck
-    DECK_GLOW_STRENGTH: 0.6,
+    BEAM_WIDTH: 0.8,
+    BEAM_GLOW: 0.5,
+    DECK_GLOW: 3.8,        // radius of the pool of light on the deck
+    DECK_GLOW_STRENGTH: 0.5,
     DECK_RING: 1.9,        // radius of the bright ring drawn on the deck under it
     FAR_FROM: 45,          // beyond this many meters a pickup is drawn larger, so its shape still reads
     FAR_MAX: 2.8,          // at most this many times larger
     FAR_GLOW: 0.35,        // how much of that growth the beam and deck glow share
+    FAR_RISE: 1.1,         // meters it is lifted for each time larger, to keep it clear of the deck
+    FINE_WITHIN: 48,       // nearer than this it is drawn in full detail
+    GLASS_GONE: [26, 60],  // its glass fades between these distances, leaving the bare shape
+    BEHIND: 12,            // one this far behind the camera is not drawn
   },
   BURST: {
-    TIME: 0.38,            // seconds the pickup flash and ring last
-    FLASH_SIZE: 5.5,
+    TIME: 0.42,            // seconds the pickup flash and ring last
+    FLASH_SIZE: 5,
     FLASH_STRENGTH: 0.45,
-    RING_SIZE: 5.5,
+    RING_SIZE: 4,
+    GLASS_TIME: 0.36,      // seconds the pickup's glass takes to fly apart
     SHARDS: 44,            // most shards one bike can throw at once
-    SHARD_SIZE: 0.3,
-    SHARD_TIME: 0.55,
+    SHARD_SIZE: 0.14,
+    SHARD_TIME: 0.6,
+    SHARD_SPIN: 14,        // radians per second they tumble, at most
   },
   BOOST: {
     FADE: 0.18,            // seconds the flame takes to light and die
     FLAME_LENGTH: 3.8,     // kept short so it never reaches the chase camera
-    FLAME_WIDTH: 1.1,
-    FLAME_GLOW: 0.75,
-    RING_START: 0.3,       // shock rings leave the tail this wide (radius, meters)
-    RING_END: 1.3,         // and grow to this
+    FLAME_WIDTH: 1.0,
+    FLAME_GLOW: 0.85,
+    POOL: 0.7,             // light the flame throws on the deck
+    RING_START: 0.42,      // shock rings leave the tail this wide (radius, meters)
+    RING_END: 0.95,         // and grow to this
     RING_GLOW: 0.9,
+    RING_RATE: 2.1,        // how many times a second each one runs
     FLICKER: 0.3,
-    STREAKS: 10,
-    STREAK_LENGTH: 22,
-    STREAK_WIDTH: 0.07,
-    STREAK_SPEED: 3.2,     // how fast the streaks rush past
+    STREAKS: 14,
+    STREAK_LENGTH: 24,
+    STREAK_WIDTH: 0.04,
+    STREAK_GLOW: 1.2,
+    STREAK_SPEED: 2.4,     // how many times a second a streak rushes past
     CAM_BACK: 1.5,         // the chase camera drops back this far while boosting
     CAM_UP: 0.3,
     CAM_RATE: 4,
     TIER_LENGTH: 0.16,     // each tier past the first makes the flame this much longer
     TIER_WIDTH: 0.22,      // and this much wider
     TIER_FOV: 3,           // and widens the view by this many degrees more
+  },
+  // The forward shot: the bolt, where it lands, and the cage on a slowed rider.
+  SHOT: {
+    HEIGHT: 1.0,           // meters above the deck it flies
+    SPIN: 9,               // radians per second it turns about its nose
+    GLARE: 2.6,            // size of the light round it
+    FLAME: 5,              // meters of flame behind it
+    WAKE: 0.24,            // half the width of the ribbon it leaves
+    WAKE_POINTS: 14,       // the ribbon is this many frames long
+    CAGE: 1.75,            // radius of the hoops on a slowed rider
+    CUFF_SPIN: 2.6,        // radians per second they turn
+  },
+  // Pickups that hang above a lip: the light that leads up to them.
+  FLOAT: {
+    BEAM_GLOW: 0.6,
+    BEAM_OVER: 13,         // the beam goes on this far above the pickup
+    RUNWAY: 4,             // the climbing arrows start this many meters down the wall
+    CLIMBERS: 4,
+    CLIMB: 0.55,           // how many times a second an arrow makes the climb
   },
   // The slipstream arcs: energy jumping between a bike and the wall it is riding. They
   // start as one faint arc the moment the bike is in range, and thicken as the gain builds.
@@ -632,14 +666,14 @@ export const FX = {
     { color: '#ff4df0', hot: '#ffe2fb' },
   ],
   SHIELD: {
-    RADIUS: 1.9,
+    RADIUS: 1.85,
     STRETCH: 1.2,          // longer front to back, to fit a bike
     HEIGHT: 0.85,          // the bubble's center above the deck
     POP: 0.3,              // seconds to swell into place
-    GLOW: 0.7,
-    SHATTER_TIME: 0.24,    // the bubble blows outward this fast when it saves the rider
-    SHATTER_SPEED: 12,     // how fast the shards fly
-    SHATTER_SHARDS: 1.7,   // how much larger they are than pickup sparks
+    GLOW: 1.15,
+    SHATTER_TIME: 0.55,    // seconds its tiles take to fly apart when it saves the rider
+    SHATTER_SPEED: 12,     // how fast the splinters fly
+    SHATTER_SHARDS: 1.3,   // how much larger they are than a pickup's
     SHATTER_FLASH: 1.25,   // and how much larger the flash and ring
     GRACE_FLICKER: 28,     // flicker rate while the rider is still protected after a save
     LAYER_SIZE: 0.07,      // each layer past the first swells the bubble this much

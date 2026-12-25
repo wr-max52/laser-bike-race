@@ -11,7 +11,7 @@ import { TRAIL, FX, LOOK, TRACK } from '../config.js';
 import { frameAt, newFrame, surfacePoint } from '../sim/track.js';
 import { GLOW_BLEND, fogUniforms, cloud, sendRange } from './particles.js';
 
-const W = FX.WALL, MAX = 8;       // most bikes in a race
+const W = FX.WALL, STYLES = W.STYLES, num = (x) => x.toFixed(4), MAX = 8;       // most bikes in a race
 const SLOTS = 176;                // stretches kept per bike: the longest wall life, 20 points a second, and some over
 const POINT = 12, FLOATS = POINT * 2;
 export const STYLE_NUMBER = { standard: 0, pulse: 1, ember: 2, prism: 3 };
@@ -87,7 +87,7 @@ const VERT = `
     vAt = vec4(position.y, position.z, s, aPart);
     vec3 c = uColor[who];
     if (bike.z > 2.5) {
-      vec3 h = abs(fract(s * 0.011 + uClock * 0.22 + position.z * 0.10 + vec3(0.0, 0.6667, 0.3333)) * 6.0 - 3.0) - 1.0;
+      vec3 h = abs(fract(s * ${num(STYLES.PRISM.WAVE)} + uClock * ${num(STYLES.PRISM.RATE)} + position.z * 0.10 + vec3(0.0, 0.6667, 0.3333)) * 6.0 - 3.0) - 1.0;
       c = clamp(h, 0.0, 1.0);
       c = c * c * 0.92 + 0.08;
     }
@@ -108,10 +108,10 @@ const FRAG = `
     float solid = 0.0, beat = 1.0;
     if (vStyle > 0.5 && vStyle < 1.5) {
       // Pulse: bands with a sharp bright front race along it toward the bike.
-      float p = fract((s * 0.42 - uClock * 11.0) * 0.15915);
+      float p = fract((s * ${num(STYLES.PULSE.WAVE)} - uClock * ${num(STYLES.PULSE.RATE)}) * 0.15915);
       p = p * p * p * smoothstep(1.0, 0.94, p);
       beat = 0.62 + 2.0 * p;
-      c = mix(c, vec3(1.0), p * 0.45);
+      c = mix(c, vec3(1.0), p * ${num(STYLES.PULSE.WHITE)});
     }
     if (vAt.w > 1.5) sum = mix(c, vec3(1.0), 0.6 - 0.45 * abs(vAt.x)) * (1.35 - 0.6 * abs(vAt.x));
     else if (vAt.w > 0.5) {
@@ -148,7 +148,7 @@ const FRAG = `
   }`;
 
 // Fire is fire, whatever the bike's color.
-const EMBER = '#ff4d06';
+const EMBER = STYLES.EMBER;
 const colorOf = (b) => new THREE.Color(!b ? '#ffffff' : b.style === 'ember' ? EMBER : b.color);
 
 const fr = newFrame(), P = [0, 0, 0], N = [0, 0, 0];

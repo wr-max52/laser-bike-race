@@ -2,12 +2,12 @@
 // slowly rotating, so you can see each color's machine before you bet on it.
 import * as THREE from 'three';
 import { makeBike, disposeBike, spinWheels, animateMachine, animateRider, newMotion } from './bike.js';
-import { deckTexture } from './textures.js';
 import { applyFinish, TRAIL_STYLES } from './looks.js';
 import { Blasts } from './blast.js';
 import { Sparks } from './sparks.js';
 import { ShowWall } from './wallfx.js';
 import { studioEnvironment } from './lighting.js';
+import { Showroom } from './showroom.js';
 import { TONE_OF } from './finish.js';
 import { FX, LOOK } from '../config.js';
 
@@ -21,7 +21,6 @@ export class BikePreview {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(30, 2, 0.1, 60);
     this.camera.position.set(0, 1.7, 5.0);
-    this.camera.lookAt(0, 0.9, 0);
 
     // A photographer's studio: soft lights to reflect, one key light, and a rim light
     // from behind in the bike's own color.
@@ -29,7 +28,7 @@ export class BikePreview {
     this.scene.environment = studioEnvironment(this.renderer).texture;
     const S = LOOK.STUDIO;
     this.scene.environmentIntensity = S.REFLECT;
-    const key = new THREE.DirectionalLight('#ffffff', S.KEY * Math.PI);
+    const key = this.key = new THREE.DirectionalLight('#ffffff', S.KEY * Math.PI);
     key.position.set(3, 6, 5);
     this.rim = new THREE.DirectionalLight('#ffffff', S.RIM * Math.PI);
     this.rim.position.set(-4, 3, -5);
@@ -37,22 +36,8 @@ export class BikePreview {
 
     this.turn = new THREE.Group();
     this.scene.add(this.turn);
-    const top = deckTexture().clone();
-    top.repeat.set(2, 2);
-    top.needsUpdate = true;
-    const pad = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.6, 1.72, 0.12, 64),
-      [new THREE.MeshBasicMaterial({ color: '#150d3a' }), new THREE.MeshBasicMaterial({ map: top, color: '#b9c2ff' }), new THREE.MeshBasicMaterial({ color: '#05030f' })],
-    );
-    pad.position.y = -0.06;
-    this.turn.add(pad);
-    this.ringMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
-    for (const [r, t] of [[1.64, 0.03], [1.3, 0.012]]) {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(r, t, 4, 96), this.ringMat);
-      ring.rotation.x = Math.PI / 2;
-      ring.position.y = 0.01;
-      this.turn.add(ring);
-    }
+    this.room = new Showroom();
+    this.scene.add(this.room.group);
     this.model = null;
     this.motion = Object.assign(newMotion(), { phase: 'garage' });
     this.w = this.h = 0;
@@ -106,7 +91,7 @@ export class BikePreview {
     this.model.flame.visible = false;
     this.turn.add(this.model.root);
     this.base.set(hex);
-    this.ringMat.color.set(hex);
+    this.room.color.set(hex);
     this.rim.color.set(hex);
     this.canvas.style.setProperty('--glow', hex);
   }
@@ -118,18 +103,23 @@ export class BikePreview {
       this.w = w; this.h = h;
       this.renderer.setSize(w, h, false);
       this.camera.aspect = w / h;
-      // Pull back on narrow bays so the whole bike stays in frame.
-      this.camera.position.z = FX.PREVIEW.CAMERA * Math.max(1, 1.6 / this.camera.aspect);
       this.camera.updateProjectionMatrix();
+      this.back = 0;
     }
     const W0 = FX.PREVIEW;
+    // Pull back on narrow bays so the whole bike stays in frame, and a little more in the
+    // shop, where the wall behind it has to fit too.
+    const back = W0.CAMERA * Math.max(1, (this.posed ? 1.6 : 1.36) / this.camera.aspect);
+    this.back = this.back ? this.back + (back - this.back) * (1 - Math.exp(-dt * 5)) : back;
+    this.camera.position.z = this.back;
+    this.camera.lookAt(0, W0.AIM, 0);
     if (this.posed) {
       // Ease round to the nearest side-on view, then sway a little.
       const want = W0.POSE_ANGLE + Math.sin(time * 0.6) * W0.POSE_SWAY;
       let d = (want - this.angle) % (Math.PI * 2);
       if (d > Math.PI) d -= Math.PI * 2; else if (d < -Math.PI) d += Math.PI * 2;
       this.angle += d * (1 - Math.exp(-dt * 5));
-    } else this.angle += dt * 0.6;
+    } else this.angle += dt * LOOK.STUDIO.TURN;
     this.turn.rotation.y = this.angle;
     this.turn.position.x += ((this.posed ? W0.POSE_SHIFT : 0) - this.turn.position.x) * (1 - Math.exp(-dt * 5));
     spinWheels(this.model, dt * 5);
@@ -156,6 +146,23 @@ export class BikePreview {
     }
     this.sparks.update(dt);
     this.blasts.update(dt);
-    this.renderer.render(this.scene, this.camera);
+    this.draw();
+  }
+
+  // Twice: first everything on the floor upside down under it, for its reflection, then the
+  // room, whose polished floor lets that show through, and the bike itself.
+  draw() {
+    const { renderer: r, scene, camera, turn, key, rim, room } = this, lamps = [key, rim];
+    room.place(turn.position.x, this.angle, this.model.root.visible ? 1 : 0);
+    const flip = (up) => { turn.scale.y = up; for (const l of lamps) l.position.y = Math.abs(l.position.y) * up; };
+    r.autoClear = false;
+    r.clear();
+    room.group.visible = false;
+    flip(-1);
+    r.render(scene, camera);
+    room.group.visible = true;
+    flip(1);
+    r.clearDepth();
+    r.render(scene, camera);
   }
 }

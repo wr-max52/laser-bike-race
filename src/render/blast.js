@@ -90,9 +90,9 @@ export class Blasts {
       p.life = between(B.SPARK_LIFE) * (st.glitter ? 1.2 : 1);
       p.fall = st.glitter ? 5 : st.rays ? 4 : B.FALL; p.drag = st.glitter ? 2.2 : st.rays ? 2.4 : 0.9;
       p.tail = B.SPARK_TAIL * (st.rays ? 3 : st.glitter ? 2.4 : 1);
-      p.r0 = (0.045 + 0.05 * Math.random()) * (0.5 + 0.5 * S) * (st.rays ? 1.3 : 1); p.r1 = p.r0 * 0.5;
+      p.r0 = (0.045 + 0.05 * Math.random()) * (0.5 + 0.5 * S) * (st.rays ? 1.3 : st.glitter ? 1.8 : 1); p.r1 = p.r0 * 0.5;
       const own = look === 'shell' ? color : palette ? pick(palette) : i % 5 === 0 ? color : pick(WARM);
-      soft.put(Particles.paint(p, c.copy(own).lerp(WHITE, 0.25), 2.6, own, 1.1));
+      soft.put(Particles.paint(p, c.copy(own).lerp(WHITE, 0.25), st.glitter ? 3.4 : 2.6, own, 1.1));
     }
     // Torn pieces of the bike, tumbling: dark metal, some with the bike's paint on.
     for (let i = 0; i < st.debris; i++) {

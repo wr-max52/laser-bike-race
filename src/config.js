@@ -513,8 +513,12 @@ export const LOOK = {
   // The garage turntable's light (`studioEnvironment` in src/render/lighting.js).
   STUDIO: {
     REFLECT: 1.1,          // how strongly the soft lights show in the bike
-    KEY: 0.7,              // the lamp in front
+    KEY: 1.0,              // the lamp in front
     RIM: 0.8,              // the one behind, in the bike's color
+    TURN: 0.4,             // how fast the bike turns, radians per second
+    MIRROR: 0.4,           // how clearly the floor mirrors it, seen from standing height
+    WALL: 7,               // the back wall, meters behind the bike
+    PAD: 1.75,             // the ring of light set in the floor round it, meters
   },
   // How a machine moves on its springs (animateMachine in src/render/bike/machines.js).
   // Distances are meters at the axles, angles radians.
@@ -602,9 +606,12 @@ export const FX = {
   // The laser walls' look (src/render/wallfx.js). Their height and life are in TRAIL.
   WALL: {
     GAIN: 1,               // brightness of the whole wall, on top of LOOK.NEON.WALL
-    SOLID: 0.34,           // how much of what is behind it the sheet hides, so it reads against a bright sky too
+    SOLID: 0.42,           // how much of what is behind it the sheet hides, so it reads against a bright sky too
     EDGE: 0.028,           // the white-hot top edge: its thickness, as a share of the wall's height and in meters seen from above
     EDGE_ON: [7, 11],      // nearer the camera than this, a wall seen edge on fades out
+    // The wall styles' numbers, for the wall itself (wallfx.js) and what goes with it (looks.js):
+    // waves a meter along the wall, how fast they run (radians or cycles a second), how white.
+    STYLES: { PULSE: { WAVE: 0.42, RATE: 11, WHITE: 0.45 }, PRISM: { WAVE: 0.011, RATE: 0.22 }, EMBER: '#ff4d06' },
     SPILL: 0.95,           // meters of deck to each side that the wall lights up
     SPILL_GAIN: 0.42,      // and how brightly, right beside it
   },
@@ -676,6 +683,7 @@ export const FX = {
   // The garage and shop turntable.
   PREVIEW: {
     CAMERA: 6.2,           // how far back the camera sits
+    AIM: 0.8,              // and the height it looks at, meters
     WALL_FROM: 1.0,        // meters behind the bike's middle where its wall starts
     WALL_LENGTH: 3.2,      // meters of wall drawn behind the bike
     WALL_SCALE: 0.8,       // the wall's height against a real one, so it fits the picture
@@ -686,7 +694,7 @@ export const FX = {
     POSE_ANGLE: -2.1,      // in the shop the bike stands at this angle: side on, nose toward you
     POSE_SWAY: 0.22,       // and sways this far each way, radians
     POSE_SHIFT: 0.25,      // and stands this far right of centre, so the wall behind it fits
-    BLAST_SCALE: 0.14,     // a wreck effect's size on the pad against the real thing
+    BLAST_SCALE: 0.2,      // a wreck effect's size on the pad against the real thing
     BLAST_GONE: 1.8,       // seconds the bike stays gone after a wreck effect plays
   },
   PICKUP: {

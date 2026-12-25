@@ -2,8 +2,9 @@
 // Each table is keyed by the `look` name on an item in SHOP (src/config.js).
 import * as THREE from 'three';
 import { setSurface } from './bike.js';
+import { FX } from '../config.js';
 
-const tmp = new THREE.Color();
+const tmp = new THREE.Color(), { PULSE, PRISM } = FX.WALL.STYLES;
 
 // Wall styles. Each is given the bike's color, the distance along the track, the race
 // clock and whether this is the wall's top edge, and writes the color to use into
@@ -11,13 +12,13 @@ const tmp = new THREE.Color();
 // (and to hit) as a standard one.
 // A style marked `pure` keeps its own color along the top edge, where other walls get
 // a little white mixed in.
-// The wall itself is drawn by the graphics card (wallfx.js), which has its own version of each of
-// these: change one and change the other. These color what goes with a wall: hops and sparks.
+// The wall itself is drawn by the graphics card (wallfx.js), from the same numbers
+// (FX.WALL.STYLES). These color what goes with a wall: hops and sparks.
 export const TRAIL_STYLES = {
   standard: null,
   pulse(out, c, s, t) {
-    const band = Math.max(0, Math.sin(s * 0.42 - t * 11)) ** 3;
-    out.copy(c).multiplyScalar(0.6 + 1.1 * band).lerp(tmp.set('#ffffff'), band * 0.45);
+    const band = Math.max(0, Math.sin(s * PULSE.WAVE - t * PULSE.RATE)) ** 3;
+    out.copy(c).multiplyScalar(0.6 + 1.1 * band).lerp(tmp.set('#ffffff'), band * PULSE.WHITE);
   },
   // Fire, whatever the bike's color: deep red at the foot, orange in the body and a
   // yellow-orange top edge, with tongues of flame that lick along it and flicker.
@@ -30,7 +31,7 @@ export const TRAIL_STYLES = {
     else out.setRGB(1, 0.1 + 0.3 * tongue, 0.01, THREE.SRGBColorSpace).multiplyScalar((2.4 + 1.6 * tongue) * flick);
   },
   prism(out, c, s, t, top) {
-    out.setHSL((s * 0.011 + t * 0.22) % 1, 1, top ? 0.62 : 0.5);
+    out.setHSL((s * PRISM.WAVE + t * PRISM.RATE) % 1, 1, top ? 0.62 : 0.5);
   },
 };
 

@@ -362,7 +362,16 @@ function pickColor(i) {
 // ---------- Track picker ----------
 // A small picture of each circuit, rendered once from the real scene: the same stretch
 // of the same track, a few bikes on it, a roadblock ahead.
-const THUMBS_KEY = 'lbr.thumbs.5';
+// Stand beside the track, `back` meters short of `s`, looking at the road `ahead` of it.
+function standBy(track, s, back, up, side, ahead) {
+  const a = frameAt(track, s - back, newFrame()), b = frameAt(track, s + ahead, newFrame());
+  camera.position.set(...a.p.map((v, i) => v + a.u[i] * up + a.r[i] * side));
+  camera.up.set(...a.u);
+  camera.lookAt(...b.p);
+  world.update(camera, 0);
+  rig.update();
+}
+const THUMBS_KEY = 'lbr.thumbs.6';
 let thumbs = null;
 try { thumbs = JSON.parse(localStorage.getItem(THUMBS_KEY)); } catch { /* no saved pictures */ }
 if (!thumbs || THEMES.some((t) => !thumbs[t.id])) thumbs = null;
@@ -389,10 +398,7 @@ function shootThumbs() {
     world.build(demo, { from: at - 40, to: at + 520 });
     actors.build(demo);
     actors.update(demo, 0, 0);
-    chase.ready = false;
-    chase.target(demo.track, at, 0.12, 0, 0, { back: 7, height: 3.4, ahead: 30 });
-    world.update(camera, 0);
-    rig.update();
+    standBy(demo.track, at, 40, 9, 24, 60); // off to one side, where the sky and the scenery show
     composer.render(0);
     ctx.drawImage(renderer.domElement, 0, 0, W, H);
     thumbs[t.id] = shot.toDataURL('image/jpeg', 0.86);
@@ -667,12 +673,7 @@ if (import.meta.env.DEV) { window.__race = () => race; window.__world = () => wo
   // A still of the track from off the bike: stand `back` meters before s, `up` above the
   // pipe's axis and `side` to the right of it, and look at the axis `ahead` meters on.
   window.__look = (s, back, up, side, ahead) => {
-    const a = frameAt(race.track, s - back, newFrame()), b = frameAt(race.track, s + ahead, newFrame());
-    camera.position.set(...a.p.map((v, i) => v + a.u[i] * up + a.r[i] * side));
-    camera.up.set(...a.u);
-    camera.lookAt(...b.p);
-    world.update(camera, 0);
-    rig.update();
+    standBy(race.track, s, back, up, side, ahead);
     composer.render(0);
     return renderer.domElement.toDataURL('image/png');
   };
@@ -1180,7 +1181,7 @@ function play(dt, now) {
     chase.filmShot(race.track, race.R, view.get(fb.id), fb.v, filmT, dt);
     filmT += dt;
   } else if (fb) {
-    const fv = view.get(fb.id);
+    const fv = view.get(fb.id) || fb; // (a race behind the menu that began this very frame has no entry yet)
     chase.target(race.track, fv.s, fv.th, fv.h, dt);
   }
 

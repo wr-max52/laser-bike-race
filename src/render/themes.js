@@ -158,7 +158,7 @@ export const THEMES = [
   {
     id: 'city', name: 'NEON DISTRICT', tag: 'Midnight skyline', accent: '#ffe600',
     bg: '#070816', fog: ['#2a1c34', 130, 460],
-    light: { sun: [-0.5, 0.6, -0.8], sunColor: '#b4c8ff', sunPower: 0.85, sky: '#6a78c0', ground: '#b87440', ambient: 0.45, fillColor: '#f6f6ff', fillPower: 0.72, horizon: ['#ffa040', 1.1], reflect: 1.1, exposure: 1 },
+    light: { sun: [-0.5, 0.6, -0.8], sunColor: '#b4c8ff', sunPower: 0.85, sky: '#6a78c0', ground: '#b87440', ambient: 0.45, fillColor: '#f6f6ff', fillPower: 0.72, horizon: ['#ffc080', 0.6], reflect: 0.95, exposure: 1 },
     deck: 'asphalt', deckTile: [4, 14], deckSkin: { blur: 0.2 }, pipe: ['#a4a8b8', '#b4aa9a'],
     build: { body: '#5a6072', body2: '#757c90', dark: '#1d2029', dark2: '#363b49', trim: '#b4bccd', accent: '#e8b41e', lamp: '#ffd98a', kerb: ['#f4f4f0', '#d5202c'], check: ['#f6f6f6', '#14151c'], hazard: ['#ffc21e', '#17181e'] },
     hullTint: '#c8ccdc', gateTint: '#ffffff',
@@ -194,7 +194,7 @@ export const THEMES = [
   {
     id: 'forge', name: 'MAGMA FORGE', tag: 'Basalt run', accent: '#ff5a14',
     bg: '#0a0303', fog: ['#2a0a06', 120, 400],
-    light: { sun: [0.35, -0.45, -0.8], sunColor: '#ff8a50', sunPower: 1.4, sky: '#6a5058', ground: '#e05a20', ambient: 0.45, fillColor: '#fff2ec', fillPower: 0.72, horizon: ['#ff4a10', 0.7], reflect: 0.8, exposure: 1 },
+    light: { sun: [0.35, -0.45, -0.8], sunColor: '#ffbe98', sunPower: 1.15, sky: '#6a5058', ground: '#e05a20', ambient: 0.45, fillColor: '#fff2ec', fillPower: 0.72, horizon: ['#ff7a40', 0.35], reflect: 0.7, exposure: 1 },
     deck: 'basalt', deckTile: [4, 14], deckSkin: { gloss: 0.55 }, pipe: ['#a8a0a0', '#b0968c'],
     build: { body: '#4c5462', body2: '#667080', dark: '#171a20', dark2: '#2c323c', trim: '#b4c0ce', accent: '#e8541a', lamp: '#ffb45a', kerb: ['#f4f6f8', '#b8260e'], check: ['#fff1e0', '#1c1210'], hazard: ['#ffb82a', '#1e1412'], metal: 0.3 },
     hullTint: '#ffd0b8', gateTint: '#ffffff',

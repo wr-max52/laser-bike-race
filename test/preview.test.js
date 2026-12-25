@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { SHOP } from '../src/config.js';
+import { FX, SHOP } from '../src/config.js';
 import { TRAIL_STYLES, FINISHES, WRECK_STYLES } from '../src/render/looks.js';
 
 const tables = { trail: TRAIL_STYLES, finish: FINISHES, wreck: WRECK_STYLES };
@@ -14,6 +14,14 @@ test('every item in the shop has a look the preview can draw', () => {
     // The free item of each kind is the plain look, which needs no style of its own.
     assert.ok(it.price === 0 || table[it.look], `${it.id}: no ${it.kind} style called ${it.look}`);
   }
+});
+
+test('the wall shader knows every wall style, and draws it from the same numbers', async () => {
+  const { STYLE_NUMBER, Walls } = await import('../src/render/wallfx.js');
+  assert.deepEqual(Object.keys(STYLE_NUMBER).sort(), Object.keys(TRAIL_STYLES).sort());
+  const { mesh } = new Walls(new THREE.Group(), [{ color: '#ffffff', style: 'standard' }]);
+  const glsl = mesh.material.vertexShader + mesh.material.fragmentShader, { PULSE, PRISM } = FX.WALL.STYLES;
+  for (const n of [PULSE.WAVE, PULSE.RATE, PULSE.WHITE, PRISM.WAVE, PRISM.RATE]) assert.ok(glsl.includes(n.toFixed(4)), `${n} is in the shader`);
 });
 
 test('every wall style gives a color bright enough to see, all along the wall', () => {

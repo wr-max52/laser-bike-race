@@ -102,8 +102,11 @@ function photograph(pmrem, sky, bg, l) {
   add(new THREE.CircleGeometry(700 * Math.tan(LOOK.ENV.SUN_SIZE), 24), sunColor, LOOK.ENV.SUN_GAIN * sunPower).position.copy(dir).multiplyScalar(700);
   extras[0].lookAt(0, 0, 0);
   if (horizon) {
-    const tall = 700 * LOOK.ENV.HORIZON;
-    add(new THREE.CylinderGeometry(700, 700, tall, 32, 1, true), horizon[0], horizon[1]);
+    // Brightest at the horizon and gone at its edges, or chrome would show it as a stripe.
+    const tall = 700 * LOOK.ENV.HORIZON * 2, band = new THREE.CylinderGeometry(700, 700, tall, 32, 6, true), y = band.attributes.position;
+    const fade = Array.from({ length: y.count }, (_, i) => (1 - Math.abs(y.getY(i)) / (tall / 2)) ** 1.5);
+    band.setAttribute('color', new THREE.Float32BufferAttribute(fade.flatMap((v) => [v, v, v]), 3));
+    add(band, horizon[0], horizon[1] * 1.25).material.vertexColors = true;
   }
   // And a soft light high up on either side, as over a car in a showroom, so that metal has
   // edges of light to show its shape with. Seen only in reflections.

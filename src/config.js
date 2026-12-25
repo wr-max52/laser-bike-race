@@ -418,7 +418,7 @@ export const SLIP = {
 // The neon glow: how strongly bright things spill light past their own edges. The slider
 // in settings scales it, 0 (no glow) to 1 (STRENGTH in full). The colors stay the same.
 export const GLOW = {
-  STRENGTH: 0.32,
+  STRENGTH: 0.27,
   DEFAULT: 0.75,           // where the slider starts
 };
 
@@ -436,7 +436,7 @@ export const LOOK = {
   BLOOM: {
     THRESHOLD: 0.85,       // how bright the brightest channel must be before it glows
     KNEE: 0.5,             // and over how much more it comes up to full
-    RADIUS: 0.35,          // 0 tight, 1 wide
+    RADIUS: 0.08,          // 0 tight, 1 wide: a wide one lays a mist of color over the dark parts
     SCALE: 0.5,            // worked out at this share of the picture's size (it is a blur)
     SCALE_PHONE: 0.5,
   },
@@ -452,7 +452,7 @@ export const LOOK = {
   ENV: {
     SUN_SIZE: 0.11,        // the sun put into the reflections: its radius, radians,
     SUN_GAIN: 3.5,         // and how much brighter than white it is
-    SOFTBOX: 1.6,          // the two soft lights overhead that only reflections see
+    SOFTBOX: 1.25,         // the two soft lights overhead that only reflections see
     HORIZON: 0.2,          // height of the band of light round the horizon, as a share of the way up
   },
   // Skies and roadside scenery (src/render/sky.js, roadside.js). What each circuit's sky

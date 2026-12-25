@@ -91,7 +91,7 @@ export const WRECK_STYLES = {
   glitch: { fire: 0, smoke: 0, sparks: 26, debris: 0, cubes: 84, blocks: 6, speed: 1, size: 1, rings: 1, flash: 0.7, palette: ['#00f0ff', '#ff2bd6', '#ffffff', '#39ff14'] },
   fireworks: { fire: 6, smoke: 5, sparks: 60, debris: 8, speed: 1.1, size: 0.8, rings: 1, flash: 0.9, shells: 5, heat: ['#ffdc8a', '#ff7c14', '#5a1206'], palette: ['#ff2a3a', '#ffe600', '#39ff14', '#00f0ff', '#a35cff', '#ffffff'] },
   // One of a firework's late bursts: one color.
-  shell: { fire: 0, smoke: 2, sparks: 58, debris: 0, speed: 0.8, size: 0.6, rings: 0, flash: 0.75, glitter: true },
+  shell: { fire: 0, smoke: 2, sparks: 58, debris: 0, speed: 0.8, size: 0.8, rings: 0, flash: 0.9, glitter: true },
   // Sparks and dust where a tumbling piece hits the deck.
   bump: { fire: 0, smoke: 3, sparks: 20, debris: 2, speed: 0.55, size: 0.45, rings: 0, flash: 0.18, scrape: true },
 };

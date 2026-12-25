@@ -58,7 +58,8 @@ const VERT = `
     float s = foot.w, age = max(0.0, uClock - up.w);
     // A wall fades in over the first few meters behind its bike, so the one right in front
     // of the chase camera doesn't fill the view, and out as it gets old.
-    float head = bike.y > 0.5 ? clamp((bike.x - s - 1.5) / 10.0, 0.0, 1.0) : 1.0;
+    // A wrecked bike's ends softly too.
+    float head = bike.y > 0.5 ? clamp((bike.x - s - 1.5) / 10.0, 0.0, 1.0) : clamp((bike.x - s) / 5.0, 0.0, 1.0);
     float left = pow(max(0.0, 1.0 - age / uLife), 0.6) * head;
     if (aPart > 1.5) left *= head * head; // seen from above, the edge starts behind the rider's back, not on it
     gl_Position = vec4(0.0, 0.0, 2.0, 1.0); vAt = vec4(0.0); vCol = vec4(0.0); vStyle = bike.z; vThin = 0.0;
@@ -297,7 +298,7 @@ export class ShowWall {
   paint(style, color, time) {
     const { walls, n } = this, u = walls.uniforms, d = walls.data;
     u.uClock.value = time;
-    u.uBike.value[0].set(0, 0, STYLE_NUMBER[style] || 0, 0);
+    u.uBike.value[0].set(1e6, 0, STYLE_NUMBER[style] || 0, 0);
     u.uColor.value[0].copy(style === 'ember' ? SHOW.set(EMBER) : color);
     for (let i = 0; i < n; i++) for (let end = 0; end < 2; end++) {
       const o = i * FLOATS + end * POINT, k = (i + end) / n;

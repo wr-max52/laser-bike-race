@@ -86,7 +86,7 @@ export class Blasts {
     for (let i = 0; i < st.sparks; i++) {
       const far = Math.random();
       p = this.piece(0.4 * S, (5 + 19 * far * (st.rays ? 0.6 + far : 1)) * st.speed, st.glitter ? 1 : 0.75, st.glitter ? 0 : 3 * st.speed);
-      if (st.glitter) { const w = 9 + 4 * Math.random(), l = Math.hypot(p.vx, p.vy, p.vz) || 1; p.vx *= w / l; p.vy *= w / l; p.vz *= w / l; p.height = -1; }
+      if (st.glitter) { const w = 11 + 6 * Math.random(), l = Math.hypot(p.vx, p.vy, p.vz) || 1; p.vx *= w / l; p.vy *= w / l; p.vz *= w / l; p.height = -1; }
       p.life = between(B.SPARK_LIFE) * (st.glitter ? 1.2 : 1);
       p.fall = st.glitter ? 5 : st.rays ? 4 : B.FALL; p.drag = st.glitter ? 2.2 : st.rays ? 2.4 : 0.9;
       p.tail = B.SPARK_TAIL * (st.rays ? 3 : st.glitter ? 2.4 : 1);
@@ -129,7 +129,9 @@ export class Blasts {
       v.randomDirection().multiplyScalar(4 + Math.random() * 3);
       const h = v.dot(up);
       const where = at.clone().add(v).addScaledVector(up, Math.abs(h) - h + 4.5);
-      this.pending.push({ at: where, color: palette[i % palette.length], quat: quat.clone(), wait: 0.08 + i * 0.1 }); // quick: you ride past it in half a second
+      // In a race you are on it in half a second, so they go off one after another up the road.
+      if (!this.own) where.addScaledVector(along, -(8 + i * 9));
+      this.pending.push({ at: where, color: palette[i % palette.length], quat: quat.clone(), wait: 0.06 + i * 0.13 });
     }
   }
 

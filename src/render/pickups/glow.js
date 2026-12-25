@@ -113,6 +113,8 @@ export function floatLight(h) {
 // frame (it rides toward -Z).
 export function boostLight() {
   const B = FX.BOOST, l = new Light(), y = 0.62, z0 = 1.0, L = B.REACH;
+  // The heat of the jets, seen from right behind, where they are only two small rounds.
+  l.flare(0.55, 0.55, 0.95, { hot: 0.8, hide: 0.2, base: [0, y, z0 + 0.35] });
   // The deck lit up under it.
   pool(l, 1.7, L * 0.75, B.POOL, { kind: GLOW, hot: 0.2, base: [0, 0, z0 + L * 0.35] }, 0.1);
   // Shock rings: each opens out and thins as it falls behind.

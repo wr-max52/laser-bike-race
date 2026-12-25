@@ -484,10 +484,18 @@ export const LOOK = {
   },
   // The riding surface and other large areas (`litMaterial`): cheap light, one reflection.
   DECK: {
-    GLOSS: 0.72,           // 0 dry, 1 a sheet of water
-    FACING: 0.1,          // share of the sky it mirrors looking straight down on it
+    GLOSS: 0.95,           // 0 dry, 1 a sheet of water
+    FACING: 0.14,         // share of the sky it mirrors looking straight down on it
     EDGE: 0.9,            // and looking along it
+    RELIEF: 0.9,           // how much bumps, joints and facets in the road bend its reflection
+    GLOW: 1.6,             // how bright lit seams and hot cracks in the road are
+    MIRRORED: 1.1,         // how bright the lip rails are, mirrored in the road
+    INSIDE: 0.12,          // how much light is left where the road mirrors the far wall, not the sky
+    SPILL: 0.4,            // light the lip rails throw on the road next to them
+    SPILL_GUIDE: 0.12,     // and the line down the middle
+    WEAR: { DRIFT: 0.07, LINE: 0.16 }, // slow changes of tone, and how dark the riders' line is
   },
+  SIGN: 1.5,               // how bright the boards over the track are
   // The garage turntable's light (`studioEnvironment` in src/render/lighting.js).
   STUDIO: {
     REFLECT: 1.1,          // how strongly the soft lights show in the bike

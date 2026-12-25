@@ -2,17 +2,21 @@
 // holo-signs overhead and roadblocks. Its paint, sky, roadside scenery and roadblock
 // shapes come from the current theme (see themes.js and scenery.js).
 import * as THREE from 'three';
-import { RACE, TRACK, FINISH, SPLIT } from '../config.js';
+import { RACE, TRACK, FINISH, SPLIT, LOOK } from '../config.js';
 import { frameAt, newFrame, surfacePoint, splitAt, splitShape, wallAngle } from '../sim/track.js';
-import { checkerTexture, signTexture } from './textures.js';
+import { signTexture } from './textures.js';
 import { COMMON_SIGNS } from './themes.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { buildSky, buildProps, roadblockParts, mergeParts } from './scenery.js';
-import { deck, litMaterial, neon, disposeMaterial } from './materials.js';
+import { buildSky, buildProps } from './scenery.js';
+import { neon, disposeMaterial } from './materials.js';
+import { roadMaterial, wear } from './decks.js';
+import { sweep, hoop, block, structure, hullMaterial } from './trackkit.js';
+import { roadblock, blockMaterial, BLOCK_SHEET } from './blocks.js';
 import { mulberry32 } from '../sim/rng.js';
 import { blockShift } from '../sim/race.js';
 
 const ACROSS = 40;
+const SHIFT = [0.25, 0.75, 0, 0.5]; // where each road tile across the pipe starts, in tiles
 const tmpF = newFrame();
 const tmpP = [0, 0, 0], tmpN = [0, 0, 0];
 
@@ -34,19 +38,23 @@ export function basisAt(track, s, th, h, outPos, outQuat) {
   return tmpN;
 }
 
-// One stretch of the pipe, from track sample i0 to i1.
+// One stretch of the pipe, from track sample i0 to i1. Besides the usual, each corner says
+// which way the road runs (`along`), how near it is to a lip (`lip`, 0 in the middle to 1)
+// and its angle round the pipe, which the road's material uses for its bumps and for the light the rails throw on it.
 // `tile` is how many deck tiles fit across the pipe and how many meters one runs.
 function pipeGeometry(track, tints, i0, i1, [across, along] = [8, 7]) {
   const { thMax } = track;
   const rows = i1 - i0 + 1;
-  // The middle column is doubled, one for each half, with no deck between the two:
-  // where the pipe is whole they sit on the same spot, and in a split they part.
-  const HALF = ACROSS / 2;
-  const stride = ACROSS + 2;
+  // Every column where one tile meets the next is doubled, with no deck between the two.
+  // Each tile across the pipe can then start at its own place along the road, so that
+  // their marks don't line up in rows; and the middle pair can part in a split.
+  const HALF = ACROSS / 2, WIDE = ACROSS / across;
+  const stride = ACROSS + across;
   const pos = new Float32Array(rows * stride * 3);
   const nor = new Float32Array(rows * stride * 3);
   const uv = new Float32Array(rows * stride * 2);
   const col = new Float32Array(rows * stride * 3);
+  const along3 = new Float32Array(rows * stride * 3), lip = new Float32Array(rows * stride * 2);
   const f = newFrame();
   const p = [0, 0, 0], nn = [0, 0, 0];
   const lo = new THREE.Color(tints[0]), hi = new THREE.Color(tints[1]), c = new THREE.Color();
@@ -54,8 +62,8 @@ function pipeGeometry(track, tints, i0, i1, [across, along] = [8, 7]) {
     const s = (i0 + i) * TRACK.STEP;
     frameAt(track, s, f);
     for (let jj = 0; jj < stride; jj++) {
-      const j = jj > HALF ? jj - 1 : jj;
-      const th = jj === HALF ? -1e-6 : jj === HALF + 1 ? 1e-6 : -thMax + (2 * thMax * j) / ACROSS;
+      const tile = Math.min(across - 1, Math.floor(jj / (WIDE + 1))), j = jj - tile;
+      const th = j === HALF ? (tile < across / 2 ? -1e-6 : 1e-6) : -thMax + (2 * thMax * j) / ACROSS;
       surfacePoint(track, f, th, 0, p, nn);
       const k = i * stride + jj;
       pos.set(p, k * 3);
@@ -63,8 +71,11 @@ function pipeGeometry(track, tints, i0, i1, [across, along] = [8, 7]) {
       // the other side of the same mesh, turns them round.
       nor[k * 3] = -nn[0]; nor[k * 3 + 1] = -nn[1]; nor[k * 3 + 2] = -nn[2];
       uv[k * 2] = (j / ACROSS) * across;
-      uv[k * 2 + 1] = s / along;
-      c.copy(lo).lerp(hi, Math.pow(Math.abs(th) / thMax, 1.5));
+      uv[k * 2 + 1] = s / along + SHIFT[tile % SHIFT.length];
+      along3.set(f.t, k * 3);
+      lip[k * 2] = Math.abs(th) / thMax;
+      lip[k * 2 + 1] = wallAngle(track, f.split, th);
+      c.copy(lo).lerp(hi, Math.pow(lip[k * 2], 1.5)).multiplyScalar(wear(s, th / thMax));
       col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
     }
   }
@@ -72,7 +83,7 @@ function pipeGeometry(track, tints, i0, i1, [across, along] = [8, 7]) {
   let q = 0;
   for (let i = 0; i < rows - 1; i++) {
     for (let j = 0; j < stride - 1; j++) {
-      if (j === HALF) continue;
+      if (j % (WIDE + 1) === WIDE) continue;
       const a = i * stride + j, b = a + 1, d = a + stride, e = d + 1;
       idx[q++] = a; idx[q++] = d; idx[q++] = b;
       idx[q++] = b; idx[q++] = d; idx[q++] = e;
@@ -83,30 +94,61 @@ function pipeGeometry(track, tints, i0, i1, [across, along] = [8, 7]) {
   g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('along', new THREE.BufferAttribute(along3, 3));
+  g.setAttribute('lip', new THREE.BufferAttribute(lip, 2));
   g.setIndex(new THREE.BufferAttribute(idx, 1));
   return g;
 }
 
-// A ribbon running along the track at a fixed angle, standing up from the surface.
-function railGeometry(track, th, height, lift, i0, i1) {
-  const rows = i1 - i0 + 1;
-  const pos = new Float32Array(rows * 2 * 3);
-  const f = newFrame();
-  const p = [0, 0, 0], nn = [0, 0, 0];
-  for (let i = 0; i < rows; i++) {
-    frameAt(track, (i0 + i) * TRACK.STEP, f);
-    surfacePoint(track, f, th, lift, p, nn);
-    const tall = typeof height === 'function' ? height(f.split) : height;
-    pos.set(p, i * 6);
-    pos.set([p[0] + nn[0] * tall, p[1] + nn[1] * tall, p[2] + nn[2] * tall], i * 6 + 3);
+// The places a rail along the track passes through, for `sweep`: at angle `th`, x points
+// off the edge of the deck and y into the pipe. `off` is 1 when "off the edge" is up the
+// wall (a lip) and -1 when it is toward the middle (the ridge of a split); `size` may
+// shrink the rail where the pipe is only starting to part.
+function edgeStations(track, th, i0, i1, off = 1, size = null) {
+  const f = newFrame(), p = [0, 0, 0], nn = [0, 0, 0], out = [];
+  const sg = (th >= 0 ? 1 : -1) * off;
+  for (let i = i0; i <= i1; i++) {
+    frameAt(track, i * TRACK.STEP, f);
+    surfacePoint(track, f, th, 0, p, nn);
+    const a = wallAngle(track, f.split, th), sn = Math.sin(a), c = Math.cos(a);
+    out.push({ o: [...p], x: f.u.map((u, k) => sg * (sn * u + c * f.r[k])), y: [...nn], u: i * TRACK.STEP, k: size ? size(f.split) : 1 });
   }
-  const idx = [];
-  for (let i = 0; i < rows - 1; i++) {
-    const a = i * 2;
-    idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
-  }
+  return out;
+}
+// How far the ridge between the two halves of a split has risen, 0 to 1.
+const risen = (k) => Math.min(1, k / SPLIT.MARGIN_BY);
+
+// The lip barrier, seen from its end: x off the deck, y into the pipe. A striped kerb, a
+// sloping face with the lit strip set in it, a rounded top, and armor down the outside.
+const LIP = [
+  { band: 'panel', pts: [[-0.5, -0.02], [-0.3, -0.62], [0.25, -0.86], [0.62, -0.6], [0.66, 0.05]] },
+  { band: 'trim', pts: [[0.66, 0.05], [0.6, 0.36], [0.4, 0.56], [0.1, 0.6]] },
+  { band: 'dark', pts: [[0.1, 0.6], [-0.18, 0.1]] },
+  { band: 'kerb', pts: [[-0.18, 0.1], [-0.3, 0.06], [-0.78, 0.035]] },
+];
+const LIP_LIGHT = [[0.065, 0.575], [-0.135, 0.21]], LIP_CAP = [[0.34, 0.6], [0.24, 0.615]];
+// The rail along the ridge of a split: slimmer, since the two stand back to back.
+const RIDGE = [
+  { band: 'dark', pts: [[0.1, -0.3], [0.1, 0.4]] },
+  { band: 'trim', pts: [[0.1, 0.4], [0.05, SPLIT.RAIL + 0.04], [-0.08, SPLIT.RAIL + 0.04]] },
+  { band: 'dark', pts: [[-0.08, SPLIT.RAIL + 0.04], [-0.3, 0.05]] },
+  { band: 'kerb', pts: [[-0.3, 0.05], [-0.58, 0.03]] },
+];
+const RIDGE_LIGHT = [[-0.085, SPLIT.RAIL + 0.03], [-0.28, 0.1]], GUIDE_FLAT = [[0, 0.045], [-0.07, 0.045]];
+
+// A glowing ribbon between two points of a rail's outline, held just clear of the rail.
+function ribbon(stations, [a, b], flat = null) {
+  const pos = [], idx = [];
+  stations.forEach((st, i) => {
+    const t = flat ? st.k : 1;
+    for (const [p, q] of [[a, flat?.[0]], [b, flat?.[1]]]) {
+      const x = q ? q[0] + (p[0] - q[0]) * t : p[0], y = q ? q[1] + (p[1] - q[1]) * t : p[1];
+      for (let k = 0; k < 3; k++) pos.push(st.o[k] + st.x[k] * (x - 0.02 * t) + st.y[k] * (y + 0.012));
+    }
+    if (i) { const n = i * 2; idx.push(n - 2, n, n - 1, n - 1, n, n + 1); }
+  });
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
   return g;
 }
@@ -145,22 +187,48 @@ function painted(geo, color) {
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   return geo;
 }
-const tileUV = (geo, x) => {
-  const uv = geo.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * x);
-  return geo;
-};
+
+// Ribs hug the outside of the hull: a flanged beam (x is out from the pipe, y along it).
+const RIB = [
+  { band: 'dark', pts: [[0.04, -0.62], [0.3, -0.62]] },
+  { band: 'trim', pts: [[0.3, -0.62], [0.42, -0.5], [0.46, -0.26]] },
+  { band: 'dark', pts: [[0.46, -0.26], [0.86, -0.26]] },
+  { band: 'trim', pts: [[0.86, -0.26], [1.0, -0.42], [1.08, -0.34], [1.08, -0.1]] },
+  { band: 'lamp', pts: [[1.08, -0.1], [1.08, 0.1]] },
+  { band: 'trim', pts: [[1.08, 0.1], [1.08, 0.34], [1.0, 0.42], [0.86, 0.26]] },
+  { band: 'dark', pts: [[0.86, 0.26], [0.46, 0.26]] },
+  { band: 'trim', pts: [[0.46, 0.26], [0.42, 0.5], [0.3, 0.62]] },
+  { band: 'dark', pts: [[0.3, 0.62], [0.04, 0.62]] },
+];
+// Ring gates: a deep hoop with paneled sides and a bevel, where its light sits, turned to
+// the riders both coming and going.
+const GATE = [
+  { band: 'panel', pts: [[2.55, -0.75], [2.55, 0.75]] },
+  { band: 'trim', pts: [[2.55, 0.75], [2.42, 0.96], [2.2, 1.04]] },
+  { band: 'face', pts: [[2.2, 1.04], [1.45, 1.0]] },
+  { band: 'dark', pts: [[1.45, 1.0], [0.98, 0.5]] },
+  { band: 'trim', pts: [[0.98, 0.5], [0.9, 0.3], [0.9, -0.3], [0.98, -0.5]] },
+  { band: 'dark', pts: [[0.98, -0.5], [1.45, -1.0]] },
+  { band: 'face', pts: [[1.45, -1.0], [2.2, -1.04]] },
+  { band: 'trim', pts: [[2.2, -1.04], [2.42, -0.96], [2.55, -0.75]] },
+];
+const lights = (...lines) => lines.map((pts) => ({ band: 'white', pts }));
+const GATE_LIGHT = lights([[1.36, 0.93], [1.05, 0.6]], [[1.05, -0.6], [1.36, -0.93]], [[2.33, 1.03], [2.24, 1.06]]);
+// The finish: slimmer hoops, more light.
+const ARCH = [
+  { band: 'panel', pts: [[1.7, -0.4], [1.7, 0.4]] },
+  { band: 'trim', pts: [[1.7, 0.4], [1.5, 0.6]] },
+  { band: 'dark', pts: [[1.5, 0.6], [0.9, 0.42]] },
+  { band: 'trim', pts: [[0.9, 0.42], [0.82, 0], [0.9, -0.42]] },
+  { band: 'dark', pts: [[0.9, -0.42], [1.5, -0.6]] },
+  { band: 'trim', pts: [[1.5, -0.6], [1.7, -0.4]] },
+];
+const ARCH_LIGHT = lights([[1.44, 0.6], [0.98, 0.46]], [[0.98, -0.46], [1.44, -0.6]]);
 
 // The track is built in stretches this many samples long. Stretches further away than
 // the fog reaches are not drawn at all.
 const CHUNK = 32;
 const RIB_GAP = 40;
-const tiled = (tex, x, y) => {
-  const t = tex.clone();
-  t.repeat.set(x, y);
-  t.needsUpdate = true;
-  return t;
-};
 
 export class World {
   constructor(scene) {
@@ -183,9 +251,6 @@ export class World {
     }
     this.sky = buildSky(theme);
     this.scene.add(this.sky.group);
-    // Kept once made: the materials that use them are kept too.
-    const hull = theme.hull();
-    this.tex = (this.tiles ??= {})[theme.id] ??= { pipe: tiled(hull, 0.75, 0.5), frame: tiled(hull, 1, 1) };
     this.drawSigns();
   }
 
@@ -253,26 +318,30 @@ export class World {
     }
     const chunkAt = (s) => chunks[Math.min(chunks.length - 1, Math.max(0, Math.floor(s / TRACK.STEP / CHUNK)))];
 
-    const deckMat = deck(theme.deck(), theme.deckSkin);
-    const hullMat = litMaterial({ map: this.tex.pipe, color: theme.hullTint });
+    const deckMat = roadMaterial(theme.deck, { rail: theme.rail, guide: theme.guide, ...theme.deckSkin });
+    const hullMat = hullMaterial(theme);
     const glowMat = neon({ vertexColors: true, side: THREE.DoubleSide });
-    const frameMat = litMaterial({ map: this.tex.frame, color: theme.gateTint, gloss: 0.5 });
+    const frameMat = structure(theme);
     const railCol = new THREE.Color(theme.rail), capCol = new THREE.Color(theme.cap), guideCol = new THREE.Color(theme.guide);
 
-    // The pipe: decking on the inside, hull plating on the outside. Lip rails: a
-    // glowing wall with a white-hot cap, and a guide line down the middle.
+    // The pipe: the road on the inside, armor plating on the outside. A barrier along each
+    // lip with a lit strip set in its face, and a lit line down the middle.
     for (const c of chunks) {
       if (!c) continue;
       const pipeGeo = pipeGeometry(track, theme.pipe, c.i0, c.i1, theme.deckTile);
       c.group.add(new THREE.Mesh(pipeGeo, deckMat), new THREE.Mesh(pipeGeo, hullMat));
       for (const th of [track.thMax, -track.thMax]) {
-        c.glow.push(painted(railGeometry(track, th, 0.5, 0, c.i0, c.i1), railCol));
-        c.glow.push(painted(railGeometry(track, th, 0.08, 0.5, c.i0, c.i1), capCol));
+        const st = edgeStations(track, th, c.i0, c.i1);
+        c.frame.push(sweep(LIP, st));
+        c.glow.push(painted(ribbon(st, LIP_LIGHT), railCol), painted(ribbon(st, LIP_CAP), capCol));
       }
-      // The guide line down the middle. In a split it parts with the deck and stands up
-      // into a rail along the ridge on each side.
-      const ridge = (k) => 0.04 + (SPLIT.RAIL - 0.04) * Math.min(1, k / SPLIT.MARGIN_BY);
-      for (const th of [1e-6, -1e-6]) c.glow.push(painted(railGeometry(track, th, ridge, 0, c.i0, c.i1), guideCol));
+      // In a split the middle line parts with the deck and rises into a rail along the
+      // ridge on each side.
+      for (const th of [1e-6, -1e-6]) {
+        const st = edgeStations(track, th, c.i0, c.i1, -1, risen);
+        c.glow.push(painted(ribbon(st, RIDGE_LIGHT, GUIDE_FLAT), guideCol));
+        if (st.some((p) => p.k > 0)) c.frame.push(sweep(RIDGE, st));
+      }
     }
 
     // Launch chevrons along both lips, pointing up and out, so the lip reads as a ramp.
@@ -283,53 +352,72 @@ export class World {
     }
 
     // Structural ribs hug the outside of the hull, each tipped with a beacon at both lips.
-    const arc = 2 * track.thMax + 0.2;
-    const ribGeo = tileUV(new THREE.TorusGeometry(R + 0.5, 0.42, 4, 40, arc), 6);
-    ribGeo.rotateZ(-Math.PI / 2 - arc / 2);
-    const beaconGeo = new THREE.BoxGeometry(0.5, 0.5, 1.4);
+    const arc = 2 * track.thMax + 0.16;
+    const ribGeo = hoop(RIB, R, -Math.PI / 2 - arc / 2, -Math.PI / 2 + arc / 2, 36);
+    const beaconGeo = block(0.34, 0.34, 1.0, { cut: 0.1 });
+    const mountGeo = mergeGeometries([-0.62, 0.62].map((z) => block(0.56, 0.56, 0.3, { cut: 0.12, bands: ['trim'], end: 'trim' }).translate(0, 0, z)));
     const beaconCols = theme.beacons.map((c) => new THREE.Color(c));
-    const bth = track.thMax + 0.07;
+    const bth = track.thMax + 0.085;
     for (let s = RIB_GAP / 2, i = 0; s < track.length; s += RIB_GAP, i++) {
       const c = chunkAt(s);
       if (!c) continue;
       for (const m of stations(s)) {
         c.frame.push(ribGeo.clone().applyMatrix4(m));
         for (const side of [-1, 1]) {
-          local.makeTranslation(side * (R + 0.55) * Math.sin(bth), -(R + 0.55) * Math.cos(bth), 0).premultiply(m);
+          local.makeRotationZ(side * bth).setPosition(side * (R + 0.55) * Math.sin(bth), -(R + 0.55) * Math.cos(bth), 0).premultiply(m);
           c.glow.push(painted(beaconGeo.clone().applyMatrix4(local), beaconCols[i % beaconCols.length]));
+          c.frame.push(mountGeo.clone().applyMatrix4(local));
         }
       }
     }
-    ribGeo.dispose();
-    beaconGeo.dispose();
+    for (const geo of [ribGeo, beaconGeo, mountGeo]) geo.dispose();
 
-    // Ring gates every 300 m, with a holo-sign hanging between each pair.
-    const gateGeo = tileUV(new THREE.TorusGeometry(R + 1.7, 0.8, 6, 72), 20);
-    const innerGeo = new THREE.TorusGeometry(R + 0.8, 0.14, 4, 72);
-    const outerGeo = new THREE.TorusGeometry(R + 2.6, 0.07, 4, 72);
-    const clampGeo = tileUV(new THREE.BoxGeometry(1.1, 2.4, 1.5), 20);
-    const lampGeo = new THREE.BoxGeometry(0.5, 0.3, 1.7).translate(0, 1.2, 0);
-    const ringCols = theme.rings.map((c) => new THREE.Color(c));
-    const signGeo = new THREE.PlaneGeometry(17, 5.3);
-    const beamMat = new THREE.LineBasicMaterial({ color: theme.beam, transparent: true, opacity: 0.6 });
-    const addSign = (s, tex) => {
+    // Overhead signs: a lit board in a frame, carried by two legs that rise off the lips.
+    // `grand` ones (start and finish) are dressed in checkers.
+    const LEG = [[R + 0.75, -1.4], [R + 1.5, 1.6], [R + 1.15, 4.6], [R - 0.5, 6.9], [R - 2.3, 7.5]];
+    const legLine = new THREE.CatmullRomCurve3(LEG.map(([x, y]) => new THREE.Vector3(x, y, -0.1)));
+    const legRuns = [
+      { band: 'panel', pts: [[0.42, -0.4], [0.42, 0.4]] }, { band: 'trim', pts: [[0.42, 0.4], [0.3, 0.52]] },
+      { band: 'face', pts: [[0.3, 0.52], [-0.3, 0.52]] }, { band: 'trim', pts: [[-0.3, 0.52], [-0.42, 0.4]] },
+      { band: 'dark', pts: [[-0.42, 0.4], [-0.42, -0.4]] }, { band: 'trim', pts: [[-0.42, -0.4], [-0.3, -0.52]] },
+      { band: 'face', pts: [[-0.3, -0.52], [0.3, -0.52]] }, { band: 'trim', pts: [[0.3, -0.52], [0.42, -0.4]] },
+    ];
+    const legStations = (side) => Array.from({ length: 13 }, (_, i) => {
+      const p = legLine.getPoint(i / 12), t = legLine.getTangent(i / 12);
+      return { o: [side * p.x, p.y, p.z], x: [side * t.y, -t.x, 0], y: [0, 0, 1], u: i * 0.9 };
+    });
+    const beam = (w, h, d, x, y, z, bands, o = {}) => block(d, h, w, { cut: 0.09, bands, end: 'trim', ...o }).rotateY(Math.PI / 2).translate(x, y, z);
+    const post = (w, h, d, x, y, z, bands) => block(w, d, h, { cut: 0.09, bands, end: 'trim' }).rotateX(Math.PI / 2).translate(x, y, z);
+    const gantry = (grand) => mergeGeometries([
+      ...[-1, 1].map((side) => sweep(legRuns, legStations(side))),
+      beam(17.9, 0.42, 0.75, 0, 10.4, -0.1, [grand ? 'checker' : 'face', 'panel', 'panel', 'trim']),
+      beam(17.9, 0.42, 0.75, 0, 4.6, -0.1, [grand ? 'checker' : 'face', 'trim', 'panel', 'panel']),
+      ...[-1, 1].map((side) => post(0.42, 5.4, 0.75, side * 8.75, 7.5, -0.1, ['trim'])),
+      beam(17.2, 5.3, 0.3, 0, 7.5, -0.2, ['dark', 'dark', 'panel', 'dark'], { cut: 0.05 }),
+      ...(grand ? [-1, 1].map((side) => beam(2.2, 1.5, 1.3, side * 5.4, 11.35, -0.1, ['checker', 'panel', 'checker', 'trim'], { cut: 0.15 })) : []),
+    ]);
+    const plainGantry = gantry(false), grandGantry = gantry(true);
+    // A thread of light up the inside of each leg.
+    const legGlow = mergeGeometries([-1, 1].map((side) => sweep([{ band: 'white', pts: [[-0.44, 0.09], [-0.44, -0.09]] }], legStations(side))));
+    const signGeo = new THREE.PlaneGeometry(17, 5.3).translate(0, 7.5, 0);
+    const beamCol = new THREE.Color(theme.beam), white = new THREE.Color('#ffffff'), gold = new THREE.Color('#ffd84a');
+    const addSign = (s, tex, grand = false) => {
       const c = chunkAt(s);
       // No sign hangs over a split: there is no one pipe there to hang it across.
       if (!c || splitAt(track, s) > 0) return;
-      const sign = new THREE.Group();
-      sign.applyMatrix4(frameMatrix(s, m));
-      const face = new THREE.Mesh(signGeo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
-      face.position.y = 7.5;
-      sign.add(face);
-      // Projector beams from the lips up to the sign's corners.
-      const lipX = R * Math.sin(track.thMax), lipY = -R * Math.cos(track.thMax) + 0.6;
-      const pts = [];
-      for (const sx of [-1, 1]) pts.push(sx * lipX, lipY, 0, sx * 8.5, 4.85, 0);
-      const beams = new THREE.BufferGeometry();
-      beams.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-      sign.add(new THREE.LineSegments(beams, beamMat));
-      c.group.add(sign);
+      frameMatrix(s, m);
+      c.frame.push((grand ? grandGantry : plainGantry).clone().applyMatrix4(m));
+      c.glow.push(painted(legGlow.clone().applyMatrix4(m), grand ? white : beamCol));
+      const face = new THREE.Mesh(signGeo.clone().applyMatrix4(m), new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color().setScalar(LOOK.SIGN) }));
+      c.group.add(face);
     };
+
+    // Ring gates every 300 m, with a sign hanging between each pair.
+    const gateGeo = hoop(GATE, R, 0, Math.PI * 2, 80);
+    const gateGlow = hoop(GATE_LIGHT, R, 0, Math.PI * 2, 80);
+    const clampGeo = block(1.5, 1.7, 2.5, { cut: 0.22, bands: ['trim', 'panel', 'trim', 'dark'], end: 'face' });
+    const lampGeo = block(0.62, 0.3, 2.62, { cut: 0.08 }).translate(0, 0.3, 0);
+    const ringCols = theme.rings.map((c) => new THREE.Color(c));
     const clampAt = new THREE.Object3D();
     let k = 0;
     for (let s = 300; s < track.length; s += 300, k++) {
@@ -337,10 +425,10 @@ export class World {
       for (const m of c ? stations(s) : []) {
         const neon = ringCols[k % 3];
         c.frame.push(gateGeo.clone().applyMatrix4(m));
-        c.glow.push(painted(innerGeo.clone().applyMatrix4(m), neon), painted(outerGeo.clone().applyMatrix4(m), neon));
+        c.glow.push(painted(gateGlow.clone().applyMatrix4(m), neon));
         for (let i = 0; i < 6; i++) {
           const a = (i * Math.PI) / 3 + Math.PI / 6;
-          clampAt.position.set(Math.cos(a) * (R + 1.9), Math.sin(a) * (R + 1.9), 0);
+          clampAt.position.set(Math.cos(a) * (R + 2.0), Math.sin(a) * (R + 2.0), 0);
           clampAt.rotation.set(0, 0, a - Math.PI / 2);
           clampAt.updateMatrix();
           local.multiplyMatrices(m, clampAt.matrix);
@@ -352,68 +440,87 @@ export class World {
       const crowds = (track.splits || []).some((sp) => Math.abs(s + 150 - (sp.start - SPLIT.SIGN_BEFORE)) < 90);
       if (s + 150 < track.length && !crowds) addSign(s + 150, this.signs[k % this.signs.length]);
     }
-    for (const geo of [gateGeo, innerGeo, outerGeo, clampGeo, lampGeo]) geo.dispose();
-    addSign(RACE.START_S + 60, this.startSign);
+    for (const geo of [gateGeo, gateGlow, clampGeo, lampGeo]) geo.dispose();
+    addSign(RACE.START_S + 60, this.startSign, true);
     for (const sp of track.splits || []) addSign(sp.start - SPLIT.SIGN_BEFORE, this.splitSign);
 
-    // Start and finish lines: a checkered band across the pipe.
-    // A plane bent to hug the pipe: x runs across, y along the track.
-    const band = (s0, len) => {
-      const chunk = chunkAt(s0);
-      if (!chunk) return;
-      const checker = checkerTexture();
-      checker.repeat.set(16, Math.max(1, Math.round(len / 3)));
-      const bent = new THREE.PlaneGeometry(1, 1, 24, 1);
-      const bp = bent.attributes.position;
-      const tmp = new THREE.Vector3();
-      for (let i = 0; i < bp.count; i++) {
-        const u = bp.getX(i) + 0.5, v = bp.getY(i);
-        const nn = basisAt(track, s0 + v * len, -track.thMax + u * 2 * track.thMax, 0, tmp, null);
-        bp.setXYZ(i, tmp.x + nn[0] * 0.05, tmp.y + nn[1] * 0.05, tmp.z + nn[2] * 0.05);
+    // Things painted on the road: a strip across the pipe from angle `a` to `b`, and `y0`
+    // to `y1` meters along the track from s0.
+    const lie = (s0, y0, y1, a, b, lift, segs = ACROSS) => {
+      const st = [];
+      frameAt(track, s0, f);
+      for (let i = 0; i <= segs; i++) {
+        const th = a + ((b - a) * i) / segs;
+        const nn = basisAt(track, s0, th, 0, pos, null);
+        st.push({ o: [pos.x + nn[0] * lift, pos.y + nn[1] * lift, pos.z + nn[2] * lift], x: [...f.t], y: [...nn], u: (th - a) * R });
       }
-      chunk.group.add(new THREE.Mesh(bent, new THREE.MeshBasicMaterial({ map: checker, side: THREE.DoubleSide })));
+      return [st, [[y1, 0], [y0, 0]]];
     };
-    band(RACE.START_S + 4, 3);
+    const pos = new THREE.Vector3();
+    // Start and finish lines: rows of checkers across the pipe, `cell` meters square.
+    const checkers = (s0, rows, cell) => {
+      const c = chunkAt(s0);
+      if (!c) return;
+      for (let i = 0; i < rows; i++) {
+        const [st, pts] = lie(s0 + (i - (rows - 1) / 2) * 2 * cell, -cell, cell, -track.thMax + 0.075, track.thMax - 0.075, 0.05);
+        for (const p of st) p.u /= cell * 2;
+        c.frame.push(sweep([{ band: 'checker', pts }], st));
+      }
+    };
+    checkers(RACE.START_S + 4, 2, 0.5);
+    // A painted box for each rider on the grid.
+    const paintCol = new THREE.Color('#ffffff').multiplyScalar(0.42), n = race.bikes?.length ?? 0;
+    const grid = chunkAt(RACE.START_S);
+    for (let i = 0; grid && i < n; i++) {
+      const th = n === 1 ? 0 : -RACE.GRID_SPREAD + (2 * RACE.GRID_SPREAD * i) / (n - 1), half = 0.95 / R, thin = 0.13 / R;
+      for (const [y0, y1, a, b] of [[1.75, 1.9, -half, half], [-0.6, 1.75, -half, -half + thin], [-0.6, 1.75, half - thin, half]]) {
+        const [st, pts] = lie(RACE.START_S, y0, y1, th + a, th + b, 0.045, 3);
+        grid.glow.push(painted(sweep([{ band: 'white', pts }], st), paintCol));
+      }
+    }
 
-    // The finish line, a landmark: a wide checkered band under three bright rings,
-    // with a pillar of light at each lip and signs counting down to it.
+    // The finish line, a landmark: a wide checkered band under three lit arches, a tower
+    // with a pillar of light at each lip, and signs counting down to it.
     const fin = race.finishS;
     if (Number.isFinite(fin) && fin < track.length - 20 && chunkAt(fin)) {
-      band(fin, 9);
-      const white = new THREE.Color('#ffffff'), gold = new THREE.Color('#ffd84a');
-      const ring = new THREE.TorusGeometry(R + 0.9, 0.3, 4, 72);
-      const pillar = new THREE.BoxGeometry(0.9, 46, 0.9).translate(0, 23, 0);
+      checkers(fin, 5, 1);
+      const archGeo = hoop(ARCH, R, 0, Math.PI * 2, 72), archGlow = hoop(ARCH_LIGHT, R, 0, Math.PI * 2, 72);
+      const tower = mergeGeometries([
+        block(1.9, 5, 2.6, { cut: 0.3, bands: ['checker', 'trim', 'checker', 'dark'], end: 'checker' }).translate(0, 1.6, 0),
+        block(1.3, 7, 1.8, { cut: 0.25, bands: ['panel', 'trim', 'panel', 'dark'], end: 'panel' }).translate(0, 7, 0),
+        block(1.7, 0.7, 2.3, { cut: 0.2, bands: ['trim'] }).translate(0, 10.6, 0),
+      ]);
+      const pillar = new THREE.CylinderGeometry(0.3, 0.38, 38, 12, 1, true).translate(0, 29.5, 0);
       const lipX = R * Math.sin(track.thMax), lipY = -R * Math.cos(track.thMax);
       [-6, 0, 6].forEach((dz, i) => {
         const c = chunkAt(fin + dz);
         if (!c) return;
         frameMatrix(fin + dz, m);
-        c.glow.push(painted(ring.clone().applyMatrix4(m), i === 1 ? white : gold));
+        c.frame.push(archGeo.clone().applyMatrix4(m));
+        c.glow.push(painted(archGlow.clone().applyMatrix4(m), i === 1 ? white : gold));
       });
       const c = chunkAt(fin);
       c.radius += 46; // the pillars stand far above the pipe; don't hide them early
       frameMatrix(fin, m);
       for (const side of [-1, 1]) {
-        local.makeTranslation(side * (lipX + 1.2), lipY, 0).premultiply(m);
+        local.makeTranslation(side * (lipX + 2.4), lipY, 0).premultiply(m);
+        c.frame.push(tower.clone().applyMatrix4(local));
         c.glow.push(painted(pillar.clone().applyMatrix4(local), gold));
       }
-      ring.dispose(); pillar.dispose();
-      addSign(fin + 14, this.finishSign);
+      for (const geo of [archGeo, archGlow, tower, pillar]) geo.dispose();
+      addSign(fin + 14, this.finishSign, true);
       if (fin - 500 > RACE.START_S + 200) addSign(fin - 500, this.finishAhead);
     }
+    for (const geo of [plainGantry, grandGantry, legGlow, signGeo]) geo.dispose();
 
     // Roadblocks. Each is built flat, then bent to sit flush on the curved pipe so it
     // covers exactly the area that counts as a hit: angles th0..th1, distance
     // o.s..o.s+len, height o.height. Only its look depends on the theme.
-    const block = theme.block;
-    const blockMat = litMaterial({ map: block.tex(), gloss: 0.5, ...block.skin });
-    const blockCols = { glow: new THREE.Color(block.glow || block.edge), base: new THREE.Color(block.base || '#000000') };
-    const edgeMat = new THREE.LineBasicMaterial({ color: block.edge });
-    const pos = new THREE.Vector3();
+    const style = theme.block.style, blockMat = blockMaterial(theme), warnCol = new THREE.Color(theme.block.lamp);
     // A stretch's roadblocks are kept apart from the rest of it, so they can all be
     // taken off the track at once when the race is over.
     const blocksOf = (c) => {
-      if (!c.blocks) { c.blocks = new THREE.Group(); c.blockGlow = []; c.group.add(c.blocks); }
+      if (!c.blocks) { c.blocks = new THREE.Group(); c.blockGlow = []; c.blockMain = []; c.group.add(c.blocks); }
       return c.blocks;
     };
     // One group per moving roadblock, pivoting on the pipe's axis beside it.
@@ -439,44 +546,37 @@ export class World {
     const rand = mulberry32((race.seed ^ 0xb10c5) >>> 0);
     // Moving roadblocks are kept as their own meshes and swung around the pipe each frame.
     this.movers = [];
-    const warnCol = new THREE.Color(block.glow || block.edge);
-    const lampGeo2 = new THREE.BoxGeometry(0.5, 0.5, 0.5);
-    const lampMat = neon({ gain: 2 });
+    const lampGeo2 = new THREE.SphereGeometry(0.22, 14, 10);
+    const lampMat = neon({ color: theme.block.lamp, gain: 2.2 });
+    const turn = new THREE.Quaternion(), nv = new THREE.Vector3();
     for (const o of race.obstacles) {
       const mid = (o.th0 + o.th1) / 2;
       const w = (o.th1 - o.th0) * track.radius;
       // Always built, even outside the stretch asked for, so the random numbers that
       // shape each roadblock come out the same.
-      const geos = mergeParts(roadblockParts(block.style, w, o.height, o.len, rand));
+      const geo = roadblock(style, w, o.height, o.len, rand);
       const c = chunkAt(o.s);
-      for (const [key, geo] of Object.entries(geos)) {
-        if (!c) { geo.dispose(); continue; }
-        const gp = geo.attributes.position;
-        for (let i = 0; i < gp.count; i++) {
-          const nn = basisAt(track, o.s + o.len / 2 - gp.getZ(i), mid + gp.getX(i) / track.radius, 0, pos, null);
-          const lift = gp.getY(i);
-          gp.setXYZ(i, pos.x + nn[0] * lift, pos.y + nn[1] * lift, pos.z + nn[2] * lift);
-        }
-        if (key === 'main') {
-          geo.computeVertexNormals(); // it has just been bent
-          const mesh = new THREE.Mesh(geo, blockMat);
-          mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 20), edgeMat));
-          (o.move ? mover(o, c) : blocksOf(c)).add(mesh);
-        } else if (o.move) mover(o, c).add(new THREE.Mesh(painted(geo, blockCols[key]), glowMat));
-        else { blocksOf(c); c.blockGlow.push(painted(geo, blockCols[key])); }
+      if (!c) { geo.dispose(); continue; }
+      const gp = geo.attributes.position, gn = geo.attributes.normal;
+      for (let i = 0; i < gp.count; i++) {
+        const nn = basisAt(track, o.s + o.len / 2 - gp.getZ(i), mid + gp.getX(i) / track.radius, 0, pos, turn);
+        const lift = gp.getY(i);
+        gp.setXYZ(i, pos.x + nn[0] * lift, pos.y + nn[1] * lift, pos.z + nn[2] * lift);
+        nv.fromBufferAttribute(gn, i).applyQuaternion(turn);
+        gn.setXYZ(i, nv.x, nv.y, nv.z);
       }
+      if (o.move) mover(o, c).add(new THREE.Mesh(geo, blockMat));
+      else { blocksOf(c); c.blockMain.push(geo); }
       if (o.move && c) {
         // Fair warning: a lit rail across the deck along its whole path, and a lamp on
         // top that flashes as it slides.
         const sm = o.s + o.len / 2, reach = o.move.amp + (o.th1 - o.th0) / 2;
         for (const ds of [-o.len / 2 - 0.5, o.len / 2 + 0.5]) {
-          const rail = new THREE.PlaneGeometry(1, 1, 16, 1);
-          const rp = rail.attributes.position;
-          for (let i = 0; i < rp.count; i++) {
-            const nn = basisAt(track, sm + ds + rp.getY(i) * 0.5, mid + rp.getX(i) * 2 * reach, 0, pos, null);
-            rp.setXYZ(i, pos.x + nn[0] * 0.06, pos.y + nn[1] * 0.06, pos.z + nn[2] * 0.06);
-          }
-          c.blockGlow.push(painted(rail, warnCol));
+          // A steel channel across the deck with the light set in it.
+          const [st, pts] = lie(sm + ds, -0.36, 0.36, mid - reach, mid + reach, 0.05, 20);
+          c.blockMain.push(sweep([{ band: 'dark', pts: [[pts[0][0], -0.03], [pts[0][0] - 0.06, 0], [pts[1][0] + 0.06, 0], [pts[1][0], -0.03]] }], st, BLOCK_SHEET));
+          const [st2, pts2] = lie(sm + ds, -0.2, 0.2, mid - reach, mid + reach, 0.075, 20);
+          c.blockGlow.push(painted(sweep([{ band: 'white', pts: pts2 }], st2), warnCol));
         }
         const nn = basisAt(track, sm, mid, 0, pos, null);
         const lamp = new THREE.Mesh(lampGeo2, lampMat);
@@ -489,16 +589,12 @@ export class World {
 
     for (const c of chunks) {
       if (!c) continue;
-      for (const [list, mat] of [[c.glow, glowMat], [c.frame, frameMat]]) {
-        if (!list.length) continue;
-        c.group.add(new THREE.Mesh(mergeGeometries(list), mat));
+      for (const [list, mat, into] of [[c.glow, glowMat, c.group], [c.frame, frameMat, c.group], [c.blockMain, blockMat, c.blocks], [c.blockGlow, glowMat, c.blocks]]) {
+        if (!list?.length) continue;
+        into.add(new THREE.Mesh(mergeGeometries(list), mat));
         for (const geo of list) geo.dispose();
       }
-      if (c.blockGlow?.length) {
-        c.blocks.add(new THREE.Mesh(mergeGeometries(c.blockGlow), glowMat));
-        for (const geo of c.blockGlow) geo.dispose();
-      }
-      c.glow = c.frame = c.blockGlow = null;
+      c.glow = c.frame = c.blockMain = c.blockGlow = null;
     }
     this.chunks = chunks.filter(Boolean);
     this.reach = theme.fog[2] + 5;

@@ -876,7 +876,7 @@ export const WRECKS = {
   SETTLE: 5,            // how fast a sliding piece rolls onto its side
   OFF_UP: 7,            // a piece going over the lip rises at least this fast, meters per second
   OFF_CLEAR: 1.5,       // and comes down at least this far outside the wall
-  FALL_GONE: 7,         // seconds a piece that went over the lip falls before it is put away
+  FALL_GONE: 7,         // seconds a piece that went over the lip falls, touching nothing, before it is put away
 
   KEEP: 0.55,           // share of the bike's speed its pieces keep
   BIKE_UP: [5, 9],      // meters per second the bike is thrown off the deck
@@ -961,6 +961,16 @@ export const WRECKS = {
     MACHINE: 0.7,       // a heavy machine is thrown at this share of what a rider is
     GRACE: 0.35,        // seconds after the wreck before a bike can hit them
     AGAIN: 0.6,         // seconds before the same bike can hit them again
+  },
+  // The track as a piece that has left the deck meets it (src/render/hull.js): any stretch
+  // of it, inside or out.
+  HULL: {
+    BOUNCE: 0.32,       // share of its speed a piece comes back off the track with
+    GRIP: 0.3,          // friction along it
+    SKIN: 0.1,          // how thick the plating outside the pipe is, meters
+    LIP: 0.35,          // half the thickness of the barrier along a lip
+    EASE: 5,            // a piece already partly through is eased out this fast, meters per second
+    LAND: 2.5,          // closer than this to a deck, and in its pipe, a piece is back on the track
   },
   LINGER: 7,            // seconds the wreckage lies there before it fades
   BUMP_MIN: 4,          // a bounce harder than this throws sparks

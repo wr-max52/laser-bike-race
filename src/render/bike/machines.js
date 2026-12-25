@@ -534,7 +534,7 @@ export function animateMachine(model, state, dt) {
     else if (u.role === 'flag') {
       // Streams back with speed, and flaps faster the faster it goes.
       const p = min(1.4, state.pace);
-      g.rotation.y = 0.35 - 1.6 * min(1, p) + (0.1 + 0.05 * p) * sin(t * (3 + 11 * p)) - a.bank * 0.35;
+      g.rotation.y = 0.35 - 1.85 * min(1, p * 1.3) + (0.1 + 0.05 * p) * sin(t * (3 + 11 * p)) - a.bank * 0.35;
       g.rotation.z = 0.03 * sin(t * (2 + 7 * p) + 1);
     } else if (u.role === 'pod') {
       const s = u.z < 0 ? 1 : -1;

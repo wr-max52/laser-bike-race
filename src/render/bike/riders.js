@@ -13,9 +13,9 @@ import { rig, ride } from './ride.js';
 export const POSES = {
   // Flat along the spine, feet trailing by the rear hoop.
   spectre: { hip: [1.0, 0.36], chest: [1.1, -0.2], head: [1.25, -0.46], look: -0.2, knee: [0.62, 0.22], foot: [0.5, 0.56], toe: [-0.1, 0.14], hand: [0.9, -0.62], reach: 0.25, bars: 'clip' },
-  // Stretched out low ahead of the big rear wheel, arms out to low drag bars either
-  // side of the nose, chin up behind the cobra hood.
-  viper: { hip: [0.84, 0.06], chest: [0.97, -0.5], head: [1.16, -0.68], look: -0.15, knee: [0.46, -0.1], foot: [0.34, 0.3], toe: [-0.04, 0.17], hand: [0.7, -0.9], reach: 0.26, bars: 'clip' },
+  // Ahead of the big rear wheel, arms down to low drag bars either
+  // side of the nose, reared up so the cobra hood shows past the jet from behind.
+  viper: { hip: [0.84, 0.04], chest: [1.13, -0.4], head: [1.37, -0.54], look: -0.1, knee: [0.46, -0.1], foot: [0.34, 0.3], toe: [-0.04, 0.17], hand: [0.7, -0.9], reach: 0.26, bars: 'clip' },
   // Sport tuck: knees up against the tank, chin on it.
   hornet: { hip: [1.06, 0.4], chest: [1.24, -0.16], head: [1.4, -0.42], look: -0.25, knee: [0.78, -0.04], foot: [0.6, 0.42], toe: [-0.1, 0.14], hand: [1.02, -0.68], reach: 0.25, bars: 'clip' },
   // Perched high on the open frame like the insect itself.
@@ -34,21 +34,21 @@ export const POSES = {
 // The bike's own paints where they match it, and the riders' own cloth, leather and glass.
 // `paint`, `suit`, `dark`, `metal` and `steel` take a shop finish; the rest never change.
 const LOOKS = {
-  spectre: { suit: '#47597c', hide: '#1f2a3c', glass: '#0a3a48' },
-  viper: { suit: '#653a72', hide: '#301c38', glass: '#4a0a38' },
-  hornet: { suit: '#4c4839', hide: '#26231a', glass: '#8a5a00' },
-  mantis: { suit: '#3f6448', hide: '#1c2f22', glass: '#1a6a0c' },
-  juggernaut: { suit: '#6e5e50', hide: '#382c25', glass: '#5a2400' },
-  ronin: { suit: '#573844', hide: '#2a181f', glass: '#3a0a10' },
-  phantom: { suit: '#4a3f74', hide: '#231b38', glass: '#1c1038' },
-  seraph: { suit: '#aab0d2', hide: '#5a5f86', glass: '#1a2050' },
+  spectre: { suit: '#2c3850', hide: '#141a26', glass: '#0a3a48', armor: 0.5 },
+  viper: { suit: '#3c2446', hide: '#1c1022', glass: '#4a0a38', armor: 0.52 },
+  hornet: { suit: '#34322a', hide: '#191712', glass: '#8a5a00', armor: 0.62 },
+  mantis: { suit: '#26402c', hide: '#101c14', glass: '#1a6a0c', armor: 0.46 },
+  juggernaut: { suit: '#54473c', hide: '#261e19', glass: '#5a2400', armor: 0.62 },
+  ronin: { suit: '#39262e', hide: '#1a0f13', glass: '#3a0a10', armor: 0.6 },
+  phantom: { suit: '#342c56', hide: '#181226', glass: '#1c1038', armor: 0.55 },
+  seraph: { suit: '#7c82a4', hide: '#3e4260', glass: '#1a2050', armor: 1 },
 };
 function paints(k, design) {
   const L = LOOKS[design], own = (name, c, surf, kind = 'lit') => ({ ...paint(c, kind, surf), name });
-  // Armour is the bike's paint, a shade brighter: a rider is small and has to stand out from it.
-  const armor = { ...k.paint, c: k.pale ? k.paint.c.clone() : k.paint.c.clone().multiplyScalar(1.35) };
+  // Armour is the bike's color, deep: the light, the lacquer and the lit trim do the rest.
+  const armor = { ...k.paint, c: k.pale ? k.paint.c.clone() : k.color.clone().multiplyScalar(L.armor) };
   return {
-    armor, trim: { ...k.paint, name: 'trim', c: armor.c.clone().multiplyScalar(0.45) },
+    armor, trim: { ...k.paint, name: 'trim', c: armor.c.clone().multiplyScalar(0.3) },
     suit: { ...own('suit', L.suit, 'soft') }, hide: own('hide', L.hide, 'leather'),
     black: own('black', '#0b0b12', 'matte'), gloss: own('gloss', '#07070d', 'visor'), glass: own('visor', L.glass, 'visor'),
     metal: k.metal, steel: k.steel, chrome: own('bright', '#c9cfe2', 'chrome'), bone: own('bone', '#d9d2c0', 'matte'),
@@ -470,7 +470,7 @@ function shape(k, design) {
   // Gloss black and grave cloth, which stay so under any shop finish; and the angel's enamel.
   P.skull = { ...paint('#12101c', 'lit', 'visor'), name: 'skull' };
   P.cloak = { ...paint('#3f2c6c', 'lit', 'soft'), name: 'cloak' };
-  P.pearl = { ...paint('#c4c9e6', 'lit', 'body'), name: 'pearl' };
+  P.pearl = { ...paint('#a4a8bc', 'lit', 'body'), name: 'pearl' };
 
   // ---- Where the joints are, on the right ----
   const flip = ([x, y, z]) => [-x, y, z], at = (joint, x = 0) => [x, joint[0], joint[1]];

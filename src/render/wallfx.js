@@ -70,6 +70,10 @@ const VERT = `
     vec3 at = foot.xyz + up.xyz * (0.02 + position.z * uHeight);
     float depth = -(modelViewMatrix * vec4(at, 1.0)).z;
     vThin = 0.0013 * max(depth, 0.0);   // about a pixel, as a share of the wall's height
+    // Seen edge on right in front of the camera it is only a line drawn over your own bike.
+    vec3 gaze = cameraPosition - at;
+    float close = length(gaze), across = abs(dot(gaze, side)) / close;
+    if (aPart < 0.5 || aPart > 1.5) left *= mix(smoothstep(0.06, 0.4, across), 1.0, smoothstep(${W.EDGE_ON[0].toFixed(1)}, ${W.EDGE_ON[1].toFixed(1)}, close));
     if (aPart > 1.5) at += side * position.y * max(${W.EDGE.toFixed(3)}, depth * 0.0011);
     else if (aPart > 0.5) {
       float x = position.y * uSpill;

@@ -2,6 +2,7 @@
 // drawn `scale` times larger and sampled smoothly, so edges stay sharp up close.
 // Everything is drawn from a fixed seed so the art is the same on every load.
 import * as THREE from 'three';
+import { roadTexture } from './decks.js';
 
 const PHONE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
@@ -49,42 +50,10 @@ export function grain(g, rand, x, y, w, h, amount = 0.08) {
 const cache = {};
 export const once = (key, make) => (cache[key] ??= make());
 
-// Riding surface: station deck plating. One tile is two lanes (about 8 m) across and
-// 14 m along the track (the theme's `deckTile`); "up" on the canvas is the way you ride.
-export const deckTexture = () => once('deck', () => canvasTex(128, 128, (g, w, h) => {
-  const rand = rng(11);
-  g.fillStyle = '#070418';
-  g.fillRect(0, 0, w, h);
-  // Four long plates per tile, two in each lane, their end joints staggered.
-  const shades = ['#170f42', '#120b35', '#1b124c', '#140d3a'];
-  const plates = [[0, 0, 64], [0, 64, 64], [64, -32, 64], [64, 32, 64], [64, 96, 64]];
-  plates.forEach(([x, y, len], k) => {
-    g.fillStyle = shades[k % 4];
-    g.fillRect(x + 1, y + 0.6, 62, len - 1.2);
-    grain(g, rand, x + 1, Math.max(0, y + 0.6), 62, Math.min(h, y + len) - Math.max(0, y) - 1.2, 0.05);
-    // Bevel: a faint light edge at the top and left of each plate.
-    g.fillStyle = 'rgba(170,150,255,0.16)';
-    g.fillRect(x + 1, y + 0.6, 62, 0.5); g.fillRect(x + 1, y + 0.6, 0.5, len - 1.2);
-    // Rivets in the corners.
-    g.fillStyle = '#4c4290';
-    for (const [rx, ry] of [[5, 5], [58, 5], [5, len - 6], [58, len - 6]]) g.fillRect(x + rx, y + ry, 1, 1);
-  });
-  // One dim chevron pointing down-track, and one set of vent slats.
-  g.strokeStyle = '#5a2a8a'; g.lineWidth = 2; g.lineCap = 'butt'; g.lineJoin = 'miter';
-  g.beginPath(); g.moveTo(25, 39); g.lineTo(32, 32); g.lineTo(39, 39); g.stroke();
-  g.fillStyle = '#05030f';
-  for (let i = 0; i < 4; i++) g.fillRect(87, 72 + i * 3, 18, 1);
-  // One glowing seam per tile, running the way you ride: bright core, soft halo.
-  g.fillStyle = '#134e66';
-  g.fillRect(0, 0, 1.5, h); g.fillRect(w - 1.5, 0, 1.5, h);
-  g.fillStyle = '#5fd0e0';
-  g.fillRect(0, 0, 0.5, h); g.fillRect(w - 0.5, 0, 0.5, h);
-  // A short dash of light on the lane joint between.
-  g.fillStyle = '#9a30ac';
-  g.fillRect(63.4, 8, 1.2, 12);
-}));
+// The station's road, for the garage's turntable.
+export const deckTexture = () => roadTexture('station');
 
-// Outside of the pipe: dark hull plates with scattered lit windows.
+// Dark hull plates with scattered lit windows, for the habitat wheel in the sky.
 export const hullTexture = () => once('hull', () => canvasTex(64, 64, (g, w, h) => {
   const rand = rng(23);
   g.fillStyle = '#07050f';
@@ -110,36 +79,6 @@ export const hullTexture = () => once('hull', () => canvasTex(64, 64, (g, w, h) 
   g.fillRect(0, 31, w, 2);
 }));
 
-// Roadblocks: armored barrier with warning chevrons and a hot core strip.
-export const hazardTexture = () => once('hazard', () => canvasTex(32, 32, (g, w, h) => {
-  const rand = rng(5);
-  g.fillStyle = '#16040a';
-  g.fillRect(0, 0, w, h);
-  grain(g, rand, 0, 0, w, h, 0.1);
-  g.fillStyle = '#ff3355';
-  for (let i = -h; i < w + h; i += 12) {
-    g.beginPath(); g.moveTo(i, 10); g.lineTo(i + 5, 10); g.lineTo(i + 17, 22); g.lineTo(i + 12, 22); g.fill();
-  }
-  g.fillStyle = '#16040a';
-  g.fillRect(0, 22, w, 10);
-  g.fillStyle = '#3a0a14';
-  g.fillRect(0, 0, w, 9); g.fillRect(0, 23, w, 9);
-  g.fillStyle = '#ffb37a';
-  g.fillRect(0, 4, w, 1);
-  g.fillStyle = '#ff5a3c';
-  g.fillRect(0, 3, w, 1); g.fillRect(0, 5, w, 1);
-  g.fillStyle = '#7a1424';
-  for (let x = 2; x < w; x += 8) { g.fillRect(x, 26, 4, 3); }
-  g.fillStyle = '#000';
-  g.fillRect(0, 9, w, 1); g.fillRect(0, 22, w, 1);
-}));
-
-export const checkerTexture = () => once('checker', () => canvasTex(8, 2, (g, w, h) => {
-  for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) {
-    g.fillStyle = (x + y) % 2 ? '#6e6890' : '#0d0526'; // muted so the glow pass leaves it alone
-    g.fillRect(x, y, 1, 1);
-  }
-}, { scale: 16 }));
 
 // Soft round glow for headlights, thrusters and beacons.
 export const glowTexture = () => once('glow', () => canvasTex(32, 32, (g) => {
@@ -151,26 +90,40 @@ export const glowTexture = () => once('glow', () => canvasTex(32, 32, (g) => {
   g.fillRect(0, 0, 32, 32);
 }, { repeat: false, scale: 4 }));
 
-// Holographic signs that hang over the track.
+// The boards that hang over the track: dark glass lit from behind, the words in the sign's
+// color with a wash of it around them, and running lights along the edge.
 export function signTexture(text, sub, color) {
-  return canvasTex(128, 40, (g, w, h) => {
-    g.fillStyle = 'rgba(8,2,24,0.72)';
+  return canvasTex(256, 80, (g, w, h) => {
+    g.fillStyle = '#070912';
     g.fillRect(0, 0, w, h);
-    g.fillStyle = color;
-    g.fillRect(0, 0, w, 2); g.fillRect(0, h - 2, w, 2);
-    g.fillRect(0, 0, 2, 8); g.fillRect(w - 2, 0, 2, 8); g.fillRect(0, h - 8, 2, 8); g.fillRect(w - 2, h - 8, 2, 8);
+    const tint = (a) => { g.globalAlpha = a; g.fillStyle = color; };
+    // The panel's backlight: strongest behind the words.
+    const wash = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+    wash.addColorStop(0, color); wash.addColorStop(1, 'rgba(0,0,0,0)');
+    g.save(); g.globalAlpha = 0.3; g.translate(w / 2, 32); g.scale(w * 0.62, 46); g.fillStyle = wash; g.fillRect(-1, -1, 2, 2); g.restore();
+    // A band of slanted light at each end, and a thin double frame.
+    for (const flip of [1, -1]) {
+      g.save(); g.translate(w / 2, 0); g.scale(flip, 1);
+      for (let i = 0; i < 4; i++) { tint(0.75 - i * 0.17); g.beginPath(); g.moveTo(w / 2 - 6 - i * 6, 6); g.lineTo(w / 2 - 9.5 - i * 6, 6); g.lineTo(w / 2 - 15.5 - i * 6, 18); g.lineTo(w / 2 - 12 - i * 6, 18); g.fill(); }
+      g.restore();
+    }
+    g.globalAlpha = 1; g.strokeStyle = color; g.lineWidth = 1.6;
+    g.beginPath(); g.roundRect(3, 3, w - 6, h - 6, 5); g.stroke();
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.font = '900 17px Orbitron, "Arial Narrow", "Helvetica Neue", Arial, sans-serif';
-    g.fillText(text, w / 2, sub ? 15 : 21, w - 10);
+    g.font = '900 35px Orbitron, "Arial Narrow", "Helvetica Neue", Arial, sans-serif';
+    const wide = w - 26, y = sub ? 32 : 42;
+    tint(1); g.shadowColor = color; g.shadowBlur = 60;
+    g.fillText(text, w / 2, y, wide);
+    g.shadowBlur = 0;
+    // The middle of a lit tube is whiter than its edge.
+    g.globalAlpha = 0.42; g.fillStyle = '#ffffff'; g.fillText(text, w / 2, y, wide);
     if (sub) {
-      g.fillStyle = '#ffffff';
-      g.font = '8.5px "Share Tech Mono", Menlo, Consolas, monospace';
-      g.fillText(sub, w / 2, 31, w - 10);
+      tint(0.9); g.fillRect(14, 54, w - 28, 0.9);
+      g.globalAlpha = 1; g.fillStyle = '#ffffff';
+      g.font = '16.5px "Share Tech Mono", Menlo, Consolas, monospace';
+      g.fillText(sub, w / 2, 65, w - 24);
     }
-    // Faint holo scanlines.
-    g.globalCompositeOperation = 'destination-out';
-    g.fillStyle = 'rgba(0,0,0,0.22)';
-    for (let y = 0; y < h; y += 2) g.fillRect(0, y, w, 0.6);
-  }, { repeat: false });
+    g.globalAlpha = 1;
+  }, { repeat: false, scale: 4 });
 }

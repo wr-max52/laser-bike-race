@@ -240,11 +240,12 @@ export function controls(k, m, design) {
       orb(m, k.neon, 0.02, s * p.reach, hy + 0.1, hz - 0.025, { w: 8, h: 6 });
     });
   }
-  // Footpegs: knurled, on a bracket that comes out from the frame.
+  // Footpegs: knurled, on a bracket that comes out from the frame, or (`peg`) bolted straight
+  // to whatever is already out there.
   mirror((s) => {
     const y = p.foot[0] - 0.07, z = p.foot[1];
-    turned(m, k.alloy, [[0, 0], [0.02, 0.002], [0.02, 0.03], [0.026, 0.035], [0.026, 0.13], [0.018, 0.14], [0, 0.142]], { at: [s * 0.21, y, z], dir: [s, 0, 0], segs: 8 });
-    sweep(m, k.steel, [[s * 0.13, y + 0.05, z - 0.09], [s * 0.18, y + 0.01, z - 0.03], [s * 0.22, y, z]], [[0.012, 0.024], [0.014, 0.02]], { sides: 6, steps: 2 });
+    turned(m, k.alloy, [[0, 0], [0.02, 0.002], [0.02, 0.03], [0.026, 0.035], [0.026, 0.13], [0.018, 0.14], [0, 0.142]], { at: [s * (p.peg || 0.21), y, z], dir: [s, 0, 0], segs: 8 });
+    if (!p.peg) sweep(m, k.steel, [[s * 0.13, y + 0.05, z - 0.09], [s * 0.18, y + 0.01, z - 0.03], [s * 0.22, y, z]], [[0.012, 0.024], [0.014, 0.02]], { sides: 6, steps: 2 });
   });
 }
 export { torus };

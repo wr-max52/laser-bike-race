@@ -55,35 +55,36 @@ export const DESIGNS = {
   },
 
   // Dragster: a tiny front wheel on a long fork, a huge turbine-faced rear wheel with a jet
-  // engine riding on top of it, a hooded snake's head and a wheelie bar.
+  // engine riding on top of it, a hooded snake's head and a wheelie bar. It is long ahead of
+  // the rear wheel, with a flat deck for the rider to lie along.
   viper(k, m) {
-    const zf = -1.26, zr = 0.84, rf = 0.29, rr = 0.58;
-    const front = frontEnd(m, [0.72, -1.0], [rf, zf]);
+    const zf = -1.66, zr = 0.84, rf = 0.29, rr = 0.58;
+    const front = frontEnd(m, [0.72, -1.4], [rf, zf]);
     const body = loft(m, k.paint, [
-      [-1.0, 0.76, 0.5, 0.08], [-0.88, 0.83, 0.38, 0.135], [-0.7, 0.865, 0.27, 0.165], [-0.42, 0.8, 0.21, 0.185], [-0.15, 0.725, 0.2, 0.185],
-      [0.06, 0.65, 0.23, 0.165], [0.2, 0.58, 0.31, 0.12]].map((q) => [...q, 2.6, 0.25, 0.1, 0.5]), { around: 18, caps: [0.03, 0.05] });
+      [-1.4, 0.76, 0.5, 0.08], [-1.28, 0.83, 0.38, 0.135], [-1.1, 0.855, 0.27, 0.165], [-0.82, 0.78, 0.22, 0.18], [-0.5, 0.735, 0.2, 0.185],
+      [-0.2, 0.705, 0.2, 0.185], [0.06, 0.65, 0.23, 0.165], [0.2, 0.58, 0.31, 0.12]].map((q) => [...q, 2.6, 0.25, 0.1, 0.5]), { around: 18, caps: [0.03, 0.05] });
     // A black belly, with the light along its edge.
-    wrap(m, body, k.hull, [[-0.92, 2.0, PI], [-0.5, 1.78, PI], [0.0, 1.72, PI], [0.18, 1.7, PI]], { both: true, across: 5 });
-    stripe(m, body, k.neon, [[-0.9, 0.5], [-0.6, 0.46], [-0.2, 0.42], [0.14, 0.42]], 0.018);
-    for (const z of [-0.68, -0.57, -0.46]) stripe(m, body, k.dark, [[z - 0.04, 0.68], [z + 0.0, 0.6], [z + 0.05, 0.53]], 0.04, { steps: 3 }); // gills
-    numeral(m, k.hot, 2, 0.13, -0.24, 0.58, { on: body });
+    wrap(m, body, k.hull, [[-1.32, 2.0, PI], [-0.9, 1.78, PI], [0.0, 1.72, PI], [0.18, 1.7, PI]], { both: true, across: 5 });
+    stripe(m, body, k.neon, [[-1.3, 0.5], [-1.0, 0.46], [-0.4, 0.42], [0.14, 0.42]], 0.018);
+    for (const z of [-1.08, -0.97, -0.86]) stripe(m, body, k.dark, [[z - 0.04, 0.68], [z + 0.0, 0.6], [z + 0.05, 0.53]], 0.04, { steps: 3 }); // gills
+    numeral(m, k.hot, 2, 0.13, -0.5, 0.56, { on: body });
     // The snake's head: a flat wedge with brows, eyes and fangs, ahead of a flared hood.
-    const head = loft(m, k.paint, [[-1.38, 0.79, 0.71, 0.06], [-1.28, 0.89, 0.69, 0.115], [-1.14, 0.985, 0.68, 0.14], [-1.0, 0.96, 0.68, 0.125], [-0.86, 0.87, 0.7, 0.08]].map((q) => [...q, 2.8, 0.05, 0.25, 0.45]), { around: 18, caps: [0.035, 0.03] });
-    stripe(m, head, k.dark, [[-1.41, 0.735], [-1.2, 0.735], [-1.0, 0.76]], 0.018);  // the line of its mouth
-    stripe(m, head, k.neon, [[-1.3, 0.83], [-1.2, 0.89], [-1.1, 0.915]], 0.035);     // eyes
-    headlamp(k, m, 0.035, [0, 0.76, -1.425], [0, -0.1, -1], { deep: 0.06 });
+    const head = loft(m, k.paint, [[-1.78, 0.79, 0.71, 0.06], [-1.68, 0.89, 0.69, 0.115], [-1.54, 0.985, 0.68, 0.14], [-1.4, 0.96, 0.68, 0.125], [-1.26, 0.87, 0.7, 0.08]].map((q) => [...q, 2.8, 0.05, 0.25, 0.45]), { around: 18, caps: [0.035, 0.03] });
+    stripe(m, head, k.dark, [[-1.81, 0.735], [-1.6, 0.735], [-1.4, 0.76]], 0.018);  // the line of its mouth
+    stripe(m, head, k.neon, [[-1.7, 0.83], [-1.6, 0.89], [-1.5, 0.915]], 0.035);     // eyes
+    headlamp(k, m, 0.035, [0, 0.76, -1.825], [0, -0.1, -1], { deep: 0.06 });
     mirror((s) => {
-      sweep(m, k.chrome, [[s * 0.085, 0.72, -1.31], [s * 0.088, 0.63, -1.32], [s * 0.08, 0.53, -1.25]], [0.024, 0.017, 0.002], { sides: 8 });
+      sweep(m, k.chrome, [[s * 0.085, 0.72, -1.71], [s * 0.088, 0.63, -1.72], [s * 0.08, 0.53, -1.65]], [0.024, 0.017, 0.002], { sides: 8 });
       // The hood stands ahead of the rider with a notch in the middle to see through.
       const h = side(m, s);
-      blade(h, k.paint, [[0.03, 0.68, -1.0], [0.05, 0.86, -1.03], [0.06, 1.0, -0.99], [0.16, 1.2, -0.86]], [[0.1, 0.62, -0.92], [0.32, 0.78, -0.9], [0.37, 1.02, -0.84], [0.17, 1.215, -0.85]], { rows: 10, cols: 5, thick: 0.03, bow: -0.035 });
-      sweep(h, k.neon, [[0.12, 0.64, -0.915], [0.325, 0.78, -0.9], [0.375, 1.02, -0.84], [0.18, 1.21, -0.85]], [0.004, 0.009, 0.009, 0.004], { sides: 5, steps: 3 });
-      for (const [a, b] of [[0.82, 0.8], [0.95, 0.98]]) sweep(h, k.hull, [[0.07, a, -1.03], [0.2, (a + b) / 2, -0.99], [0.3, b, -0.88]], [0.01, 0.012, 0.004], { sides: 5, steps: 3 }); // ribs
+      blade(h, k.paint, [[0.03, 0.68, -1.4], [0.05, 0.86, -1.43], [0.06, 1.0, -1.39], [0.16, 1.2, -1.26]], [[0.1, 0.62, -1.32], [0.32, 0.78, -1.3], [0.37, 1.02, -1.24], [0.17, 1.215, -1.25]], { rows: 10, cols: 5, thick: 0.03, bow: -0.035 });
+      sweep(h, k.neon, [[0.12, 0.64, -1.315], [0.325, 0.78, -1.3], [0.375, 1.02, -1.24], [0.18, 1.21, -1.25]], [0.004, 0.009, 0.009, 0.004], { sides: 5, steps: 3 });
+      for (const [a, b] of [[0.82, 0.8], [0.95, 0.98]]) sweep(h, k.hull, [[0.07, a, -1.43], [0.2, (a + b) / 2, -1.39], [0.3, b, -1.28]], [0.01, 0.012, 0.004], { sides: 5, steps: 3 }); // ribs
       // Side pipes.
-      sweep(m, k.chrome, [[s * 0.14, 0.42, -0.78], [s * 0.2, 0.32, -0.62], [s * 0.21, 0.29, -0.2], [s * 0.215, 0.29, 0.22]], [0.03, 0.045, 0.048, 0.045], { sides: 10, steps: 3 });
+      sweep(m, k.chrome, [[s * 0.14, 0.42, -1.18], [s * 0.2, 0.32, -1.02], [s * 0.21, 0.29, -0.3], [s * 0.215, 0.29, 0.22]], [0.03, 0.045, 0.048, 0.045], { sides: 10, steps: 3 });
       mouth(k, m, 0.056, [s * 0.215, 0.29, 0.3], [0, 0, 1], { len: 0.12 });
     });
-    fork(k, front.inner, [rf, zf], [0.74, -0.98], 0.115, { r: 0.024, split: 0.45 });
+    fork(k, front.inner, [rf, zf], [0.74, -1.38], 0.115, { r: 0.024, split: 0.45 });
     guard(front.inner, k.paint, { R: rf + 0.055, w: 0.17, y: rf, z: zf, from: 0.7, to: 2.3, drop: 0.03, tip: [0.5, 0.6], rows: 9, cols: 6 });
     // Rear end: a deep swingarm, the jet and its stays, the wheelie bar.
     swingarm(k, m, [0.42, 0.1], [rr, zr], 0.265, { p: k.steel, h: 0.07, w: 0.026, brace: false });
@@ -109,7 +110,8 @@ export const DESIGNS = {
       turned(m, k.tyre, [[0.03, -0.035], [0.062, -0.03], [0.07, 0], [0.062, 0.03], [0.03, 0.035]], { at: [s * 0.13, 0.08, 1.5], dir: [1, 0, 0], segs: 14 });
     });
     sweep(m, k.chrome, [[-0.17, 0.08, 1.5], [0.17, 0.08, 1.5]], [0.022, 0.022], { sides: 8 });
-    seat(k, m, [[-0.2, 0.76, 0.66, 0.11], [0.0, 0.71, 0.6, 0.125], [0.17, 0.7, 0.55, 0.115], [0.24, 0.75, 0.56, 0.1]]);
+    // A pad the length of the deck, from the chest to the hips.
+    seat(k, m, [[-0.88, 0.805, 0.7, 0.1], [-0.6, 0.77, 0.66, 0.125], [-0.3, 0.735, 0.62, 0.125], [0.0, 0.69, 0.58, 0.115], [0.1, 0.665, 0.56, 0.1]]);
     tailLamp(k, m, 0.18, 1.19, 1.31, { h: 0.015 });
     controls(k, m, 'viper');
     return {

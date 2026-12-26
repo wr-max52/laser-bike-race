@@ -13,9 +13,9 @@ import { rig, ride } from './ride.js';
 export const POSES = {
   // Flat along the spine, feet trailing by the rear hoop.
   spectre: { hip: [1.0, 0.36], chest: [1.1, -0.2], head: [1.25, -0.46], look: -0.2, knee: [0.62, 0.22], foot: [0.5, 0.56], toe: [-0.1, 0.14], hand: [0.9, -0.62], reach: 0.25, bars: 'clip' },
-  // Ahead of the big rear wheel, arms down to low drag bars either
-  // side of the nose, reared up so the cobra hood shows past the jet from behind.
-  viper: { hip: [0.84, 0.04], chest: [1.2, -0.38], head: [1.46, -0.5], look: -0.1, knee: [0.46, -0.1], foot: [0.34, 0.3], toe: [-0.04, 0.17], hand: [0.7, -0.9], reach: 0.26, bars: 'clip' },
+  // Lying flat along the deck, chin behind the hood, arms reaching past it to low drag bars,
+  // boots on pegs on the swingarm either side of the rear wheel (`peg`: how far out they start).
+  viper: { hip: [0.86, -0.22], chest: [0.94, -0.76], head: [1.07, -1.0], look: -0.2, knee: [0.72, 0.14], foot: [0.66, 0.5], toe: [-0.1, 0.14], hand: [0.72, -1.26], reach: 0.26, bars: 'clip', peg: 0.27 },
   // Sport tuck: knees up against the tank, chin on it.
   hornet: { hip: [1.06, 0.4], chest: [1.24, -0.16], head: [1.4, -0.42], look: -0.25, knee: [0.78, -0.04], foot: [0.6, 0.42], toe: [-0.1, 0.14], hand: [1.02, -0.68], reach: 0.25, bars: 'clip' },
   // Perched high on the open frame like the insect itself.

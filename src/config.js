@@ -575,7 +575,7 @@ export const RIDERS = {
   // is down for them, `cheer` how high the arm goes, `pump` how hard it shakes and `bow` a nod.
   WHO: {
     spectre: { move: 1, speed: 1.2, sway: 0, twitch: 0, drift: 0.1, tuck: 0.7, cheer: 0.9, pump: 0.5, bow: 0 },
-    viper: { move: 1.1, speed: 0.85, sway: 1, twitch: 0, drift: 0, tuck: 0.8, cheer: 0, pump: 0, bow: 0, rear: 0.34 },
+    viper: { move: 1.1, speed: 0.85, sway: 1, twitch: 0, drift: 0, tuck: 0.3, cheer: 0, pump: 0, bow: 0, rear: 0.34 },
     hornet: { move: 1.05, speed: 1.7, sway: 0, twitch: 1, drift: 0, tuck: 0.8, cheer: 1, pump: 1.4, bow: 0 },
     mantis: { move: 0.95, speed: 1.1, sway: 0.35, twitch: 0.55, drift: 0, tuck: 0.9, cheer: 0.8, pump: 0.25, bow: 0 },
     juggernaut: { move: 0.38, speed: 0.6, sway: 0, twitch: 0, drift: 0, tuck: 1, cheer: 0.85, pump: 0.6, bow: 0 },

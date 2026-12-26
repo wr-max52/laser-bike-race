@@ -25,12 +25,12 @@ function tick(race, a, w, hold = null) {
   step(race, {});
   return race.events.filter((e) => e.type === 'rub' && e.id === a.id);
 }
-// Run until the rider's first bump or wreck. Returns the bump event, if there was one.
+// Run until the rider's first bump, wreck or broken shield. Returns the bump event, if there was one.
 function untilHit(race, a, w, hold) {
   for (let i = 0; i < 240; i++) {
     a.vWas = a.v;
     const rubs = tick(race, a, w, hold);
-    if (rubs.length || !a.alive) return rubs[0] || null;
+    if (rubs.length || !a.alive || race.events.some((e) => e.type === 'shield' && e.id === a.id)) return rubs[0] || null;
   }
   return null;
 }
@@ -91,6 +91,27 @@ test('a shield is spent on a slam and kept through a light bump', () => {
   const hard = setup(BUMP.SLAM + 3); hard.a.shield = 1;
   untilHit(hard.race, hard.a, hard.w, BUMP.SLAM + 3);
   assert.ok(hard.a.alive && !hard.a.shield);
+});
+
+test('a shield spent on a wall does not let the bike through it', () => {
+  const { race, a, w } = setup(BUMP.SLAM + 3); a.shield = 1;
+  untilHit(race, a, w, BUMP.SLAM + 3);
+  assert.ok(a.alive && !a.shield && a.invuln > 0, 'the shield took the slam');
+  assert.ok(a.th * race.R < WALL_X - TRAIL.HALF_WIDTH && a.om < 0, 'stood off on its own side, moving away');
+  // Steering hard back into the wall for the whole grace still does not get through, and costs nothing.
+  const v = a.v;
+  while (a.invuln > 2 * RACE.TICK) {
+    tick(race, a, w, BUMP.SLAM + 3);
+    assert.ok(a.th * race.R < WALL_X, `through the wall at ${a.th * race.R}`);
+  }
+  assert.ok(a.alive && a.unstable === 0 && a.v >= v - 1, 'no wreck, no wobble, no speed lost');
+});
+
+test('the grace after a shield still carries the bike through a roadblock', () => {
+  const { race, a, w } = setup(0); a.shield = 1;
+  race.obstacles.push({ s: a.s + 6, len: 30, th0: a.th - 0.3, th1: a.th + 0.3, height: 3 });
+  for (let i = 0; i < 40; i++) tick(race, a, w, 0);
+  assert.ok(a.alive && !a.shield && a.s > 300 + 36, 'rode out the far side');
 });
 
 test('a bot wrecks at a sideways speed the player rides out', () => {

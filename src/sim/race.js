@@ -560,12 +560,13 @@ const hitWall = { as: 0, ax: 0, bs: 0, bx: 0 };
 
 // Shared hit test used by both the race and the bots' look-ahead. `t` is the race
 // time being tested, so a bot looking ahead sees where a moving roadblock will be.
-export function hitsSomething(race, self, s0, x0, s1, x1, h, t = race.t) {
+// With `blocks` false only laser walls are tested, for a bike in its shield's grace.
+export function hitsSomething(race, self, s0, x0, s1, x1, h, t = race.t, blocks = true) {
   const R = race.R;
   const th = x1 / R;
   // Roadblocks hit the bike's whole body (nose to tail, side to side), not just its center.
   const front = s1 + BIKE.NOSE, back = Math.min(s0, s1) - BIKE.TAIL;
-  for (const o of race.obstacles) {
+  for (const o of blocks ? race.obstacles : []) {
     if (o.s > front + 1) break;
     if (front < o.s || back > o.s + o.len || h >= o.height) continue;
     const shift = blockShift(o, t);
@@ -617,13 +618,16 @@ function sideHit(race, b, speed, cause, other = null) {
 
 // A bike that touched the wall in hitWall: judge the hit by how fast the bike was
 // moving into the wall, across the wall's own direction, then stand it back off on
-// the side it came from, moving away.
-function hitLaser(race, b, owner) {
+// the side it came from, moving away. A laser wall is solid even to a shield: a bike
+// whose shield took the hit is stood off like any other, and so is one that touches a
+// wall during the grace after (`safe`), which costs it nothing.
+function hitLaser(race, b, owner, safe = false) {
   const R = race.R, w = hitWall;
   const ds = w.bs - w.as, dx = w.bx - w.ax, len = Math.hypot(ds, dx) || 1;
   const vx = ((b.th - b.prevTh) * R) / RACE.TICK;
   const speed = Math.abs(b.v * dx - vx * ds) / len;
-  if (sideHit(race, b, speed, { laser: owner }) || !b.alive) return;
+  if (!safe) sideHit(race, b, speed, { laser: owner });
+  if (!b.alive) return;
   // Where the wall's line is level with the bike, before this step and after it.
   const lineAt = (s) => (Math.abs(ds) > 1e-6 ? w.ax + (dx * (s - w.as)) / ds : w.ax);
   const wx = lineAt(b.s);
@@ -638,10 +642,13 @@ function collide(race) {
   const R = race.R;
   const bikes = race.bikes;
   for (const b of bikes) {
-    if (!b.alive || b.invuln > 0) continue;
-    const hit = hitsSomething(race, b, b.prevS, b.prevTh * R, b.s, b.th * R, b.h + b.hop);
+    if (!b.alive) continue;
+    // In the grace after a shield breaks a bike rides through roadblocks, but never
+    // through a laser wall.
+    const safe = b.invuln > 0;
+    const hit = hitsSomething(race, b, b.prevS, b.prevTh * R, b.s, b.th * R, b.h + b.hop, race.t, !safe);
     if (hit === 'barrier') wreck(race, b, { barrier: true });
-    else if (hit) hitLaser(race, b, hit.laser);
+    else if (hit) hitLaser(race, b, hit.laser, safe);
   }
   // Bikes touching each other: judged by the sideways speed they close at, then
   // pushed apart. Their sideways speeds as they came in are read before any of

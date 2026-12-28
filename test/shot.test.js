@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRace, step } from '../src/sim/race.js';
-import { PICKUPS } from '../src/config.js';
+import { PICKUPS, BIKE, BETS, SLIP } from '../src/config.js';
 
 function setup() {
   const race = createRace({ seed: 21, racers: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }] });
@@ -60,4 +60,23 @@ test('the leader taking a shot wastes it', () => {
   assert.ok(seen.includes('shot'));
   assert.equal(race.shots.length, 0);
   assert.equal(b.slow, 0);
+});
+
+// The fastest a rider can go: top base speed at the quickest bet, the top boost tier and a full slipstream.
+const topSpeed = BIKE.SPEED_END * Math.max(...BETS.map((bet) => bet.pace)) + Math.max(...PICKUPS.BOOST_TIERS.map((t) => t.speed)) + SLIP.SPEED;
+
+test('a bolt is faster than any rider can go', () => {
+  assert.ok(PICKUPS.SHOT_SPEED >= topSpeed + 40, `bolt ${PICKUPS.SHOT_SPEED} m/s against a top speed of ${topSpeed.toFixed(1)}`);
+});
+
+test('a bolt catches a rider on a full boost chain', () => {
+  const { race, a, b } = setup();
+  const seen = [];
+  for (let i = 0; i < 600 && !seen.includes('shothit'); i++) {
+    b.boost = 1; b.boostTier = PICKUPS.BOOST_TIERS.length; b.slip = 1;   // B holds top speed all the way
+    run(race, a, b, 1, seen);
+  }
+  assert.ok(seen.includes('shot'), 'the shot fired');
+  assert.ok(seen.includes('shothit'), 'the bolt caught B');
+  assert.ok(b.slow > 0 && b.boost === 0, 'and slowed B and ended the boost');
 });

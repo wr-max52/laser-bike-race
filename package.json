@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "test": "node --test",
     "bench": "node tools/bench.mjs",
-    "shots": "node tools/shots.mjs"
+    "shots": "node tools/shots.mjs",
+    "flash": "node tools/flash.mjs"
   },
   "dependencies": {
     "@fontsource/orbitron": "^5.3.1",

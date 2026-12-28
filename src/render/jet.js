@@ -40,7 +40,10 @@ const FRAG = `
     varying float vFogDepth;
   #endif
   void main() {
-    float t = vAt.z, heat, hot;
+    // Held to the jet's own length. At the nozzle, where it is nothing, the graphics card may
+    // hand over a hair less than nothing, and the root of that below is not a number: one such
+    // pixel, and the glow spreads it over the whole screen as a black flash.
+    float t = clamp(vAt.z, 0.0, 1.0), heat, hot;
     if (vAt.w > 0.5) {
       float r = max(0.0, 1.0 - length(vAt.xy));
       heat = r * r * (1.0 - t) * 1.2;

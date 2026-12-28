@@ -1220,7 +1220,7 @@ function play(dt, now) {
   const fb = race.bikes.find((b) => b.id === follow);
   if (wreckAt) {
     const w = actors.wreckOf(follow);
-    if (wreckAt.own && w) chase.wreckShot(race.track, race.R, w, wreckAt.real, dt);
+    if (wreckAt.own && w) chase.wreckShot(race.track, race.R, w, wreckAt.real, dt, WRECKS.CINE, flagged ? null : { list: race.obstacles, t: race.t });
     else chase.watch(w ? w.pos : wreckAt.pos, dt);
     if (wreckAt.own && wreckAt.say && wreckAt.real > WRECKS.CINE.PULL_AT) { banner(wreckAt.say, 2.2); wreckAt.say = null; }
     // A rival's wreck is cut short when the race ends; your own film always plays out.

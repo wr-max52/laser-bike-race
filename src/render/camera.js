@@ -3,13 +3,16 @@
 // The camera rides at the bike's exact distance along the track (no lag at speed);
 // only its sideways angle, height and up vector are smoothed.
 import * as THREE from 'three';
-import { FX, WRECKS, FILM } from '../config.js';
+import { FX, WRECKS, FILM, SPLIT } from '../config.js';
 import { frameAt, newFrame, surfacePoint } from '../sim/track.js';
+import { hidden, clearance } from './sight.js';
 
 const f = newFrame();
 const P = [0, 0, 0], N = [0, 0, 0];
 const U = new THREE.Vector3(), n = new THREE.Vector3(), T = new THREE.Vector3();
 const up = new THREE.Vector3(), base = new THREE.Vector3(), B = new THREE.Vector3();
+// Where a wrecked rider will be in a moment, for the film's director.
+const soon = { pos: new THREE.Vector3(), s: 0, x: 0, spread: 0, off: false };
 // What has just happened near the camera that it should feel: a blast, a landing. Whoever
 // draws it calls `feel`; the chase camera takes note on its next frame, and the film shots
 // don't (they have a shake of their own).
@@ -130,72 +133,79 @@ export class ChaseCam {
     this.camera.lookAt(this.look);
   }
 
-  // Stand on the deck at (s, x across) and `height` above it.
-  stand(track, R, s, x, height) {
-    const th = Math.max(-track.thMax + 0.12, Math.min(track.thMax - 0.12, x / R));
+  // Stand on the deck at (s, x across) and `height` above it. In a split the deck is two
+  // decks with a ridge and open air between them: `keep` (+1 or -1) says which one to
+  // stand on, well back from the ridge.
+  stand(track, R, s, x, height, keep = 0) {
     frameAt(track, s, f);
+    if (keep && f.split > 0) x = keep * Math.max(keep * x, WRECKS.CINE.RIDGE * Math.min(1, f.split / SPLIT.MARGIN_BY));
+    const th = Math.max(-track.thMax + 0.12, Math.min(track.thMax - 0.12, x / R));
     surfacePoint(track, f, th, 0, P, N);
     U.set(...f.u); n.set(...N);
     up.copy(U).lerp(n, 0.5).normalize();
     base.set(...P).addScaledVector(n, height);
   }
 
-  // Beside a rider who has gone over the lip: behind them, above them and out past
-  // the side of the pipe, where nothing on the track gets in the way.
-  beside(track, w, c) {
+  // Beside a rider who has gone over the lip: `back` behind them, `high` above them and
+  // `out` past the side of the pipe, where nothing on the track gets in the way.
+  beside(track, w, back, high, out) {
     frameAt(track, w.s, f);
     const side = w.x > 0 ? 1 : -1;
     up.set(...f.u);
-    base.copy(w.pos).addScaledVector(up, c.OFF_UP);
-    for (let i = 0; i < 3; i++) base.setComponent(i, base.getComponent(i) - f.t[i] * c.OFF_BACK + f.r[i] * side * c.OFF_OUT);
+    base.copy(w.pos).addScaledVector(up, high);
+    for (let i = 0; i < 3; i++) base.setComponent(i, base.getComponent(i) - f.t[i] * back + f.r[i] * side * out);
   }
 
   // The film of your own wreck: a low shot from up the track as the wreckage comes at
   // you, an orbit around it, then a pull back and up. The view stays on the rider: it
   // pans with them and zooms in as they get further away, and if they go over the lip
-  // it flies along beside them over the edge, then lets them fall away. `w` is where the rider is
-  // ({ pos, s, x, spread, off }) and `t` the seconds since the wreck.
-  wreckShot(track, R, w, t, dt, c = WRECKS.CINE) {
+  // it flies along beside them over the edge, then lets them fall away.
+  //
+  // That is the plan. The track twists, splits in two and has roadblocks on it, so the
+  // film has a director: before each shot it tries the planned camera and a handful of
+  // others (the other side, nearer, higher, a crane over the pipe), and takes the first
+  // that can see the rider now and where they are heading. While a shot runs it keeps
+  // checking, and once the rider has been out of sight for a moment it cuts to a camera
+  // that can see them. `w` is where the rider is ({ pos, s, x, spread, off }), `t` the
+  // seconds since the wreck, and `blocks` the roadblocks standing ({ list, t }), if any.
+  wreckShot(track, R, w, t, dt, c = WRECKS.CINE, blocks = null) {
     if (!this.cine || t < this.cine.t) {
-      this.cine = { s: w.s, x: w.x, side: w.x > 0 ? -1 : 1, shot: 0 };
+      this.cine = { t, s0: w.s, x0: w.x, side: w.x > 0 ? -1 : 1, stage: '', shot: null, cuts: 0, lost: 0, vs: 0, vx: 0, s: w.s, x: w.x, at: w.pos.clone(), vel: new THREE.Vector3() };
       this.look.copy(w.pos);
     }
     const cine = this.cine;
-    cine.t = t;
-    const shot = w.off ? 4 : t < c.ORBIT_AT ? 1 : t < c.PULL_AT ? 2 : 3;
-    let roll = 0;
-    if (shot === 4) {
-      if (cine.shot !== 4) {
-        this.beside(track, w, c);
-        cine.off = t;
-        cine.last = w.pos.clone();
-      } else {
-        // The camera travels with the rider at first, then eases to a stop and
-        // watches them go: from there it only turns and zooms.
-        const k = 1 - Math.min(1, Math.max(0, (t - cine.off - c.OFF_HOLD) / c.OFF_EASE));
-        base.copy(this.pos).addScaledVector(T.copy(w.pos).sub(cine.last), k * k * (3 - 2 * k));
-        up.copy(this.up);
-        cine.last.copy(w.pos);
-      }
-    } else if (shot === 1) {
-      this.stand(track, R, cine.s + c.LOW_AHEAD, cine.x + cine.side * c.LOW_SIDE, c.LOW_HEIGHT);
-      roll = 0.14 * cine.side;
-    } else if (shot === 2) {
-      const a = 2.4 * cine.side + (t - c.ORBIT_AT) * c.ORBIT_TURN * cine.side;
-      const r = c.ORBIT_RADIUS + (w.spread || 0) * 0.7;
-      this.stand(track, R, w.s + Math.cos(a) * r, w.x + Math.sin(a) * r, c.ORBIT_HEIGHT);
-    } else {
-      const k = Math.min(1, (t - c.PULL_AT) / (c.END - c.PULL_AT));
-      const e = k * k * (3 - 2 * k);
-      // Off to one side, clear of the laser wall the bike left on its way in.
-      this.stand(track, R, w.s - (c.PULL_BACK + (w.spread || 0)) * (0.6 + 0.4 * e), w.x + cine.side * c.PULL_SIDE, c.PULL_HEIGHT[0] + (c.PULL_HEIGHT[1] - c.PULL_HEIGHT[0]) * e);
+    // How fast the rider is going, as the film sees it (slow motion and all).
+    if (t > cine.t && dt > 0) {
+      const k = 1 - Math.exp(-dt * 12);
+      cine.vel.lerp(T.copy(w.pos).sub(cine.at).divideScalar(dt), k);
+      cine.vs += ((w.s - cine.s) / dt - cine.vs) * k;
+      cine.vx += ((w.x - cine.x) / dt - cine.vx) * k;
     }
-    // A new shot cuts; within a shot the view follows smoothly.
-    const cut = shot !== cine.shot;
-    cine.shot = shot;
+    cine.at.copy(w.pos); cine.s = w.s; cine.x = w.x; cine.t = t;
+
+    const stage = w.off ? 'off' : t < c.ORBIT_AT ? 'low' : t < c.PULL_AT ? 'orbit' : 'pull';
+    let cut = false;
+    if (stage !== cine.stage) {
+      cine.shot = this.direct(track, R, w, t, stage, c, blocks).shot;
+      cine.stage = stage; cine.lost = 0; cut = true;
+    } else if (cine.lost > c.LOST) {
+      // The rider is out of sight. Cut, if any camera can see them; if none can, stay
+      // and ask again shortly.
+      const best = this.direct(track, R, w, t, stage, c, blocks);
+      if (best.sees) { cine.shot = best.shot; cut = true; }
+      cine.lost = 0;
+    }
+    if (cut) cine.cuts++;
+    const roll = this.shoot(track, R, cine.shot, w, t, c, true);
     this.pos.copy(base);
     this.up.copy(up);
-    this.look.lerp(w.pos, cut ? 1 : 1 - Math.exp(-dt * (shot === 4 ? 18 : 9)));
+    const blind = hidden(track, this.pos, w.pos, w.s, blocks) || clearance(track, this.pos, w.s) < c.ROOM
+      // A rider who has fallen too far off to make out is as good as out of sight.
+      || (stage === 'off' && this.pos.distanceTo(w.pos) > c.OFF_FAR);
+    cine.lost = blind ? cine.lost + dt : 0;
+    cine.blind = blind;
+
+    this.look.lerp(w.pos, cut ? 1 : 1 - Math.exp(-dt * (stage === 'off' ? 18 : 9)));
     this.zoomTo(Math.min(c.ZOOM_MAX, c.ZOOM * Math.max(1, this.pos.distanceTo(w.pos) / c.ZOOM_DIST)), cut ? Infinity : dt, c.ZOOM_RATE);
     this.jolt = (this.jolt || 0) * Math.exp(-dt * 7);
     this.camera.position.copy(this.pos);
@@ -207,6 +217,110 @@ export class ChaseCam {
     this.camera.up.copy(this.up);
     this.camera.lookAt(this.look);
     if (roll) this.camera.rotateZ(roll);
+  }
+
+  // The cameras worth trying for this part of the film, the planned one first.
+  ideas(track, w, t, stage, c) {
+    const cine = this.cine, side = cine.side, list = [];
+    if (stage === 'low') {
+      // Up the track from the rider, low, as they come at it. The very first one stands
+      // where the plan says; a later one goes where they will be when the shot ends.
+      const first = !cine.shot, lead = Math.max(8, Math.min(26, cine.vs * (c.ORBIT_AT - t) + 5));
+      const s = first ? cine.s0 : w.s, x = first ? cine.x0 : w.x, ahead = first ? c.LOW_AHEAD : lead;
+      for (const [far, sd, out, h] of [[1, 1, 1, 1], [1, -1, 1, 1], [0.6, 1, 1, 1], [0.6, -1, 1, 1], [1, 1, 0.4, 2.2], [1.5, 1, 1, 1.6], [1.5, -1, 1, 1.6], [0.6, 1, 0.3, 3]]) {
+        list.push({ kind: 'low', s: s + ahead * far, x: x + side * sd * c.LOW_SIDE * out, h: c.LOW_HEIGHT * h, roll: 0.14 * side * sd });
+      }
+    } else if (stage === 'orbit') {
+      // Round the rider. If the planned one is blocked: start from somewhere else on
+      // the circle, turn the other way, come in closer, go higher.
+      for (const [turn, dir, r, h] of [[0, 1, 1, 1], [Math.PI, 1, 1, 1], [0, -1, 1, 1], [Math.PI / 2, 1, 1, 1], [-Math.PI / 2, 1, 1, 1], [0, 1, 0.6, 1.5], [Math.PI, 1, 0.6, 1.5], [0, 1, 0.5, 2.2]]) {
+        // (A fresh orbit starts where it stands; the planned one starts on the clock.)
+        list.push({ kind: 'orbit', from: cine.stage === stage ? t : c.ORBIT_AT, a: 2.4 * side + turn, dir: side * dir, r: c.ORBIT_RADIUS * r, h: c.ORBIT_HEIGHT * h });
+      }
+    } else if (stage === 'pull') {
+      for (const [sd, out, h, back] of [[1, 1, 1, 1], [-1, 1, 1, 1], [1, 0.3, 1, 1], [-1, 0.3, 1, 1], [1, 1, 0.6, 0.7], [-1, 1, 0.6, 0.7], [1, 0.3, 0.5, 0.5]]) {
+        list.push({ kind: 'pull', side: side * sd, out: c.PULL_SIDE * out, h, back });
+      }
+    } else {
+      // In the air beside a rider who has gone over the lip.
+      for (const [back, high, out] of [[1, 1, 1], [1, 2.4, 0.5], [0.6, 2, 1.6], [1.3, 3.2, -0.7], [-0.9, 1.2, 1.1], [0.4, 3.6, 0]]) {
+        list.push({ kind: 'air', from: t, back: c.OFF_BACK * back, high: c.OFF_UP * high, out: c.OFF_OUT * out });
+      }
+    }
+    // And a crane over the pipe, which sees most things: over the rider's side, over the
+    // middle, out past the lip.
+    const sg = w.x > 0 ? 1 : -1;
+    for (const [out, back] of [[0.5, 1], [0, 1], [1.6, 1], [0.5, -1], [1.6, -1]]) {
+      list.push({ kind: 'crane', s: w.s - c.CRANE_BACK * back, out: sg * track.radius * out, high: c.CRANE_UP });
+    }
+    return list;
+  }
+
+  // Put `base` and `up` where this shot's camera is with the rider at `w`, `t` seconds
+  // into the film. A camera that flies with the rider is only moved on when `live`.
+  // Returns how far the picture is rolled over.
+  shoot(track, R, shot, w, t, c, live) {
+    const keep = w.x > 0 ? 1 : -1, spread = w.spread || 0;
+    if (shot.kind === 'low') {
+      this.stand(track, R, shot.s, shot.x, shot.h, keep);
+    } else if (shot.kind === 'orbit') {
+      const a = shot.a + (t - shot.from) * c.ORBIT_TURN * shot.dir, r = shot.r + spread * 0.7;
+      this.stand(track, R, w.s + Math.cos(a) * r, w.x + Math.sin(a) * r, shot.h, keep);
+    } else if (shot.kind === 'pull') {
+      const e = ease((t - c.PULL_AT) / (c.END - c.PULL_AT));
+      // Off to one side, clear of the laser wall the bike left on its way in.
+      this.stand(track, R, w.s - (c.PULL_BACK + spread) * (0.6 + 0.4 * e) * shot.back, w.x + shot.side * shot.out, (c.PULL_HEIGHT[0] + (c.PULL_HEIGHT[1] - c.PULL_HEIGHT[0]) * e) * shot.h, keep);
+    } else if (shot.kind === 'crane') {
+      frameAt(track, shot.s, f);
+      up.set(...f.u);
+      for (let i = 0; i < 3; i++) base.setComponent(i, f.p[i] + f.u[i] * shot.high + f.r[i] * shot.out);
+    } else if (!live || !shot.pos) {
+      this.beside(track, w, shot.back, shot.high, shot.out);
+      if (live) { shot.pos = base.clone(); shot.up = up.clone(); shot.last = w.pos.clone(); }
+    } else {
+      // The camera travels with the rider at first, then eases to a stop and watches
+      // them go: from there it only turns and zooms.
+      const k = 1 - ease((t - shot.from - c.OFF_HOLD) / c.OFF_EASE);
+      base.copy(shot.pos.addScaledVector(T.copy(w.pos).sub(shot.last), k));
+      up.copy(shot.up);
+      shot.last.copy(w.pos);
+    }
+    return shot.roll || 0;
+  }
+
+  // Choose the camera for this part of the film: of the ones worth trying, the one that
+  // sees the rider best, now and over the next second, the planned one winning a tie.
+  // Returns { shot, sees }: `sees` is whether it can see the rider right now.
+  direct(track, R, w, t, stage, c, blocks) {
+    const cine = this.cine;
+    let best = null, top = -Infinity, sees = false;
+    const list = this.ideas(track, w, t, stage, c);
+    for (let i = 0; i < list.length; i++) {
+      const shot = list[i];
+      this.shoot(track, R, shot, w, t, c, false);
+      const room = clearance(track, base, w.s), near = base.distanceTo(w.pos);
+      const now = room >= c.ROOM && near > c.NEAR && !hidden(track, base, w.pos, w.s, blocks);
+      let score = now ? 4 : 0;
+      // Where the rider will be shortly, going on as they are, and the camera with them.
+      for (let j = 0; j < c.AHEAD.length; j++) {
+        const dt = c.AHEAD[j];
+        soon.off = w.off; soon.spread = w.spread; soon.s = w.s; soon.x = w.x;
+        if (w.off) soon.pos.copy(w.pos).addScaledVector(cine.vel, dt);
+        else {
+          // On the deck they follow the track round, whichever way it bends.
+          soon.s = Math.min(track.length, w.s + cine.vs * dt);
+          soon.x = Math.max(-track.thMax * R, Math.min(track.thMax * R, w.x + cine.vx * dt));
+          surfacePoint(track, frameAt(track, soon.s, f), soon.x / R, 0, P, N);
+          soon.pos.set(...P).addScaledVector(n.set(...N), c.AIM);
+        }
+        this.shoot(track, R, shot, soon, t + dt, c, false);
+        if (clearance(track, base, soon.s) >= c.ROOM && !hidden(track, base, soon.pos, soon.s, blocks)) score += 1.5 / (j + 1);
+      }
+      // Earlier on the list is closer to the plan, and the crane is the last resort.
+      score -= i * 0.12 + (shot.kind === 'crane' ? 1 : 0);
+      if (score > top) { top = score; best = shot; sees = now; }
+    }
+    return { shot: best, sees };
   }
 
   // The film of the lap of honour: once the race is over the view cuts from shot to

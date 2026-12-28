@@ -11,7 +11,7 @@ import { TRAIL, FX, LOOK, TRACK } from '../config.js';
 import { frameAt, newFrame, surfacePoint } from '../sim/track.js';
 import { GLOW_BLEND, fogUniforms, cloud, sendRange } from './particles.js';
 
-const W = FX.WALL, STYLES = W.STYLES, num = (x) => x.toFixed(4), MAX = 8;       // most bikes in a race
+const W = FX.WALL, STYLES = W.STYLES, TV = FX.STATIC, num = (x) => x.toFixed(4), MAX = 8;       // most bikes in a race
 const SLOTS = 176;                // stretches kept per bike: the longest wall life, 20 points a second, and some over
 const POINT = 12, FLOATS = POINT * 2;
 export const STYLE_NUMBER = { standard: 0, pulse: 1, ember: 2, prism: 3 };
@@ -96,19 +96,49 @@ const VERT = `
   }`;
 const FRAG = `
   uniform sampler2D uFlow;
-  uniform float uClock, uGain, uSolid;
+  uniform float uClock, uGain, uSolid, uGrain;
   varying vec4 vAt, vCol;
   varying float vStyle, vThin;
   #ifdef USE_FOG
     uniform float fogNear, fogFar;
     varying float vFogDepth;
   #endif
+  float snow(vec3 p) { // a random number from 0 to 1 for each whole-number spot
+    p = fract(mod(p, 1024.0) * vec3(0.1031, 0.1030, 0.0973));
+    p += dot(p, p.yzx + 33.33);
+    return fract((p.x + p.y) * p.z);
+  }
+  // Old TV static over a wall's own light: grains of snow, scan lines, rows torn sideways and
+  // a rolling bar. It comes in waves that run back down the wall, with a cleaner picture
+  // between them. Only the light changes: the wall is where it always was.
+  vec3 tv(vec3 own, float s, float h, float near) {
+    float tick = floor(uClock * ${num(TV.RATE)}), slow = floor(uClock * ${num(TV.TEAR_RATE)});
+    float wave = 0.5 + 0.5 * sin(s * ${num(6.2832 / TV.WAVE)} + uClock * ${num((TV.WAVE_SPEED * 6.2832) / TV.WAVE)} + 1.3 * sin(s * 0.11 - uClock * 1.7));
+    float bad = mix(${num(TV.CALM)}, 1.0, smoothstep(0.35, 0.9, wave)) * near;
+    // Some rows of the picture slip sideways.
+    float row = floor(h * ${num(TV.ROWS)});
+    float torn = step(1.0 - ${num(TV.TEAR)} * bad, snow(vec3(floor(row / 3.0), slow, floor(s / 7.0))));
+    float along = s + torn * (snow(vec3(row, slow, 5.0)) - 0.5) * 4.0;
+    // Snow: short dashes, reshuffled many times a second.
+    float grain = snow(vec3(floor(along * uGrain), row, tick));
+    float speck = step(1.0 - ${num(TV.SNOW)} * bad, grain), dark = step(grain, ${num(TV.HOLES)} * bad);
+    // The bar that rolls up a set that has lost its hold.
+    float bar = smoothstep(0.16, 0.0, abs(fract(h * 0.8 - uClock * ${num(TV.ROLL)}) - 0.5)) * bad;
+    float line = 0.5 + 0.5 * cos(h * ${num(TV.ROWS * 3.1416)});
+    // The wall is far fainter at its foot than along its top edge, so snow there is lifted more.
+    float lift = mix(${num(TV.LIFT[0])}, ${num(TV.LIFT[1])}, h), grey = max(own.r, max(own.g, own.b));
+    // Torn rows lose their color lock: red one side, blue the other.
+    vec3 split = snow(vec3(row, slow, 9.0)) < 0.5 ? vec3(1.0, 0.25, 0.65) : vec3(0.25, 0.75, 1.0);
+    own = mix(own, grey * split, torn * 0.65);
+    own *= (1.0 - 0.35 * bad * line) * (1.0 - 0.55 * dark) * (1.0 + bar);
+    return own + mix(own, vec3(grey), 0.75) * speck * lift * (0.5 + 0.5 * snow(vec3(row, tick, floor(along * uGrain))));
+  }
   void main() {
     float h = vAt.y, s = vAt.z, left = vCol.a;
     vec3 c = vCol.rgb, hot = mix(c, vec3(1.0), 0.72), sum;
     float solid = 0.0, beat = 1.0;
     if (vStyle > 0.5 && vStyle < 1.5) {
-      // Pulse: bands with a sharp bright front race along it toward the bike.
+      // Pulse: bands with a sharp bright front race along it toward the bike. Its static is added below.
       float p = fract((s * ${num(STYLES.PULSE.WAVE)} - uClock * ${num(STYLES.PULSE.RATE)}) * 0.15915);
       p = p * p * p * smoothstep(1.0, 0.94, p);
       beat = 0.62 + 2.0 * p;
@@ -136,6 +166,8 @@ const FRAG = `
         float body = 0.13 + 0.29 * h * h, halo = h * h * h * h * h * h;
         sum = c * (body * (0.3 + 1.3 * run * run + 0.35 * run) + halo * 0.34 + (1.0 - h) * (1.0 - h) * (1.0 - h) * 0.16);
         sum = mix(sum, hot * 1.75, edge) + hot * foot * 0.85;
+        // Pulse is a picture that won't hold. Far off, where a row is finer than a pixel, it settles.
+        if (vStyle > 0.5 && vStyle < 1.5) sum = tv(sum, s, h, 1.0 - smoothstep(${num(0.4 / TV.ROWS)}, ${num(1 / TV.ROWS)}, vThin));
         solid = uSolid * (0.55 + 0.45 * h);
       }
     }
@@ -196,7 +228,7 @@ export class Walls {
     geo.instanceCount = 0;
     this.uniforms = {
       ...fogUniforms(), uFlow: { value: flowTexture() }, uClock: { value: 0 }, uLife: { value: TRAIL.LIFE }, uHeight: { value: height }, uSpill: { value: spill },
-      uRadius: { value: TRACK.RADIUS }, uGain: { value: LOOK.NEON.WALL * W.GAIN }, uSolid: { value: W.SOLID },
+      uRadius: { value: TRACK.RADIUS }, uGain: { value: LOOK.NEON.WALL * W.GAIN }, uSolid: { value: W.SOLID }, uGrain: { value: 1 / TV.GRAIN },
       uBike: { value: Array.from({ length: MAX }, (_, i) => new THREE.Vector4(0, 1, STYLE_NUMBER[bikes[i]?.style] || 0, 0)) },
       uColor: { value: Array.from({ length: MAX }, (_, i) => colorOf(bikes[i])) },
     };
@@ -289,6 +321,8 @@ export class ShowWall {
     Object.assign(this, { from, length, meters, speed, n: 14 });
     const u = this.walls.uniforms;
     u.uLife.value = 1;
+    // Static is drawn to the wall's scale here, not squeezed along with the pattern.
+    u.uGrain.value = length / (TV.GRAIN * scale * meters);
     this.visible = true;
   }
 

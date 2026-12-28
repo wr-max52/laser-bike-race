@@ -140,12 +140,17 @@ export function lineAt(segs, z) {
   return { x: best.x0 + dx * (Math.max(best.z0, Math.min(best.z1, z)) - best.z0), dx, on: gap === 0 };
 }
 
-// Points spread over the piece's box, turned as it is: fn(x, y, z) for each, with z back
-// down the track (z = -s). Close enough together that nothing fits between them.
+// Points spread over a box, in its own axes, close enough together that nothing fits between them.
+export function spotsOf([a, b, c]) {
+  const out = [];
+  for (let i = -1; i <= 1; i += 2) for (let j = -1; j <= 1; j += 2) for (let k = -1; k <= 1; k += 0.5) out.push([i * a, j * b, k * c]);
+  return out;
+}
+
+// The same for a piece, turned as it is: fn(x, y, z) for each, with z back down the track (z = -s).
 export function eachSpot(p, fn) {
-  const [x, y, z, w] = p.q, [a, b, c] = p.half;
-  for (let i = -1; i <= 1; i += 2) for (let j = -1; j <= 1; j += 2) for (let k = -1; k <= 1; k += 0.5) {
-    const vx = i * a, vy = j * b, vz = k * c;
+  const [x, y, z, w] = p.q;
+  for (const [vx, vy, vz] of (p.spots ||= spotsOf(p.half))) {
     const tx = 2 * (y * vz - z * vy), ty = 2 * (z * vx - x * vz), tz = 2 * (x * vy - y * vx);
     fn(p.x + vx + w * tx + y * tz - z * ty, p.y + vy + w * ty + z * tx - x * tz, -p.s + vz + w * tz + x * ty - y * tx);
   }

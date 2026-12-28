@@ -76,3 +76,32 @@ test('a hop glows in the colors of the wall the bike wears', async () => {
     assert.ok(seen.r > 0.999 && seen.b < 0.25, `Ember hop is fire at ${s} m`);
   }
 });
+
+test('embers are small, of mixed sizes and rise off the deck; a rub still throws full-size sparks that fall', async () => {
+  const { Sparks } = await import('../src/render/sparks.js');
+  const { FX, BUMP } = await import('../src/config.js');
+  const at = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), back = new THREE.Vector3(0, 0, 1);
+  const sparks = new Sparks(new THREE.Group(), 600), d = sparks.soft.data, F = FX.SPARKS.FIRE, n = FX.SPARKS.RATE;
+  sparks.emit('bike', 1, at, up, back);
+  // 32 numbers a particle: half its size at 16, its fall at 28 (see put() in particles.js).
+  const sizes = Array.from({ length: n }, (_, i) => d[i * 32 + 16]), falls = Array.from({ length: n }, (_, i) => d[i * 32 + 28]);
+  assert.ok(Math.max(...sizes) <= F.SIZE[1] + 1e-6 && Math.min(...sizes) >= F.SIZE[0] - 1e-6, 'every ember is within the sizes asked for');
+  assert.ok(Math.max(...sizes) > 1.5 * Math.min(...sizes), 'and they come in mixed sizes');
+  assert.ok(sizes.filter((x) => x < (F.SIZE[0] + F.SIZE[1]) / 2).length > n / 2, 'most of them small');
+  assert.ok(falls.every((g) => g < 0), 'they rise');
+  sparks.emit('rub', BUMP.SPARKS.COUNT, at, up, back, 0, 1, BUMP.SPARKS);
+  assert.ok(d[n * 32 + 28] > 0 && Math.abs(d[n * 32 + 18] - BUMP.SPARKS.TAIL) < 1e-6, 'a rub\'s sparks are as they were');
+});
+
+test('Pulse has TV static in the wall shader, at the wall\'s own scale on the turntable', async () => {
+  const { Walls, ShowWall } = await import('../src/render/wallfx.js');
+  const { FX } = await import('../src/config.js');
+  const walls = new Walls(new THREE.Group(), [{ color: '#00f0ff', style: 'pulse' }]);
+  const frag = walls.mesh.material.fragmentShader;
+  assert.ok(frag.includes('vec3 tv(') && frag.includes('sum = tv(sum'), 'the static is in the shader');
+  assert.equal(walls.uniforms.uGrain.value, 1 / FX.STATIC.GRAIN);
+  const P = FX.PREVIEW, show = new ShowWall(new THREE.Group(), { from: P.WALL_FROM, length: P.WALL_LENGTH, meters: P.WALL_METERS, scale: P.WALL_SCALE, speed: P.WALL_SPEED });
+  // A dash on the turntable is as long as a real one, to the wall's scale.
+  const dash = (1 / show.walls.uniforms.uGrain.value) * (P.WALL_LENGTH / P.WALL_METERS);
+  assert.ok(Math.abs(dash - FX.STATIC.GRAIN * P.WALL_SCALE) < 1e-9);
+});

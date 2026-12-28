@@ -120,8 +120,8 @@ export const DESIGNS = {
     };
   },
 
-  // Sport bike with a wasp's body: a beaked fairing, a banded tail that climbs to a stinger,
-  // and two glassy wings swept back from behind the seat.
+  // Sport bike with a wasp's body: a beaked fairing and a banded tail that climbs to a
+  // stinger. The wings are the rider's.
   hornet(k, m) {
     const zf = -1.06, zr = 1.0, r = 0.43;
     const front = frontEnd(m, [1.0, -0.8], [r, zf]);
@@ -159,21 +159,10 @@ export const DESIGNS = {
     guard(f, k.paint, { R: r + 0.05, w: 0.19, y: r, z: zf, from: 0.8, to: 2.35, drop: 0.045, tip: [0.45, 0.7], rows: 12, cols: 6 });
     swingarm(k, m, [0.46, 0.1], [r, zr], 0.17);
     shock(k, m, [0, 0.5, 0.2], [0, 0.8, 0.36]);
-    // Wings: a long pane over a short one each side, beating together.
-    const wings = hinge(m, 'wings', [0, 0.98, 0.42]);
-    mirror((s) => {
-      const g = side(wings.inner, s), pane = (a, b2) => blade(g, k.glass, a, b2, { rows: 8, cols: 3, thick: 0.006, bow: 0.02 });
-      pane([[0.09, 1.0, 0.42], [0.24, 1.22, 0.62], [0.4, 1.36, 1.0], [0.44, 1.35, 1.22]], [[0.1, 0.97, 0.56], [0.27, 1.06, 0.86], [0.41, 1.18, 1.16], [0.45, 1.33, 1.24]]);
-      pane([[0.1, 0.96, 0.5], [0.28, 1.04, 0.7], [0.42, 1.06, 0.98]], [[0.1, 0.93, 0.6], [0.26, 0.93, 0.88], [0.42, 1.04, 1.0]]);
-      sweep(g, k.hull, [[0.08, 0.99, 0.4], [0.24, 1.22, 0.62], [0.4, 1.36, 1.0], [0.44, 1.35, 1.22]], [0.012, 0.009, 0.006, 0.003], { sides: 5, steps: 3 });
-      sweep(g, k.hull, [[0.1, 0.98, 0.48], [0.26, 1.13, 0.74], [0.42, 1.25, 1.1]], [0.006, 0.005, 0.002], { sides: 4, steps: 3 });
-      sweep(g, k.hull, [[0.09, 0.95, 0.48], [0.28, 1.04, 0.7], [0.42, 1.06, 0.98]], [0.01, 0.007, 0.003], { sides: 5, steps: 3 });
-      orb(g, k.chrome, 0.028, 0.09, 0.97, 0.46, { w: 8, h: 6 });
-    });
     controls(k, m, 'hornet');
     return {
       wheels: [wheel(k, f, { r, z: zf, w: 0.18, style: 'spoke' }), wheel(k, m, { r, z: zr, w: 0.26, style: 'spoke' })],
-      exhausts: [[-0.08, 1.0, 1.2], [0.08, 1.0, 1.2]], moving: [front.g, wings.g],
+      exhausts: [[-0.08, 1.0, 1.2], [0.08, 1.0, 1.2]], moving: [front.g],
     };
   },
 
@@ -521,12 +510,11 @@ export function animateMachine(model, state, dt) {
     } else if (u.role === 'back') g.rotation.x = -rise(u.z) / u.reach;
     else if (u.role === 'fan') { a.fan = (a.fan + dt * (6 + 22 * state.pace + 20 * (state.boost ? 1 : 0))) % TAU; g.rotation.z = a.fan; }
     else if (u.role === 'wings') {
-      // Held back at speed, spread in the air and on a boost. A wasp's also beat.
-      const wasp = model.design === 'hornet';
-      const beat = wasp ? sin(t * 55) * (0.05 + 0.1 * a.open) : sin(t * 2.3) * 0.025 + sin(t * 13) * 0.012 * state.pace;
-      g.rotation.x = beat - a.open * (wasp ? 0.16 : 0.22);
+      // Held back at speed, spread in the air and on a boost.
+      const beat = sin(t * 2.3) * 0.025 + sin(t * 13) * 0.012 * state.pace;
+      g.rotation.x = beat - a.open * 0.22;
       g.rotation.z = a.bank * 0.1;
-      g.scale.x = 1 + a.open * (wasp ? 0.35 : 0.6) + beat * 0.6;
+      g.scale.x = 1 + a.open * 0.6 + beat * 0.6;
     } else if (u.role === 'claws') {
       // They flex as it rides, open on a boost or in the air, and snap when a rival is close.
       const snap = state.rivalNear > 0 ? state.rivalNear * 0.12 * sin(t * 16) : 0;

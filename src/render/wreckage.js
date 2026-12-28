@@ -287,7 +287,7 @@ export class Wreckage {
     const n = basisAt(track, at.s, at.th, 0, pos, quat);
     if (at.y >= 0 && !under) {
       // Inside the pipe. (Not in the moment it leaves, while it is still level with the lip.)
-      if (free.t < c.OFF_BACK) return 0;
+      if (free.t < c.LAND_AFTER) return 0;
       back.copy(quat).invert();
       local.copy(back).multiply(holder.quaternion);
       if (doll) {

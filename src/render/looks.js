@@ -16,6 +16,7 @@ const tmp = new THREE.Color(), { PULSE, PRISM } = FX.WALL.STYLES;
 // (FX.WALL.STYLES). These color what goes with a wall: hops and sparks.
 export const TRAIL_STYLES = {
   standard: null,
+  // Bright bands race down the wall. The wall's TV static is drawn in wallfx.js (FX.STATIC).
   pulse(out, c, s, t) {
     const band = Math.max(0, Math.sin(s * PULSE.WAVE - t * PULSE.RATE)) ** 3;
     out.copy(c).multiplyScalar(0.6 + 1.1 * band).lerp(tmp.set('#ffffff'), band * PULSE.WHITE);

@@ -278,6 +278,7 @@ function setupRace(seed, racers) {
       looks[r.id][kind] = rand() < 0.5 ? 'standard' : of[Math.floor(rand() * of.length)].look;
     }
   }
+  if (benchLooks) Object.assign(looks[PLAYER], benchLooks);
   actors.build(race, looks);
   chase.ready = false;
   chase.film = null;
@@ -352,6 +353,7 @@ function show(which) {
 
 const preview = new BikePreview($('preview'));
 let previewColor = null;
+let benchLooks = null;  // what the player's bike wears in a race set up by __bench, if it says
 let trying = {};        // looks being tried on in the shop, by kind; never saved, never raced
 const modelOf = (hex) => COLORS.find((c) => c.hex === hex)?.model || '';
 
@@ -683,8 +685,9 @@ if (import.meta.env.DEV) { window.__race = () => race; window.__world = () => wo
   };
   // Holds the game and hands it to a script (tools/bench.mjs and tools/shots.mjs): the
   // same seed, circuit and bikes every time, a bot at the player's bars, and nothing
-  // moves until the script says so. `bet` is the ante; `color` is the player's bike.
-  window.__bench = ({ seed = 20260, theme: id = 'orbital', bet: ante = ECONOMY.ANTE, color = 0, quality = 0 } = {}) => {
+  // moves until the script says so. `bet` is the ante; `color` is the player's bike; `looks` is
+  // what it wears from the shop, by kind ({ trail: 'pulse' }), where the seed would pick.
+  window.__bench = ({ seed = 20260, theme: id = 'orbital', bet: ante = ECONOMY.ANTE, color = 0, quality = 0, looks = null } = {}) => {
     held = true;
     pixelRatio = MAX_RATIO;
     resize();
@@ -694,7 +697,9 @@ if (import.meta.env.DEV) { window.__race = () => race; window.__world = () => wo
     colorIndex = color;
     applyTheme(themeById(id));
     const you = { id: PLAYER, name: 'YOU', color: COLORS[color].hex, isBot: true, skill: 1 };
+    benchLooks = looks;
     setupRace(seed, [you, ...pickBots(mulberry32(seed), you.color)]);
+    benchLooks = null;
     follow = PLAYER;
     followSince = 0;
     fovKick = 0;

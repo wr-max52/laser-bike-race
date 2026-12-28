@@ -678,7 +678,7 @@ export const FX = {
   // Sparks thrown behind a bike by a wall style that asks for them (Ember).
   SPARKS: {
     POOL: 700,             // sparks alive at once, all bikes together
-    RATE: 90,              // sparks a second from each bike
+    RATE: 150,             // sparks a second from each bike
     HEIGHT: 1.5,           // they start anywhere up to this high on the wall
     SPREAD: 1.6,           // and up to this far back along it, meters
     RISE: [1.5, 6],        // meters per second they climb
@@ -689,9 +689,37 @@ export const FX = {
     TAIL: 0.05,            // seconds of flight the streak covers
     FALL: 9,               // meters per second squared back to the deck, where they bounce
     GLOW: 1.9,             // brightness when new; past 1 they glow
+    // Sparks off a fire (a burning wall's): small embers of mixed sizes, each a thin streak
+    // along its path. They rise on the heat instead of falling, shrink and burn out.
+    FIRE: {
+      SIZE: [0.012, 0.034], // half the width of the streak, meters; most are near the small end
+      TAIL: 0.035,         // seconds of flight the streak covers
+      GLOW: 2.6,           // small, so each one burns brighter
+      LIFT: 5,             // meters per second gained each second, off the deck
+      LIFE: [0.3, 1.0],    // seconds
+      END: 0.3,            // its size as it goes out, against its size when new
+      WHITE: 0.6,          // the most that a new ember is CORE and not HOT
+    },
+    CORE: '#ffe9a8',       // a new ember, for an instant; then HOT, then COOL
     HOT: '#ffb43a',
     COOL: '#ff2a00',
     BEHIND: 1.3,           // meters behind the bike's middle where they start
+  },
+  // Old TV static on a wall whose style asks for it (Pulse). It is part of the wall's own
+  // shader (src/render/wallfx.js), and never moves the wall's shape.
+  STATIC: {
+    RATE: 22,              // times a second the snow is reshuffled
+    GRAIN: 0.16,           // meters along the wall each dash of snow covers
+    ROWS: 34,              // rows of picture from the wall's foot to its top
+    WAVE: 13,              // meters from one wave of static to the next
+    WAVE_SPEED: 16,        // meters per second the waves run back down the wall
+    CALM: 0.22,            // how bad the picture is between waves, against 1 inside one
+    SNOW: 0.34,            // share of the dashes that light up at its worst
+    HOLES: 0.3,            // and that drop out
+    LIFT: [5, 0.9],        // how far a lit dash outshines the wall round it: at the foot, at the top
+    TEAR: 0.4,             // share of the rows that slip sideways at its worst
+    TEAR_RATE: 9,          // times a second they slip somewhere else
+    ROLL: 0.7,             // bars a second that roll up the wall
   },
   // The garage and shop turntable.
   PREVIEW: {
@@ -845,7 +873,7 @@ export const FX = {
 // The free "standard" item of each kind is what everyone starts with.
 export const SHOP = [
   { id: 'trail-standard', kind: 'trail', name: 'Standard wall', look: 'standard', price: 0, blurb: 'A clean wall in your color' },
-  { id: 'trail-pulse', kind: 'trail', name: 'Pulse', look: 'pulse', price: 2000, blurb: 'Bright bands race down the wall' },
+  { id: 'trail-pulse', kind: 'trail', name: 'Pulse', look: 'pulse', price: 2000, blurb: 'Waves of old TV static tear down the wall' },
   { id: 'trail-ember', kind: 'trail', name: 'Ember', look: 'ember', price: 3000, blurb: 'A burning wall, white-hot on top' },
   { id: 'trail-prism', kind: 'trail', name: 'Prism', look: 'prism', price: 4500, blurb: 'Every color, shifting as you ride' },
   { id: 'finish-standard', kind: 'finish', name: 'Factory', look: 'standard', price: 0, blurb: 'As it left the works' },

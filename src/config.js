@@ -177,7 +177,10 @@ export const PICKUPS = {
   // them for a moment; it never wrecks them. A shield soaks it up.
   SHOT_CHANCE: 0.2,        // share of new deck pickups that are shots (checked before shield or boost)
   SHOT_RANGE: 450,         // meters ahead it can find a target
-  SHOT_SPEED: 110,         // bolt speed along the track, m/s (bikes ride at about 48)
+  // Bolt speed along the track, m/s. It has to beat the fastest a rider can go, or a bolt
+  // never catches a target on a full boost chain: 64 * 1.1 (top base speed at the Mayhem
+  // pace) + 48 (tier 3 boost) + 24 (full slipstream) = 142.4 m/s. test/shot.test.js checks it.
+  SHOT_SPEED: 200,
   SHOT_TURN: 6,            // how fast the bolt bends across the pipe toward its target, per second
   SLOW_TIME: 1.8,          // seconds a hit rider stays slowed
   SLOW_SPEED: 20,          // m/s taken off their target speed while slowed
@@ -370,7 +373,7 @@ export const BETS = [
   {
     ante: 10000, name: 'Mayhem', note: 'Six riders. Boosts from GO, double shots, more roadblocks. Good luck.',
     slots: (racers) => Math.max(2, Math.round((racers - 2) * 1.75)),
-    shield: 0.15, shot: 0.3,
+    shield: 0.15, shot: 0.22,
     opening: ['boost', 'boost', 'shot', 'shield', 'boost', 'boost', 'shot'], first: 1, surges: [0, 20, 40], volley: 2, racers: 6,
     bonus: 25000,
     pace: 1.1, finish: 4700, wallLife: 6.5, blockGap: 0.75, doubles: 0.45, moving: 0.5,

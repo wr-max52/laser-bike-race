@@ -992,6 +992,17 @@ export const WRECKS = {
     PULL_SIDE: 3.5,     // meters to one side of the wreckage
     PULL_HEIGHT: [2.5, 7],
     SHAKE: 0.35,        // meters the view jolts on a hard bounce
+    // The director (src/render/camera.js) checks every shot against the track and cuts
+    // to another camera when this one cannot see the rider.
+    LOST: 0.3,          // seconds the rider may be out of sight before the film cuts to a camera that sees them
+    AHEAD: [0.4, 0.9],  // a camera is also judged on whether it will still see the rider this many seconds on
+    ROOM: 0.45,         // meters of clear air a camera needs around it, or the deck fills the picture
+    NEAR: 2,            // a camera stands at least this far from the rider
+    RIDGE: 2.5,         // in a split a camera stands on the rider's own deck, this far back from the ridge
+    AIM: 0.6,           // meters off the deck that a rider is taken to be, in guessing where they will be
+    CRANE_UP: 4,        // the fallback camera, on a crane: this far above the lips of the pipe
+    CRANE_BACK: 16,     // and this far down the track from the rider (or up it)
+    OFF_FAR: 130,       // a rider who has fallen this far from the camera gets a new one beside them
   },
   WATCH: 1.8,           // seconds the camera stays on a rival's wreck while spectating
   WATCH_DIST: 22,       // meters; a rival thrown further than this is zoomed in on

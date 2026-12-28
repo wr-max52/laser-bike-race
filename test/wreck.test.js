@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createRace } from '../src/sim/race.js';
+import { pipeAt } from '../src/sim/track.js';
 import { makeBike } from '../src/render/bike.js';
 import { Wreckage } from '../src/render/wreckage.js';
 import { worstGap, eachPoint, launch, qmul, qinv } from '../src/render/ragdoll.js';
@@ -281,4 +282,54 @@ test('a living bike sends a machine lying on the deck flying again', () => {
   for (let i = 0; i < 5 * 60; i++) { b.s += 1; wreckage.update(race, 1 / 60); top = Math.max(top, piece.y); }
   assert.ok(top > 1, `only ${top} m up`);
   assert.ok(piece.s - from > 10, `only ${piece.s - from} m on`);
+});
+
+// Over the side the track is still solid. Wreck a bike at the lip in many places round a
+// circuit and follow both pieces: where they are against the pipe (pipeAt), every frame.
+function overTheSide(each) {
+  const at = { s: 0, th: 0, y: 0, over: false };
+  for (let i = 0; i < 72; i++) {
+    const race = createRace({ seed: 7 + (i % 3), racers: [{ id: 'a' }, { id: 'b' }] });
+    race.t = 5 + i * 0.731;
+    const b = race.bikes[0], s = 400 + i * 91, th = (i % 2 ? -1 : 1) * (i % 3 ? race.track.thMax - 0.05 : 1);
+    Object.assign(b, { s, prevS: s, th, prevTh: th, v: 55, alive: false });
+    const wreckage = new Wreckage(new THREE.Group());
+    wreckage.throw(race, b, { s, th, hop: 0 }, makeBike(COLORS[i % COLORS.length].hex, { loose: true }));
+    const { parts } = wreckage.focus('a');
+    for (let k = 0; k < 6 * 60 && wreckage.focus('a'); k++) {
+      wreckage.update(race, 1 / 60);
+      for (const part of parts) each(part, pipeAt(race.track, part.holder.position.toArray(), part.free ? part.free.s : part.piece.s, at), race, i);
+    }
+  }
+}
+
+test('a rider or machine that goes over the side never falls through the track', () => {
+  const was = new Map();
+  let went = 0, landed = 0, hull = 0;
+  overTheSide((part, at, race, i) => {
+    const y = was.get(part);
+    if (at.over && y !== undefined) assert.ok(y * at.y >= 0, `wreck ${i}: the ${part.doll ? 'rider' : 'machine'} went through the ${y > 0 ? 'road' : 'hull'} (${y} m off it, then ${at.y})`);
+    if (at.over) was.set(part, at.y); else was.delete(part);
+    if (part.free && !part.went) went += part.went = 1;
+    if (part.went && !part.free && !part.back) landed += part.back = 1;
+    if (part.free && at.over && at.y < 0 && at.y > -0.6 && !part.hull) hull += part.hull = 1;
+  });
+  // These wrecks do put the track in the way: both ways of meeting it come up.
+  assert.ok(went > 60, `${went} pieces went over`);
+  assert.ok(landed >= 5, `${landed} came back down in the pipe`);
+  assert.ok(hull >= 2, `${hull} met the hull from outside`);
+});
+
+test('a rider who comes back down in the pipe stays in one piece and on the deck', () => {
+  let landed = 0;
+  overTheSide((part, at, race, i) => {
+    if (part.free) part.went = true;
+    if (!part.doll || !part.went || part.free) return;
+    landed++;
+    assert.ok(worstGap(part.doll) < 0.05, `wreck ${i}: a joint came ${worstGap(part.doll)} m apart`);
+    const pace = Math.hypot(...part.doll.vel);
+    assert.ok(pace < 60, `wreck ${i}: landing sent them off at ${pace} m/s`);
+    assert.ok(Math.abs(part.piece.x) <= race.track.thMax * race.R + 1e-6 && part.piece.y > -0.05 && part.piece.y < 2 * race.R, `wreck ${i}: at ${part.piece.x} across, ${part.piece.y} up`);
+  });
+  assert.ok(landed > 0);
 });

@@ -168,6 +168,41 @@ export function wallAngle(track, k, th) {
   return sg * (Math.abs(th) * (1 + k) - k * track.thMax);
 }
 
+// The other way round from surfacePoint: where a point in the world is against the
+// pipe. Writes into out = { s, th, y, over }: the distance along the track level with it
+// (searched for from the guess `s`), the angle round the pipe it is at, how far it is
+// off the deck (below 0 it is outside the hull), and whether there is deck there at all
+// or it is past a lip or over the gap in a split. `over` is also false when no place
+// level with the point was found: far off on the inside of a tight bend there is none to find.
+const atF = { p: [0, 0, 0], t: [0, 0, 0], u: [0, 0, 0], r: [0, 0, 0], split: 0 };
+export function pipeAt(track, P, s, out) {
+  const f = atF;
+  let miss = Infinity;
+  for (let i = 0; i < 12 && miss > 0.005; i++) {
+    frameAt(track, s, f);
+    const d = (P[0] - f.p[0]) * f.t[0] + (P[1] - f.p[1]) * f.t[1] + (P[2] - f.p[2]) * f.t[2];
+    s = Math.max(0, Math.min(track.length, s + d));
+    miss = Math.abs(d);
+  }
+  frameAt(track, s, f);
+  const k = f.split;
+  let across = 0, down = 0;
+  for (let i = 0; i < 3; i++) { across += (P[i] - f.p[i]) * f.r[i]; down -= (P[i] - f.p[i]) * f.u[i]; }
+  const sg = across >= 0 ? 1 : -1;
+  let rho = track.radius;
+  if (k) {
+    // Measured from the axis of the half it is on.
+    const shape = splitShape(track, k);
+    rho = shape.rho; across -= sg * shape.x; down -= track.radius - rho;
+  }
+  const a = sg * Math.atan2(across, down); // round that half, from its bottom toward its lip
+  out.s = s;
+  out.th = sg * Math.max(k ? 1e-6 : 0, (a + k * track.thMax) / (1 + k));
+  out.y = rho - Math.hypot(across, down);
+  out.over = miss < 0.5 && a <= track.thMax && a >= -k * track.thMax;
+  return out;
+}
+
 const WORLD_UP = [0, 1, 0];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));

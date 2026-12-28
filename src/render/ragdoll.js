@@ -187,6 +187,23 @@ export function launch(doll, vel, spin) {
   measure(doll);
 }
 
+// Set the whole body down in new directions: turned by `turn` about its balance point,
+// which is then at `at`. For a body that goes from one way of measuring to another.
+export function setDown(doll, turn, at) {
+  const from = [...doll.com];
+  for (const p of doll.parts) {
+    const r = rotate(turn, sub(p.p, from));
+    for (let i = 0; i < 3; i++) p.p[i] = at[i] + r[i];
+    p.q = qmul(turn, p.q);
+    p.v = rotate(turn, p.v);
+    p.o = rotate(turn, p.o);
+  }
+  doll.sides.clear();
+  doll.rest = false;
+  doll.still = 0;
+  measure(doll);
+}
+
 // Every point of the body that can touch something: fn(x, y, z, r), measured as onDeck does.
 export function eachPoint(doll, R, fn) {
   for (const p of doll.parts) for (const pt of p.points) {
@@ -361,7 +378,9 @@ function kick(p, r, dv) {
 // the deck under it curves, or 0 when there is no deck left to hit. Returns how hard it
 // hit the deck, in meters per second, or 0 when it didn't. `walls` are the laser walls
 // near it: { id, height, segs: [{ z0, x0, z1, x1 }] }, each piece with z0 <= z1.
-export function stepRagdoll(doll, dt, g, R, c = WRECKS.RAGDOLL, walls = []) {
+// `ground` is a flat face to land on where there is no deck (the outside of the hull):
+// { up: [x, y, z] straight out of it, at: how far along `up` it lies }.
+export function stepRagdoll(doll, dt, g, R, c = WRECKS.RAGDOLL, walls = [], ground = null) {
   if (doll.rest || dt <= 0) return 0;
   const n = Math.max(1, Math.ceil(dt / c.STEP - 1e-6)), h = dt / n, h2 = h * h;
   let knock = 0, touched = false;
@@ -396,6 +415,23 @@ export function stepRagdoll(doll, dt, g, R, c = WRECKS.RAGDOLL, walls = []) {
         hits.push({ p, up, foot, was, push: shift(p, foot, null, null, scale(up, deep)) / h });
       }
       for (const wall of walls) meetWall(doll, wall, R, h, hits, c.WALL);
+    }
+    if (ground) {
+      const { up } = ground;
+      for (const p of doll.parts) for (const pt of p.points) {
+        const r = rotate(p.q, pt.at);
+        const deep = ground.at + pt.r - (p.p[0] + r[0]) * up[0] - (p.p[1] + r[1]) * up[1] - (p.p[2] + r[2]) * up[2];
+        if (deep <= 0) continue;
+        // As at a wall: what came in during this step goes straight back, and a limb that
+        // was already through (a body that came over the lip with a leg still inside) is eased out.
+        const r0 = rotate(p.q0, pt.at);
+        const before = Math.max(0, ground.at + pt.r - (p.p0[0] + r0[0]) * up[0] - (p.p0[1] + r0[1]) * up[1] - (p.p0[2] + r0[2]) * up[2]);
+        const back = Math.min(deep, deep - before + c.WALL.EASE * h);
+        if (back <= 0) continue;
+        const foot = [r[0] - up[0] * pt.r, r[1] - up[1] * pt.r, r[2] - up[2] * pt.r];
+        const was = dot(speedAt(p, foot), up);
+        hits.push({ p, up, foot, was, push: shift(p, foot, null, null, scale(up, back)) / h });
+      }
     }
     // Once more without the muscles, so the deck can't force a joint past its stop.
     if (hits.length) for (const j of doll.joints) solveJoint(j, h2, 0, open, doll.life, c);
@@ -443,7 +479,7 @@ export function stepRagdoll(doll, dt, g, R, c = WRECKS.RAGDOLL, walls = []) {
     for (const p of doll.parts) for (let i = 0; i < 3; i++) { p.v[i] *= keep; p.o[i] *= keep; }
     measure(doll);
   }
-  doll.still = R && busy < c.STILL ? doll.still + dt : 0;
+  doll.still = (R || ground) && busy < c.STILL ? doll.still + dt : 0;
   if (doll.still > 0.3) doll.rest = true;
   // One thud per landing, not one for every elbow.
   doll.quiet = Math.max(0, doll.quiet - dt);

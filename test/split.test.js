@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRace, step } from '../src/sim/race.js';
-import { buildTrack, frameAt, newFrame, surfacePoint, splitAt } from '../src/sim/track.js';
+import { buildTrack, frameAt, newFrame, surfacePoint, splitAt, pipeAt } from '../src/sim/track.js';
 import { SPLIT, TRACK, RACE, FINISH } from '../src/config.js';
 
 const SEEDS = [1, 2, 3, 5, 9, 14, 20260, 777, 4242, 31337];
@@ -144,4 +144,26 @@ test('pickups in a split come as a pair, one for each route', () => {
     }
   }
   assert.ok(seen > 0);
+});
+
+test('a point in the world can be found again on the pipe, whole or split, inside it or under the hull', () => {
+  const track = buildTrack(3), f = newFrame(), p = [0, 0, 0], n = [0, 0, 0], at = {};
+  const sp = track.splits[0];
+  for (const s of [300.5, 911, sp.start + 30, sp.start + SPLIT.RAMP + 40, sp.start + sp.len - 20, 5003.3]) {
+    for (const th of [-1.45, -0.8, -0.2, 0.3, 1.1, 1.49]) {
+      for (const y of [-3, -0.4, 0, 0.5, 4]) {
+        frameAt(track, s, f);
+        surfacePoint(track, f, th, 0, p, n);
+        // A guess some way off, as for something that has moved since it was last found.
+        pipeAt(track, p.map((v, i) => v + n[i] * y), s + 9, at);
+        const where = `s ${s}, th ${th}, y ${y}: found s ${at.s}, th ${at.th}, y ${at.y}`;
+        assert.ok(at.over, where);
+        assert.ok(Math.abs(at.s - s) < 0.05 && Math.abs(at.th - th) * track.radius < 0.02 && Math.abs(at.y - y) < 0.02, where);
+      }
+    }
+    // Past a lip there is no deck.
+    frameAt(track, s, f);
+    surfacePoint(track, f, track.thMax, 2, p, n);
+    assert.ok(!pipeAt(track, p, s, at).over, `past the lip at ${s}`);
+  }
 });

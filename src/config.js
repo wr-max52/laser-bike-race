@@ -877,6 +877,8 @@ export const WRECKS = {
   OFF_UP: 7,            // a piece going over the lip rises at least this fast, meters per second
   OFF_CLEAR: 1.5,       // and comes down at least this far outside the wall
   FALL_GONE: 7,         // seconds a piece that went over the lip falls before it is put away
+  OFF_BACK: 0.1,        // seconds after going over before it can land back in the pipe
+  HULL_NEAR: 4,         // meters from the outside of the hull within which a falling piece can hit it
 
   KEEP: 0.55,           // share of the bike's speed its pieces keep
   BIKE_UP: [5, 9],      // meters per second the bike is thrown off the deck

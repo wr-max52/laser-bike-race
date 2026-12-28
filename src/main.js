@@ -616,6 +616,14 @@ function coverBet() {
 for (const ev of ['pointerdown', 'touchend', 'click', 'keydown']) addEventListener(ev, () => sfx.initAudio(), { capture: true, passive: true });
 addEventListener('click', (e) => { if (e.target.closest && e.target.closest('button')) sfx.uiClick(); }, true);
 
+// How a rider wrecked, in words: `cause` is what the race recorded and `id` whose wreck it was.
+function wreckedBy(cause, id) {
+  const name = (x) => race.bikes.find((b) => b.id === x)?.name;
+  if (cause?.laser) return cause.laser === PLAYER && id !== PLAYER ? 'hit your laser wall' : `hit ${name(cause.laser)}'s laser wall`;
+  if (cause?.bike) return cause.bike === PLAYER && id !== PLAYER ? 'collided with you' : `collided with ${name(cause.bike)}`;
+  return 'hit a roadblock';
+}
+
 function showResults() {
   mode = 'results';
   sfx.engineStop();
@@ -630,13 +638,54 @@ function showResults() {
   sfx.jingle(title === 'WINNER' || lineWin ? 'win' : title === 'SURVIVED' ? 'survive' : 'lose');
   if (payout > r.ante) sfx.coins(title === 'WINNER' ? 12 : 6);
 
-  const rows = [...race.bikes].sort((a, b) => (b.alive - a.alive) || (b.wreckT - a.wreckT));
-  $('res-racers').innerHTML = rows.map((b) => `
-    <div class="res-row ${b.id === PLAYER ? 'you' : ''}">
+  // The order: first place on top and bigger, then the other survivors, then the
+  // wrecked from the one who lasted longest. It was fixed when the race ended.
+  const bikeOf = (id) => race.bikes.find((b) => b.id === id);
+  const kmh = (v) => Math.round(v * 3.6);
+  const pay = (row) => (r.payouts[row.id] > 0 ? `+${fmt(r.payouts[row.id])}` : '');
+  const kills = (n) => `${n} kill${n === 1 ? '' : 's'}`;
+  const solo = r.survivors === 1 && race.bikes.length > 1;
+  const [first, ...rest] = race.standings;
+  const fb = bikeOf(first.id);
+  const how = first.id === race.finisher ? 'FIRST ACROSS THE LINE' : !first.alive ? 'LASTED LONGEST' : solo ? 'LAST RIDER STANDING' : 'IN FRONT AT THE END';
+  const tile = (val, label) => `<span><b>${val}</b>${label}</span>`;
+  $('res-racers').innerHTML = `
+    <div class="res-first ${first.id === PLAYER ? 'you' : ''} ${first.alive ? '' : 'dead'}" style="--c:${fb.color}">
+      <div class="res-head">
+        <b class="pl">1<small>ST</small></b>
+        <div class="nm">${fb.name}<small>${modelOf(fb.color)}</small><em>${how}${first.alive ? '' : `: ${wreckedBy(first.cause, first.id)}`}</em></div>
+        <div class="st ${first.alive ? 'alive' : 'dead'}">${first.alive ? pay(first) : `OUT ${first.time.toFixed(1)}s`}${first.alive ? '' : `<small>${pay(first)}</small>`}</div>
+      </div>
+      <div class="res-tiles">
+        ${tile(kmh(first.top), 'KM/H TOP')}${tile(first.kills, first.kills === 1 ? 'KILL' : 'KILLS')}${tile(fmt(first.dist), 'METERS')}${tile(first.boosts, first.boosts === 1 ? 'BOOST' : 'BOOSTS')}
+      </div>
+    </div>` + rest.map((row) => {
+    const b = bikeOf(row.id);
+    return `
+    <div class="res-row ${row.id === PLAYER ? 'you' : ''} ${row.alive ? '' : 'dead'}">
+      <b class="pl">${row.place}</b>
       <div class="dot" style="--c:${b.color}"></div>
-      <div class="nm">${b.name}<small>${modelOf(b.color)}</small></div>
-      <div class="st ${b.alive ? 'alive' : 'dead'}">${b.alive ? `+${fmt(r.payouts[b.id])}` : `WRECKED ${Math.max(0, b.wreckT).toFixed(1)}s`}</div>
-    </div>`).join('');
+      <div class="nm">${b.name}<small>${modelOf(b.color)}</small>
+        <em>${row.alive ? 'survived' : wreckedBy(row.cause, row.id)}</em>
+        <i>${kills(row.kills)} · top ${kmh(row.top)} km/h · ${fmt(row.dist)} m</i></div>
+      <div class="st ${row.alive ? 'alive' : 'dead'}">${row.alive ? pay(row) : `OUT ${row.time.toFixed(1)}s`}${row.alive ? '' : `<small>${pay(row)}</small>`}</div>
+    </div>`;
+  }).join('');
+
+  // Race stats: who did the most of each thing. A thing nobody did is left out.
+  const best = (key) => race.standings.reduce((top, row) => (row[key] > top[key] ? row : top));
+  const award = (label, key, show) => {
+    const row = best(key);
+    return row[key] > 0 ? `<div class="${row.id === PLAYER ? 'you' : ''}"><small>${label}</small><b>${show(row[key])}</b><span style="--c:${bikeOf(row.id).color}">${bikeOf(row.id).name}</span></div>` : '';
+  };
+  const wrecks = race.bikes.length - r.survivors;
+  $('res-stats').innerHTML =
+    award('TOP SPEED', 'top', (v) => `${kmh(v)} km/h`) +
+    award('MOST KILLS', 'kills', (n) => n) +
+    award('MOST BOOSTS', 'boosts', (n) => n) +
+    award('SHOTS LANDED', 'hits', (n) => n) +
+    award('SHIELD SAVES', 'saves', (n) => n) +
+    `<div><small>RACE TIME</small><b>${Math.max(0, race.standings.reduce((t, row) => Math.max(t, row.time), 0)).toFixed(1)}s</b><span>${wrecks} of ${race.bikes.length} wrecked</span></div>`;
 
   const cutPct = Math.round(ECONOMY.HOUSE_CUT * 100);
   const split = r.survivors === 1 && race.bikes.length > 1
@@ -951,10 +1000,8 @@ function handleEvents() {
       let say = null;
       if (mine) {
         sfx.musicScene('wrecked');
-        const name = (id) => race.bikes.find((x) => x.id === id)?.name;
-        const how = e.cause.laser ? `hit ${name(e.cause.laser)}'s laser wall` : e.cause.bike ? `collided with ${name(e.cause.bike)}` : 'hit a roadblock';
         // The banner waits for the last shot of the wreck film.
-        say = `WRECKED<small>${how}</small>`;
+        say = `WRECKED<small>${wreckedBy(e.cause, e.id)}</small>`;
       } else if (mode === 'race' && me.alive) {
         banner(`${b.name} WRECKED`, 1.2);
       }

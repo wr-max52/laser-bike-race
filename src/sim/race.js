@@ -42,6 +42,9 @@ export function createRace({ seed, racers, bet: ante }) {
       unstable: 0, bumpGrace: 0,
       input: 0,
       trail: [], trailClock: 0,
+      // What the race report shows: top speed in m/s, rivals taken out, pickups taken,
+      // shots that landed and crashes a shield soaked up.
+      stats: { top: 0, kills: 0, boosts: 0, shields: 0, shots: 0, hits: 0, saves: 0 },
     };
   });
 
@@ -107,6 +110,7 @@ export function createRace({ seed, racers, bet: ante }) {
     after: false,            // the race is over and the living bikes are on their lap of honour
     events: [],
     result: null,
+    standings: null,         // the final order with every rider's numbers, set when the race ends
     opened: 0,               // how many of the bet's opening list have been placed
     openEnd: -Infinity,      // where the furthest of them sits
     surged: 0,               // how many of the bet's surges have gone off
@@ -267,6 +271,7 @@ export function step(race, inputs) {
     if (after) target = Math.min(target, Math.max(0, (race.track.length - FINISH.STOP_BEFORE - b.s) * FINISH.STOP_RATE));
     b.slow = Math.max(0, b.slow - dt);
     b.v += (target - b.v) * Math.min(1, BIKE.SPEED_RESPONSE * dt);
+    if (!after && b.v > b.stats.top) b.stats.top = b.v;
     b.boost = Math.max(0, b.boost - dt);
     if (b.boost === 0) b.boostTier = 0;
     b.invuln = Math.max(0, b.invuln - dt);
@@ -350,8 +355,9 @@ export function step(race, inputs) {
         let level = 0;
         if (p.type === 'boost') {
           level = giveBoost(b);
-        } else if (p.type === 'shot') fire(race, b);
-        else level = b.shield = Math.min(PICKUPS.SHIELD_MAX, b.shield + 1);
+          b.stats.boosts++;
+        } else if (p.type === 'shot') { fire(race, b); b.stats.shots++; }
+        else { level = b.shield = Math.min(PICKUPS.SHIELD_MAX, b.shield + 1); b.stats.shields++; }
         race.events.push({ type: 'pickup', id: b.id, kind: p.type, float: !!p.h, level });
       }
     }
@@ -418,7 +424,11 @@ function flyShots(race, dt) {
     race.shots.splice(i, 1);
     const blocked = to.shield > 0;
     if (blocked) { to.shield--; to.invuln = PICKUPS.SHIELD_INVULN; race.events.push({ type: 'shield', id: to.id, left: to.shield }); }
-    else { to.slow = PICKUPS.SLOW_TIME; to.boost = 0; to.boostTier = 0; to.slipHold = 0; to.slipChain = 0; to.slipGap = Infinity; }
+    else {
+      to.slow = PICKUPS.SLOW_TIME; to.boost = 0; to.boostTier = 0; to.slipHold = 0; to.slipChain = 0; to.slipGap = Infinity;
+      const from = race.bikes.find((b) => b.id === sh.from);
+      if (from) from.stats.hits++;
+    }
     race.events.push({ type: 'shothit', id: to.id, from: sh.from, blocked });
   }
 }
@@ -427,12 +437,16 @@ function wreck(race, b, cause) {
   if (b.shield > 0) {
     b.shield--;
     b.invuln = PICKUPS.SHIELD_INVULN;
+    b.stats.saves++;
     race.events.push({ type: 'shield', id: b.id, left: b.shield });
     return;
   }
   b.alive = false;
   b.wreckT = race.t;
   b.cause = cause;
+  // A kill goes to the rider whose laser wall or whose bike did it, living or not.
+  const by = race.bikes.find((o) => o !== b && o.id === (cause.laser ?? cause.bike));
+  if (by) by.stats.kills++;
   b.boost = 0; b.boostTier = 0; b.slipHold = 0; b.slipChain = 0; b.slipGap = Infinity; b.slip = 0; b.slow = 0; b.unstable = 0;
   race.events.push({ type: 'wreck', id: b.id, cause });
 }
@@ -688,5 +702,26 @@ function finish(race) {
   let lead = null;
   for (const b of race.bikes) if (b.alive && (!lead || b.s > lead.s)) lead = b;
   race.result = settle(ids, survivors, race.bet.ante, undefined, race.finisher, race.bet.bonus, lead && lead.id);
+  race.standings = standings(race);
   race.events.push({ type: 'finish', line: race.finisher !== null, id: race.finisher });
+}
+
+// The final order, taken the moment the race ends (the living ride on after it, so their
+// numbers would drift). First is whoever crossed the line, or else the living rider
+// furthest up the track; then the other survivors by distance; then the wrecked, the
+// one who lasted longest first. Each row: place from 1, `time` in seconds (the race's
+// length for a survivor, when they wrecked for the rest), `dist` in meters ridden,
+// `cause` as wreck() was given it, and the rider's stats.
+export function standings(race) {
+  const rows = race.bikes.map((b) => ({
+    id: b.id, alive: b.alive,
+    time: Math.max(0, b.alive ? race.t : b.wreckT),
+    dist: Math.max(0, b.s - RACE.START_S),
+    cause: b.alive ? null : b.cause,
+    ...b.stats,
+  }));
+  const first = (r) => (r.id === race.finisher ? 1 : 0);
+  rows.sort((a, b) => first(b) - first(a) || b.alive - a.alive || (a.alive ? 0 : b.time - a.time) || b.dist - a.dist);
+  rows.forEach((r, i) => { r.place = i + 1; });
+  return rows;
 }

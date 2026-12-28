@@ -370,7 +370,7 @@ export const BETS = [
   {
     ante: 10000, name: 'Mayhem', note: 'Six riders. Boosts from GO, double shots, more roadblocks. Good luck.',
     slots: (racers) => Math.max(2, Math.round((racers - 2) * 1.75)),
-    shield: 0.15, shot: 0.3,
+    shield: 0.15, shot: 0.22,
     opening: ['boost', 'boost', 'shot', 'shield', 'boost', 'boost', 'shot'], first: 1, surges: [0, 20, 40], volley: 2, racers: 6,
     bonus: 25000,
     pace: 1.1, finish: 4700, wallLife: 6.5, blockGap: 0.75, doubles: 0.45, moving: 0.5,

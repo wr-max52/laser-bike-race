@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { frameAt, newFrame } from './sim/track.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { knockout } from './knockout.js';
 import { ECONOMY, RACE, COLORS, BOT_NAMES, INPUT, HOP, FINISH, PICKUPS, FX, SLIP, SHOP, SHOP_KINDS, WRECKS, BUMP, BETS, FILM, betFor, GLOW, LOOK, QUALITY } from './config.js';
 import { createRace, step } from './sim/race.js';
 import { createBrain, botInput } from './sim/bot.js';
@@ -285,6 +286,7 @@ function setupRace(seed, racers) {
   flagged = false;
   filmT = 0;
   wreckAt = null;
+  $('knockouts').textContent = '';
   acc = 0;
   before.clear();
   view.clear();
@@ -857,6 +859,20 @@ function flashScreen() {
   fx.classList.add('flash');
 }
 
+// A line in the knockout feed. It takes itself down when its animation ends.
+const KNOCKOUTS = 2; // lines on screen at once; a new one pushes the oldest off
+function showKnockout(e) {
+  const k = knockout(e, race.events, race.bikes);
+  if (!k) return;
+  const feed = $('knockouts'), line = document.createElement('div');
+  line.className = 'ko';
+  line.style.setProperty('--out', k.color);
+  line.innerHTML = k.html;
+  line.onanimationend = () => line.remove();
+  feed.append(line);
+  while (feed.children.length > KNOCKOUTS) feed.firstChild.remove();
+}
+
 function banner(html, secs = 1.4) {
   $('banner').innerHTML = html;
   bannerTimer = secs;
@@ -1002,9 +1018,7 @@ function handleEvents() {
         sfx.musicScene('wrecked');
         // The banner waits for the last shot of the wreck film.
         say = `WRECKED<small>${wreckedBy(e.cause, e.id)}</small>`;
-      } else if (mode === 'race' && me.alive) {
-        banner(`${b.name} WRECKED`, 1.2);
-      }
+      } else if (mode === 'race') showKnockout(e);
       // Your own wreck gets the film: slow motion and three camera shots.
       if (e.id === follow) wreckAt = { real: 0, own: mine, say, pos: actors.bikes.get(e.id).model.root.position.clone() };
       else if (say) banner(say, 2.2);

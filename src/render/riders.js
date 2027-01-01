@@ -84,7 +84,7 @@ export class Riders {
         if (!isFar(seat.body) || (this.turn + i) % 3 === 0) { animateRider(model, motion, seat.waited); seat.waited = 0; }
         // The exhausts burn on a boost, in the boost's color.
         const boosting = b.boost > 0;
-        seat.jet = (seat.jet || 0) + ((boosting ? 1 : 0) - (seat.jet || 0)) * Math.min(1, dt * FX.SLIP_JET.RATE);
+        seat.jet = (seat.jet || 0) + ((boosting ? 1 : b.slip > FX.SLIP_JET.FROM ? b.slip : 0) - (seat.jet || 0)) * Math.min(1, dt * FX.SLIP_JET.RATE);
         model.flame.visible = boosting;
         if (boosting) {
           const more = Math.max(1, b.boostTier) - 1, burn = model.flame.children[0].userData.jet;
@@ -92,6 +92,17 @@ export class Riders {
           burn.length = (1 + more * FX.BOOST.TIER_LENGTH) * (1 - FX.JET.BOOST_FLICKER / 2 + Math.random() * FX.JET.BOOST_FLICKER);
           burn.wide = FX.JET.BOOST_WIDE * (1 + more * FX.BOOST.TIER_WIDTH);
           burn.gain = FX.JET.GAIN;
+        }
+        // ---------- Slipstream ----------
+        // In a slipstream the exhausts light as a smaller jet in the bike's own color that
+        // grows with the gain, as in a race (actors.js), so the rider sees the push build.
+        else if (seat.jet > 0.02) {
+          const J = FX.SLIP_JET, burn = model.flame.children[0].userData.jet;
+          model.flame.visible = true;
+          burn.color.copy(model.color);
+          burn.length = (J.LENGTH[0] + (J.LENGTH[1] - J.LENGTH[0]) * seat.jet) * (1 - J.FLICKER / 2 + Math.random() * J.FLICKER);
+          burn.wide = J.WIDTH[0] + (J.WIDTH[1] - J.WIDTH[0]) * seat.jet;
+          burn.gain = FX.JET.GAIN * (0.45 + 0.55 * seat.jet);
         }
       }
       if (seat.wasAlive && !b.alive && !b.left) this.explode(model.root.position.clone(), model.color, model.root.quaternion, seat.wreck);

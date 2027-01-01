@@ -1094,6 +1094,9 @@ export const STREET = {
     DAZE: 0.7,             // seconds a bounce leaves the bike unsteady, with weaker steering
     CLEARS: 0.25,          // a hop clears anything this much lower than the bike is high
   },
+  // How much of the city shows mirrored in the wet ground, from 0 (none) to 1 (a mirror):
+  // first where the ground is dry, then where water stands on it.
+  WET: { ROAD: [0.02, 0.12], PAVING: [0.04, 0.11] },
   // Boosts and shields, lying where the city's seed put them (city.pickups).
   PICKUPS: {
     RADIUS: 2.6,           // meters from one that takes it

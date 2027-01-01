@@ -39,8 +39,8 @@ export async function openGame({ url, port = 5300, width = 1280, height = 720 } 
   const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const errors = [];
   // A fresh page with nothing saved, so every run starts the same.
-  const page = async ({ store = {}, w = width, h = height, seed = 1 } = {}) => {
-    const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+  const page = async ({ store = {}, w = width, h = height, seed = 1, phone = false } = {}) => {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, ...(phone ? { hasTouch: true, isMobile: true } : {}) });
     const p = await ctx.newPage();
     p.setDefaultTimeout(180000);
     p.on('pageerror', (e) => errors.push(String(e)));

@@ -230,8 +230,10 @@ initInput($('touch-layer'));
 // Phones: the jump bar owns the bottom strip of the screen while you are riding.
 document.documentElement.style.setProperty('--jump-h', `${HOP.BAR_PX}px`);
 setJumpZone(() => {
-  if (!PHONE || mode !== 'race' || !race || !jumpButton()) return null;
-  const me = race.bikes.find((b) => b.id === PLAYER);
+  // A race or a ride through the city: whichever is on, it is the player's own bike that hops.
+  const riding = mode === 'race' ? race : mode === 'street' ? streetMode?.street : null;
+  if (!PHONE || !riding || !jumpButton()) return null;
+  const me = riding.bikes.find((b) => b.id === PLAYER);
   return me && me.alive ? $('jump-bar').getBoundingClientRect().top : null;
 });
 bindTouch($('try-pad'));

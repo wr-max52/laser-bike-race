@@ -124,7 +124,7 @@ function inView(p, far, spare) {
 // ---------- Small builders ----------
 // Shapes with flat sides, corner by corner: { quad, tri } collect them, done() hands back a
 // geometry with position, normal, uv and color, which is what every kind here is made of.
-function shape() {
+export function shape() {
   const pos = [], nor = [], uv = [], col = [], idx = [], ab = new THREE.Vector3(), ac = new THREE.Vector3(), white = [1, 1, 1];
   const face = (pts, uvs, cols, normal) => {
     const n = pos.length / 3;
@@ -143,12 +143,12 @@ function shape() {
   };
   return { face, done };
 }
-const rgb = (hex, gain = 1) => new THREE.Color(hex).multiplyScalar(gain).toArray();
+export const rgb = (hex, gain = 1) => new THREE.Color(hex).multiplyScalar(gain).toArray();
 const wide32 = (geo) => { if (!geo.index) geo.setIndex([...Array(geo.attributes.position.count).keys()]); geo.setIndex(new THREE.Uint32BufferAttribute(geo.index.array, 1)); return geo; };
 
 // ---------- City: towers ----------
-const BAY = 48; // meters one tile of facade covers, both ways: 16 bays of 3 m, 12 floors of 4 m
-const FLOORS = 12, BAYS = 16;
+export const BAY = 48; // meters one tile of facade covers, both ways: 16 bays of 3 m, 12 floors of 4 m
+export const FLOORS = 12, BAYS = 16;
 const facade = () => glossyTexture('facade', 1024, 1024, (g, w, h) => {
   const rand = rng(202), bw = w / BAYS, fh = h / FLOORS;
   g.fillStyle = '#5d6480'; g.fillRect(0, 0, w, h);
@@ -210,7 +210,13 @@ const signSheet = () => once('city-signs', () => canvasTex(1024, 512, (g, w, h) 
   });
   g.fillStyle = '#fff'; g.fillRect(512, 424, 512, 88);
 }, { repeat: false, scale: 1 }));
-const WHITE = [0.75, 0.08];
+export const WHITE = [0.75, 0.08];
+// What towers wear: the wall of windows, and the sheet of signs (blades on the left half,
+// screens on the right, a white patch at WHITE for plain lit strips).
+export const cityMaterials = () => ({
+  wall: litMaterial({ map: facade(), glowMap: facadeGlow(), glow: S.WINDOWS, gloss: 0.75, glossMap: true, vertexColors: true }),
+  sign: once('sign-material', () => Object.assign(new THREE.MeshBasicMaterial({ map: signSheet(), vertexColors: true }), { userData: { keep: true } })),
+});
 
 function tower(w, d, x, y, z, r) {
   const wall = shape(), sign = shape();
@@ -496,8 +502,9 @@ export function buildProps(theme, track, seed) {
       items.push({ geos: [wall], ...at });
       if (sign.index.count) signs.push({ geos: [sign], ...at });
     });
-    add(items, litMaterial({ map: facade(), glowMap: facadeGlow(), glow: S.WINDOWS, gloss: 0.75, glossMap: true, vertexColors: true }));
-    add(signs, once('sign-material', () => Object.assign(new THREE.MeshBasicMaterial({ map: signSheet(), vertexColors: true }), { userData: { keep: true } })));
+    const { wall, sign } = cityMaterials();
+    add(items, wall);
+    add(signs, sign);
   } else if (theme.props === 'palms') {
     scatter(track, rand, { gap: 20, reach: 100, column: true }, (r) => ({ radius: 16, len: range(r, 11, 15) }), ({ len, radius }, x, y, z, r) => {
       items.push({ geos: palm(len, x, y, z, r), x, y, z, r: radius, column: true });

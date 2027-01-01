@@ -52,4 +52,12 @@ export class Ground {
     this.mesh.setMatrixAt(i, m);
     this.mesh.instanceMatrix.needsUpdate = true;
   }
+
+  // The same on flat ground (Open Street): at (x, z), facing heading `a`.
+  placeFlat(i, x, z, a, up, on) {
+    const k = on ? Math.max(0, 1 - up / LOOK.GROUND.FADE_AT) : 0;
+    m.compose(pos.set(x, 0.05, z), quat.setFromAxisAngle(size.set(0, 1, 0), -a - Math.PI / 2), size.setScalar(k || 1e-4));
+    this.mesh.setMatrixAt(i, m);
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
 }

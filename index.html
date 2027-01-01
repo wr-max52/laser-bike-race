@@ -141,9 +141,12 @@
 
   <section id="hud" class="hidden">
     <div class="hud-top">
-      <div class="hud-box"><div class="lbl">TIME</div><div class="val" id="hud-time">1:00</div><div class="sub">BET <span id="hud-bet"></span></div><div class="sub line">FINISH <span id="hud-line"></span></div></div>
+      <!-- Open Street: what is shown in place of the two race boxes. -->
+      <div class="hud-box street-only"><div class="lbl">OPEN STREET</div><div class="val">FREE RIDE</div><div class="sub">SEED <span id="street-seed"></span></div></div>
+      <button id="street-leave" class="hud-box right street-only">LEAVE<small>back to the garage</small></button>
+      <div class="hud-box race-only"><div class="lbl">TIME</div><div class="val" id="hud-time">1:00</div><div class="sub">BET <span id="hud-bet"></span></div><div class="sub line">FINISH <span id="hud-line"></span></div></div>
       <!-- The running order: every racer by place, with the gap in seconds to the bike on screen. -->
-      <div class="hud-box right"><div class="lbl" id="hud-order-lbl">GAP TO YOU</div><div id="hud-order"></div></div>
+      <div class="hud-box right race-only"><div class="lbl" id="hud-order-lbl">GAP TO YOU</div><div id="hud-order"></div></div>
     </div>
     <div id="countdown"></div>
     <div id="banner"></div>

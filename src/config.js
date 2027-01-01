@@ -1049,3 +1049,51 @@ export const WRECKS = {
   WATCH_DIST: 22,       // meters; a rival thrown further than this is zoomed in on
   WATCH_ZOOM: 4,        // up to this much
 };
+
+// Open Street: a free ride through a city built from a seed, with rivals to wreck for coins.
+// The city is flat. Distances are meters, x east and z south; a heading of 0 faces +x.
+export const STREET = {
+  ANTE: 100,               // what it costs to join
+  BOUNTY: 30,              // paid for every rival that wrecks on your laser wall
+  CITY: {
+    SIZE: 1250,            // about this far across, perimeter road to perimeter road
+    BLOCK: [74, 128],      // a block's size, building face to building face
+    // How wide a road is between the buildings on each side.
+    WIDTH: { alley: 13, street: 20, avenue: 36 },
+    AVENUE_EVERY: [2, 4],  // a thoroughfare every this many roads
+    ALLEY_SHARE: 0.24,     // of the roads that are not thoroughfares
+    MERGED: 0.07,          // share of plain streets built over, joining two blocks
+    CLOSED: 0.1,           // share closed off at both ends by barriers
+    ROADBLOCKS: 0.2,       // share of open streets with a roadblock part-way along
+    BLOCK_COVER: [0.3, 0.45], // how much of the road's width a roadblock takes
+    LOT: [40, 66],         // a block is cut into buildings until they are smaller than this
+    GAP: 0.02,             // share of lots left open as a small court
+    RIM: 44,               // how deep the wall of buildings round the outside is
+    CIRCLE: { RADIUS: 76, MONUMENT: 12 }, // the round centre, and the monument in the middle of it
+    DIAGONAL: { CHANCE: 0.75, SECOND: 0.4, WIDTH: 30 },
+    PLAZAS: [2, 3],        // square plazas, each a whole block
+    PARKING: [3, 5],       // parking lots, each a whole block
+    FOUNTAIN: 7,           // radius of a plaza's fountain
+    TALL: [14, 150],       // the shortest building, and the tallest at the very centre
+    CELL: 2,               // meters to a square of the map that says where the buildings are
+    BUCKET: 48,            // meters to a square of the index of solid things
+  },
+  // Riding. The bike drives itself forward; the rider only steers and hops.
+  RIDE: {
+    SPEED: 42,             // m/s on a straight
+    RESPONSE: 2.2,         // how fast speed moves toward its target
+    TURN: 2.5,             // radians a second at full lock: a circle about 17 m in radius
+    STEER_RATE: 7,         // how fast the bars follow the controls, per second
+    CORNER: 0.14,          // share of speed given up at full lock
+    RADIUS: 0.85,          // the bike as a circle, for hitting buildings
+    NOSE: 0.9,             // meters ahead of the bike's middle that circle sits
+    SCRAPE: 0.55,          // share of speed lost sliding along a wall, times how squarely it was hit
+    HEAD_ON: 0.8,          // hit squarer than this (1 is dead on) and the bike bounces back
+    BOUNCE_KEEP: 0.35,     // share of speed kept by a bounce
+    DAZE: 0.7,             // seconds a bounce leaves the bike unsteady, with weaker steering
+    CLEARS: 0.25,          // a hop clears anything this much lower than the bike is high
+  },
+  WALL_LIFE: 3.5,          // seconds a laser wall stays up
+  ARM_AFTER: 3,            // seconds after a rider appears before their wall switches on
+  CAMERA: { BACK: 7.5, UP: 3.1, AHEAD: 14, TURN_RATE: 5.5, ROOM: 1.2, FOV_BOOST: 12 },
+};

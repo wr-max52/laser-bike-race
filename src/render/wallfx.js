@@ -217,6 +217,8 @@ function crossSection() {
   return { pos, part, idx };
 }
 
+const TIP = { x: 0, z: 0, s: 0, t: 0 };
+
 export class Walls {
   // `bikes` is a list of { color, style } (style: a key of STYLE_NUMBER), in race order.
   constructor(parent, bikes, { height = TRAIL.HEIGHT, spill = W.SPILL } = {}) {
@@ -304,6 +306,59 @@ export class Walls {
     const tip = SLOTS - 1, on = b.alive && !b.air && n && !newest.gap;
     if (on) this.stretch(race.track, race.R, i, tip, at.s - 1, at.th * race.R, race.t);
     else if (me.tip) {
+      const o = (i * SLOTS + tip) * FLOATS;
+      this.data[o + 7] = this.data[o + POINT + 7] = -1e6;
+      this.send(i * SLOTS + tip, 1);
+    }
+    me.tip = on;
+  }
+
+  // ---------- Flat ground (Open Street) ----------
+  // There a trail point is { x, z, s, t, gap }: where it is, how far the bike had ridden,
+  // and when. `begin` is given the clock and the wall life themselves.
+  beginFlat(clock, life) {
+    this.uniforms.uClock.value = clock;
+    this.uniforms.uLife.value = life;
+    this.uniforms.uRadius.value = 1e7; // the ground does not curve up at the sides
+    this.live = false;
+  }
+
+  // The stretch from point a to point b, in slot `k` of bike `i`.
+  flatStretch(i, k, a, b) {
+    const slot = i * SLOTS + k, d = this.data, len = Math.hypot(b.x - a.x, b.z - a.z) || 1, sx = -(b.z - a.z) / len, sz = (b.x - a.x) / len;
+    [a, b].forEach((p, end) => {
+      const o = slot * FLOATS + end * POINT;
+      d[o] = p.x; d[o + 1] = 0; d[o + 2] = p.z; d[o + 3] = p.s;
+      d[o + 4] = 0; d[o + 5] = 1; d[o + 6] = 0; d[o + 7] = p.t;
+      d[o + 8] = sx; d[o + 9] = 0; d[o + 10] = sz; d[o + 11] = i;
+    });
+    this.send(slot, 1);
+  }
+
+  // Bring bike number `i`'s wall up to date. `at` is where it is drawn: { x, z, a, s }.
+  updateFlat(i, b, at, clock) {
+    const me = this.bikes[i], pts = b.trail, n = pts.length;
+    this.uniforms.uBike.value[i].set(at.s, b.alive ? 1 : 0, this.uniforms.uBike.value[i].z, 0);
+    if (n) this.live = true;
+    const newest = n ? pts[n - 1] : null;
+    if (newest !== me.seen) {
+      let k = n;
+      while (k > 0 && pts[k - 1] !== me.seen) k--;
+      if (k === 0 && me.seen) this.empty(i);
+      for (; k < n; k++) {
+        const p = pts[k], was = k ? pts[k - 1] : null;
+        if (!was || was.gap || p.gap) continue;
+        this.flatStretch(i, me.next, was, p);
+        me.next = (me.next + 1) % (SLOTS - 1);
+      }
+      me.seen = newest;
+    }
+    // The last stretch, from the newest point to just behind the bike.
+    const tip = SLOTS - 1, on = b.alive && !b.air && n && !newest.gap;
+    if (on) {
+      TIP.x = at.x - Math.cos(at.a); TIP.z = at.z - Math.sin(at.a); TIP.s = at.s - 1; TIP.t = clock;
+      if (TIP.s > newest.s) this.flatStretch(i, tip, newest, TIP);
+    } else if (me.tip) {
       const o = (i * SLOTS + tip) * FLOATS;
       this.data[o + 7] = this.data[o + POINT + 7] = -1e6;
       this.send(i * SLOTS + tip, 1);

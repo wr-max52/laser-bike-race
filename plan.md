@@ -74,6 +74,17 @@ Code layout:
 - `src/render/`: Three.js scenery, bikes, trails, camera, the garage turntable. All textures are drawn in code.
 - `src/main.js`: menu, betting, HUD, results.
 
+# Open Street (issue #151, being built)
+A second mode beside the races: ride a neon city made from a seed and wreck rivals for coins. It costs 100 to join and pays 30 for each rival that hits your laser wall, one life a run, and you leave when you like.
+
+- **Built so far (part 1): the city and a free ride.** Open it with `?street` (or `?street=7` for city number 7) on the end of the address. Escape or LEAVE goes back to the garage. No coins, no rivals yet.
+- **The city** (`src/sim/city.js`): a grid of alleys (13 m), streets (20 m) and avenues (36 m), a round centre with a monument, one or two diagonal avenues, plazas, parking lots and courts. Some streets are built over or closed by barriers, and some have a roadblock part of the way across. Everything left open can be ridden to from the start; a test checks that in 200 cities. A city takes about 16 ms to make.
+- **The ride** (`src/sim/street.js`): the bike rides itself at 42 m/s and you steer. Buildings turn you along them (or bounce you back if you hit one head on), roadblocks wreck you, a hop clears low things. In free ride a wreck puts you back at the start.
+- **The look** (`src/render/cityscape.js`): the Neon District's buildings, signs and wet road. The whole city is a handful of merged meshes, and the road mirrors the buildings by drawing them once more upside down.
+- **Numbers:** `STREET` in `src/config.js`.
+- **Pictures and maps:** `node tools/street.mjs` fills `docs/shots/street` (the map of six seeds is `seeds.jpg`). `node tools/street-bench.mjs` compares a frame in the city with a frame on the Neon District circuit.
+- **Still to come:** part 2 is rivals, laser walls that wreck, the 100 and the 30, the report and the garage button. Part 3 is boosts and shields, and getting the triangle count down.
+
 # Next steps
 1. **Real multiplayer:** a Node WebSocket server runs `src/sim` as the authority; players send only left/right; bots fill empty seats.
 2. **Accounts and a server-side wallet,** so credits can't be edited in the browser.

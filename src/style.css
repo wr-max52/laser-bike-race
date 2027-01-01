@@ -580,3 +580,11 @@ body.touch .panel { filter: none; }
 #results:not(.street) #street-again, #results.street #again, #results.street #res-stats { display: none; }
 #results.street { background: rgba(4, 5, 14, 0.55); }
 #hud.street .hud-box.street-only { white-space: nowrap; }
+/* The city map, under the Open Street box: a dot for you and one for each rival. */
+#street-map { position: absolute; left: 12px; top: calc(max(10px, env(safe-area-inset-top)) + 74px); width: 132px; opacity: 0.82; border: 1px solid rgba(41, 230, 255, 0.35); line-height: 0; }
+#street-map img { width: 100%; display: block; }
+#street-map i { position: absolute; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: var(--c, #fff); box-shadow: 0 0 4px var(--c, #fff); }
+#street-map i.me { width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border: 1px solid #fff; }
+#street-map i.off { display: none; }
+@media (max-height: 500px) { #street-map { width: 96px; } }
+@media (max-width: 500px) { #street-map { width: 88px; } }

@@ -64,7 +64,7 @@ const WHITE = { color: new THREE.Color('#ffffff') };
 // The colours a kind wears at a stack level: its own for one (or none), FX.TIERS above that.
 export const inkOf = (kind, level) => TIER_INKS[Math.min(TIER_INKS.length, Math.max(1, level)) - 1] || INKS[kind];
 
-const pickupShape = (kind, fine) => once(`pu-${kind}-${fine}`, () => {
+export const pickupShape = (kind, fine) => once(`pu-${kind}-${fine}`, () => {
   const look = POWERUP_LOOKS[kind];
   return fine ? mergeGeometries([look.shape(look, true), ...holder(look, FX.PICKUP.ORB)]) : look.shape(look, false);
 });

@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { STREET } from '../config.js';
-import { nearestOn } from '../sim/city.js';
+import { nearestOn, mapAt } from '../sim/city.js';
 import { rng } from './textures.js';
 import { litMaterial, glossyTexture, disposeMaterial } from './materials.js';
 import { weld, shape, rgb, cityMaterials, BAY, BAYS, FLOORS, WHITE } from './roadside.js';
@@ -19,7 +19,7 @@ const NEONS = ['#ffb030', '#ff3355', '#ff8a30', '#3aa8ff', '#ffe04a', '#ff4a8a',
 const SHADES = ['#8c94b8', '#a89cc0', '#7c90b4', '#b4a498', '#8888a8'];
 const CARS = ['#c8303c', '#2a6acc', '#d8d8e0', '#2a2c38', '#e0a020', '#5a2a90'];
 const LAMP = '#ffd98a';
-const LIGHT = 8;       // meters between the corners of the ground, where its light is worked out
+const LIGHT = 12;      // meters between the corners of the ground, where its light is worked out
 const SQUARE = 288;     // meters to a square of ground
 const TILE = 24;       // meters one tile of asphalt covers
 const PAVE = 16;       // and one of paving
@@ -277,7 +277,7 @@ function painter(city, size = 320) {
     for (let k = 0; k < 4; k++) c.col.push(col[0], col[1], col[2]);
     c.idx.push(n, n + 2, n + 1, n, n + 3, n + 2);
   };
-  const dashes = (x0, z0, x1, z1, wide, col, on = 3, off = 6) => {
+  const dashes = (x0, z0, x1, z1, wide, col, on = 4, off = 10) => {
     const len = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / len, uz = (z1 - z0) / len;
     for (let d = off / 2; d + on <= len; d += on + off) line(x0 + ux * d, z0 + uz * d, x0 + ux * (d + on), z0 + uz * (d + on), wide, col);
   };
@@ -318,7 +318,8 @@ export class Cityscape {
         const alongX = o.across === 'z', w = alongX ? o.z1 - o.z0 : o.x1 - o.x0, len = alongX ? o.x1 - o.x0 : o.z1 - o.z0;
         const geo = roadblock(theme.block.style, w, o.h, Math.max(len, 1.8), rng(k + 17));
         if (alongX) geo.rotateY(Math.PI / 2);
-        blocks.push(geo.translate((o.x0 + o.x1) / 2, 0, (o.z0 + o.z1) / 2));
+        geo.translate((o.x0 + o.x1) / 2, 0, (o.z0 + o.z1) / 2);
+        blocks.push({ geos: [geo], x: (o.x0 + o.x1) / 2, y: o.h / 2, z: (o.z0 + o.z1) / 2, r: Math.hypot(o.x1 - o.x0, o.z1 - o.z0, o.h) / 2 });
         lights.push({ x: (o.x0 + o.x1) / 2, z: (o.z0 + o.z1) / 2, color: o.wreck ? theme.block.lamp : '#ff3355', power: 0.8, reach: 12 + w / 2 });
       }
     });
@@ -416,6 +417,16 @@ export class Cityscape {
       geo.setAttribute('color', new THREE.Float32BufferAttribute(pos.count * 3, 3));
       for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / TILE, pos.getZ(i) / TILE);
       paint(geo, 0.62);
+      // No ground is laid under a building: nobody will ever see it.
+      const all = geo.index.array, kept = [];
+      for (let k = 0; k < all.length; k += 6) {
+        const cx = (pos.getX(all[k]) + pos.getX(all[k + 1]) + pos.getX(all[k + 2]) + pos.getX(all[k + 4])) / 4, cz = (pos.getZ(all[k]) + pos.getZ(all[k + 1]) + pos.getZ(all[k + 2]) + pos.getZ(all[k + 4])) / 4;
+        let hidden = true;
+        for (let dz = -LIGHT / 2 + g.cell / 2; hidden && dz < LIGHT / 2; dz += g.cell) for (let dx = -LIGHT / 2 + g.cell / 2; dx < LIGHT / 2; dx += g.cell) if (mapAt(city, cx + dx, cz + dz) !== 1) { hidden = false; break; }
+        if (!hidden) for (let j = 0; j < 6; j++) kept.push(all[k + j]);
+      }
+      if (!kept.length) { geo.dispose(); continue; }
+      geo.setIndex(kept);
       const mesh = new THREE.Mesh(geo, ground);
       mesh.renderOrder = -3; // the first of everything see-through
       group.add(mesh);
@@ -449,7 +460,9 @@ export class Cityscape {
     add(signs, mats.sign);
     const litGeo = lit.done();
     if (litGeo.index.count) group.add(new THREE.Mesh(litGeo, litMaterial({ vertexColors: true, gloss: 0.45 })));
-    if (blocks.length) { group.add(new THREE.Mesh(mergeGeometries(blocks), blockMaterial(theme))); for (const b of blocks) b.dispose(); }
+    // Barriers and roadblocks: one draw, of only the ones in view.
+    const blockMesh = weld(blocks, blockMaterial(theme), far);
+    if (blockMesh) group.add(blockMesh);
 
     // Under the mirrored city lies the mirrored sky: without it the lights the circuit's sky
     // shows far below a track would be seen through the road.
@@ -460,6 +473,9 @@ export class Cityscape {
     this.light = light;
     this.scene.add(group);
   }
+
+  // The buildings mirrored in the wet road: the first thing a slow device gives up here.
+  mirror(on) { for (const m of this.mirrors || []) m.visible = on; }
 
   dispose() {
     if (!this.group) return;

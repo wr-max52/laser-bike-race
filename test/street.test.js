@@ -5,7 +5,8 @@ import { createStreet, addBike, step } from '../src/sim/street.js';
 import { STREET, TRAIL, HOP } from '../src/config.js';
 
 const R = STREET.RIDE;
-const ride = (seed = 5) => { const street = createStreet({ seed, riders: [{ id: 'you', name: 'YOU', color: '#29e6ff' }] }); return { street, me: street.bikes[0] }; };
+// These are about the riding alone: nothing is left lying in the road (see street-pickups.test.js).
+const ride = (seed = 5) => { const street = createStreet({ seed, riders: [{ id: 'you', name: 'YOU', color: '#29e6ff' }] }); street.pickups.length = 0; return { street, me: street.bikes[0] }; };
 const run = (street, ticks, input = {}) => { const seen = []; for (let i = 0; i < ticks; i++) { step(street, { you: typeof input === 'function' ? input(i) : input }); seen.push(...street.events.map((e) => ({ ...e }))); } return seen; };
 const put = (b, x, z, a) => Object.assign(b, { x, z, a, steer: 0, v: R.SPEED });
 // A plain building with room in front of its north wall.

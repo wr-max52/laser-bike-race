@@ -30,6 +30,19 @@ try {
   });
   await page.waitForTimeout(700);
   await shot('rivals');
+  // A row of boosts ahead on an avenue, then a shield just taken.
+  const stand = (kind, back) => page.evaluate(({ kind, back }) => {
+    const m = window.__game.streetMode, s = m.street, me = s.bikes[0], rows = s.pickups.filter((p) => p.kind === kind);
+    const p = rows.find((q) => rows.some((r) => r !== q && Math.abs(r.x - q.x) < 0.1 && Math.abs(r.z - q.z + 12) < 0.1)) || rows[3];
+    Object.assign(me, { x: p.x, z: p.z + back, a: -Math.PI / 2, v: 42, invuln: 9 });
+    m.cam.ready = false;
+  }, { kind, back });
+  await stand('boost', 60);
+  await page.waitForTimeout(900);
+  await shot('boosts');
+  await stand('shield', 5);
+  await page.waitForTimeout(1500);
+  await shot('shield');
   await page.click('#street-leave');
   await page.waitForTimeout(1500);
   await shot('report');

@@ -6,7 +6,7 @@ import { buildCity, touching, clearAt, sees } from './city.js';
 import { mulberry32, range } from './rng.js';
 import { newMind, think } from './streetbot.js';
 
-const R = STREET.RIDE, V = STREET.RIVALS;
+const R = STREET.RIDE, V = STREET.RIVALS, P = STREET.PICKUPS;
 const hit = { solid: null, push: 0, nx: 0, nz: 0 };
 
 // `riders` are { id, name, color, isBot, seat }. The first is the player, put at the city's
@@ -16,6 +16,8 @@ export function createStreet({ seed, riders = [], rivals = [] }) {
   const street = { seed, city: buildCity(seed), t: 0, tick: 0, bikes: [], events: [], rand: mulberry32((seed ^ 0x7f4a7c15) >>> 0), seenAt: 0, broughtAt: -9, longest: 0 };
   for (const r of riders) addBike(street, r, street.city.start);
   street.player = street.bikes[0] || null;
+  // Every pickup the city has, and when each was last taken.
+  street.pickups = street.city.pickups.map((p, id) => ({ id, kind: p.kind, x: p.x, z: p.z, takenAt: -1e9, by: null }));
   const hunters = Math.round(rivals.length * V.HUNTERS);
   street.seats = rivals.map((r, i) => ({ ...r, role: i < hunters ? 'hunter' : 'wanderer', skill: range(street.rand, ...V.SKILL), bike: null, lives: 0 }));
   if (street.player) for (const seat of street.seats) join(street, seat, false);
@@ -32,7 +34,7 @@ export function addBike(street, who, at) {
     alive: true, cause: null, born: street.t,
     boost: 0, boostTier: 0, shield: 0, invuln: 0, unstable: 0,
     dist: 0, trail: [], trailClock: 0, earned: 0,
-    stats: { top: 0, wrecks: 0, saves: 0 },
+    stats: { top: 0, wrecks: 0, saves: 0, boosts: 0 },
   };
   street.bikes.push(b);
   return b;
@@ -73,7 +75,7 @@ export function step(street, inputs) {
 
     b.boost = Math.max(0, b.boost - dt);
     if (b.boost === 0) b.boostTier = 0;
-    const target = R.SPEED * (1 - R.CORNER * Math.abs(b.steer));
+    const target = R.SPEED * (1 - R.CORNER * Math.abs(b.steer)) + (b.boost > 0 ? P.BOOST_TIERS[b.boostTier - 1].speed : 0);
     b.v += (target - b.v) * Math.min(1, R.RESPONSE * dt);
     if (b.v > b.stats.top) b.stats.top = b.v;
     b.x += Math.cos(b.a) * b.v * dt; b.z += Math.sin(b.a) * b.v * dt;
@@ -82,6 +84,7 @@ export function step(street, inputs) {
     collide(street, b);
     if (b.alive) walls(street, b);
     if (!b.alive) continue;
+    if (!b.air) collect(street, b);
 
     // The laser wall: a point every so often, none while in the air or before it is armed.
     b.trailClock += dt;
@@ -117,6 +120,27 @@ function collide(street, b) {
     b.v *= hard ? R.BOUNCE_KEEP : 1 - R.SCRAPE * into;
     if (hard) { b.unstable = R.DAZE; b.steer = 0; }
     street.events.push({ type: 'scrape', id: b.id, x: b.x + dx * R.NOSE - hit.nx * R.RADIUS, z: b.z + dz * R.NOSE - hit.nz * R.RADIUS, nx: hit.nx, nz: hit.nz, hard, into, what: o.kind });
+  }
+}
+
+// Is this pickup there to be taken?
+export const lying = (street, p) => street.t - p.takenAt >= P.BACK_AFTER;
+
+// A bike on the ground takes any pickup it rides over. The taken one is back later.
+function collect(street, b) {
+  for (const p of street.pickups) {
+    if (Math.abs(p.x - b.x) > P.RADIUS || Math.abs(p.z - b.z) > P.RADIUS || !lying(street, p)) continue;
+    if (Math.hypot(p.x - b.x, p.z - b.z) > P.RADIUS) continue;
+    if (p.kind === 'shield') {
+      if (b.shield >= P.SHIELD_MAX) continue; // left for somebody who can use it
+      b.shield++;
+    } else {
+      b.boostTier = Math.min(P.BOOST_TIERS.length, (b.boost > 0 ? b.boostTier : 0) + 1);
+      b.boost = P.BOOST_TIERS[b.boostTier - 1].time;
+      b.stats.boosts++;
+    }
+    p.takenAt = street.t; p.by = b.id;
+    street.events.push({ type: 'pickup', id: b.id, kind: p.kind, pickup: p.id, x: p.x, z: p.z, level: p.kind === 'shield' ? b.shield : b.boostTier });
   }
 }
 

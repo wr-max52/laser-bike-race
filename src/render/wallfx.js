@@ -304,7 +304,7 @@ export class Walls {
   // Bring bike number `i`'s wall up to date. `at` is where the bike is drawn.
   update(race, i, b, at) {
     const me = this.bikes[i], pts = b.trail, n = pts.length;
-    this.uniforms.uBike.value[i].set(at.s, b.alive ? 1 : 0, this.uniforms.uBike.value[i].z, b.alive ? 0 : Math.max(1e-3, (clock - b.wreckT) / this.dies));
+    this.uniforms.uBike.value[i].set(at.s, b.alive ? 1 : 0, this.uniforms.uBike.value[i].z, 0);
     if (n) this.live = true;
     const newest = n ? pts[n - 1] : null;
     if (newest !== me.seen) {

@@ -56,7 +56,7 @@ export class Riders {
     const ease = 1 - Math.exp(-dt * 14);
     jetTime(time);
     this.turn = (this.turn || 0) + 1;
-    this.walls.beginFlat(street.t, STREET.WALL_LIFE);
+    this.walls.beginFlat(street.t, STREET.WALL_LIFE, STREET.WALL_DIES);
     const bySeat = new Map(street.bikes.map((b) => [b.seat, b]));
     this.seats.forEach((seat, i) => {
       const b = bySeat.get(i), { model } = seat;

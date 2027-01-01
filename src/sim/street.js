@@ -18,9 +18,10 @@ export function createStreet({ seed, riders = [], rivals = [] }) {
   street.player = street.bikes[0] || null;
   // Every pickup the city has, and when each was last taken.
   street.pickups = street.city.pickups.map((p, id) => ({ id, kind: p.kind, x: p.x, z: p.z, takenAt: -1e9, by: null }));
-  const hunters = Math.round(rivals.length * V.HUNTERS);
-  street.seats = rivals.map((r, i) => ({ ...r, role: i < hunters ? 'hunter' : 'wanderer', skill: range(street.rand, ...V.SKILL), bike: null, lives: 0 }));
-  if (street.player) for (const seat of street.seats) join(street, seat, false);
+  // Hunters and wanderers turn about, so whoever is riding, about half are after the player.
+  street.seats = rivals.map((r, i) => ({ ...r, role: i % 2 ? 'wanderer' : 'hunter', skill: range(street.rand, ...V.SKILL), bike: null, lives: 0 }));
+  street.fillAt = 0;
+  if (street.player) for (const seat of street.seats.slice(0, V.COUNT)) join(street, seat, false);
   return street;
 }
 
@@ -32,7 +33,7 @@ export function addBike(street, who, at) {
     v: R.SPEED * 0.6, steer: 0, input: 0,
     hop: 0, hopV: 0, air: false, airTime: 0, hopCd: 0, slip: 0, slow: 0,
     alive: true, cause: null, born: street.t,
-    boost: 0, boostTier: 0, shield: 0, invuln: 0, unstable: 0,
+    boost: 0, boostTier: 0, shield: 0, invuln: 0, ownSafe: 0, unstable: 0,
     dist: 0, trail: [], trailClock: 0, earned: 0,
     stats: { top: 0, wrecks: 0, saves: 0, boosts: 0 },
   };
@@ -66,10 +67,12 @@ export function step(street, inputs) {
     }
 
     // The bars follow the controls, and the bike turns with them.
-    const want = b.air ? 0 : b.input, most = R.STEER_RATE * dt;
+    // Turning in is gentle; letting go, or swapping sides, straightens up at once.
+    const want = b.air ? 0 : b.input, most = (Math.abs(want) < Math.abs(b.steer) || want * b.steer < 0 ? R.STEER_BACK : R.STEER_RATE) * dt;
     b.steer += Math.max(-most, Math.min(most, want - b.steer));
     b.unstable = Math.max(0, b.unstable - dt);
     b.invuln = Math.max(0, b.invuln - dt);
+    b.ownSafe = Math.max(0, b.ownSafe - dt);
     b.a += b.steer * R.TURN * dt * (b.unstable > 0 ? 0.55 : 1);
     if (b.a > Math.PI) b.a -= Math.PI * 2; else if (b.a < -Math.PI) b.a += Math.PI * 2;
 
@@ -90,7 +93,7 @@ export function step(street, inputs) {
     b.trailClock += dt;
     if (b.trailClock >= TRAIL.SAMPLE) {
       b.trailClock -= TRAIL.SAMPLE;
-      b.trail.push({ x: b.x, z: b.z, t: street.t, s: b.dist, gap: b.air || street.t - b.born < STREET.ARM_AFTER });
+      b.trail.push({ x: b.x, z: b.z, t: street.t, s: b.dist, gap: b.air || street.t - b.born < (b.mind ? V.ARM_AFTER : STREET.ARM_AFTER) });
       while (b.trail.length && street.t - b.trail[0].t > STREET.WALL_LIFE + 0.5) b.trail.shift();
     }
   }
@@ -118,7 +121,8 @@ function collide(street, b) {
     const k = hard ? 2 : 1, tx = dx + k * into * hit.nx, tz = dz + k * into * hit.nz;
     b.a = Math.atan2(tz, tx);
     b.v *= hard ? R.BOUNCE_KEEP : 1 - R.SCRAPE * into;
-    if (hard) { b.unstable = R.DAZE; b.steer = 0; }
+    // Bounced straight back, it is let through its own wall, which is right there.
+    if (hard) { b.unstable = R.DAZE; b.steer = 0; b.ownSafe = 1.2; }
     street.events.push({ type: 'scrape', id: b.id, x: b.x + dx * R.NOSE - hit.nx * R.RADIUS, z: b.z + dz * R.NOSE - hit.nz * R.RADIUS, nx: hit.nx, nz: hit.nz, hard, into, what: o.kind });
   }
 }
@@ -164,29 +168,40 @@ export function stretchGap(ax, az, bx, bz, cx, cz, dx, dz) {
 }
 
 // Other riders: their laser walls wreck a bike that rides into one, and pay whoever's wall
-// it was. A bike's own wall does nothing to it. Two bikes that touch knock each other unsteady.
+// it was. A bike's own wall wrecks it too, all but the newest of it, and pays nobody. A wrecked rider's wall breaks up and is
+// gone: it hurts nobody from the moment of the wreck. Two bikes that touch knock each other unsteady.
 function walls(street, b) {
   const reach = b.v * RACE.TICK + 4;
   for (const o of street.bikes) {
-    if (o === b || !o.alive) continue;
-    if (!b.air && !o.air && b.unstable <= 0 && Math.hypot(o.x - b.x, o.z - b.z) < V.BUMP) {
+    if (!o.alive) continue;
+    const own = o === b;
+    if (!own && !b.air && !o.air && b.unstable <= 0 && Math.hypot(o.x - b.x, o.z - b.z) < V.BUMP) {
       b.unstable = o.unstable = R.DAZE;
       street.events.push({ type: 'bump', id: b.id, other: o.id, x: (b.x + o.x) / 2, z: (b.z + o.z) / 2 });
     }
     if (b.hop > TRAIL.HEIGHT || b.invuln > 0) continue;
-    const pts = o.trail;
-    for (let k = pts.length - 1; k > 0; k--) {
+    const pts = o.trail, n = pts.length;
+    let struck = false;
+    // The newest stretch runs from the last point up to just behind the bike itself.
+    if (!own && !o.air && n && !pts[n - 1].gap) {
+      const q = pts[n - 1], tx = o.x - Math.cos(o.a), tz = o.z - Math.sin(o.a);
+      struck = Math.abs(q.x - b.x) <= reach && Math.abs(q.z - b.z) <= reach && stretchGap(b.prevX, b.prevZ, b.x, b.z, q.x, q.z, tx, tz) <= TRAIL.HALF_WIDTH;
+    }
+    for (let k = n - 1; k > 0 && !struck; k--) {
       const q = pts[k], p = pts[k - 1];
+      if (own && (b.ownSafe > 0 || street.t - q.t < STREET.OWN_WALL_AFTER)) continue;
       if (street.t - p.t > STREET.WALL_LIFE) break;
       if (p.gap || q.gap || Math.abs(q.x - b.x) > reach || Math.abs(q.z - b.z) > reach) continue;
-      if (stretchGap(b.prevX, b.prevZ, b.x, b.z, p.x, p.z, q.x, q.z) > TRAIL.HALF_WIDTH) continue;
-      if (saved(street, b)) return;
-      o.stats.wrecks++;
-      o.earned += STREET.BOUNTY;
-      wreck(street, b, { laser: o.id });
-      street.events.push({ type: 'bounty', id: o.id, from: b.id, amount: STREET.BOUNTY });
-      return;
+      struck = stretchGap(b.prevX, b.prevZ, b.x, b.z, p.x, p.z, q.x, q.z) <= TRAIL.HALF_WIDTH;
     }
+    if (!struck) continue;
+    if (saved(street, b)) return;
+    wreck(street, b, { laser: o.id });
+    if (own) return;
+    o.stats.wrecks++;
+    o.earned += STREET.BOUNTY;
+    street.events.push({ type: 'bounty', id: o.id, from: b.id, amount: STREET.BOUNTY });
+    return;
   }
 }
 
@@ -245,10 +260,17 @@ function inView(street, b) {
 // Keep rivals near the player, and one in view often enough.
 function crowd(street) {
   const me = street.player;
+  let riding = 0;
   for (const seat of street.seats) {
     const b = seat.bike;
-    if (!b || (!b.alive && street.t - b.wreckT > V.RESPAWN)) join(street, seat, false);
-    else if (b.alive && street.tick % 30 === seat.seat % 30 && Math.hypot(b.x - me.x, b.z - me.z) > V.FAR) join(street, seat, false);
+    if (!b || !b.alive) continue;
+    riding++;
+    if (street.tick % 30 === seat.seat % 30 && Math.hypot(b.x - me.x, b.z - me.z) > V.FAR) join(street, seat, false);
+  }
+  // A rival short: another joins, in a seat whose last rider's wall has finished breaking up.
+  if (riding < Math.min(V.COUNT, street.seats.length) && street.t >= street.fillAt) {
+    const free = street.seats.find((seat) => !seat.bike || (!seat.bike.alive && street.t - seat.bike.wreckT > STREET.WALL_DIES + 0.1));
+    if (free && join(street, free, false)) street.fillAt = street.t + 0.25;
   }
   if (street.tick % 6 || !me.alive) { if (!me.alive) street.seenAt = street.t; return; }
   let far = null, most = 0;
@@ -267,5 +289,6 @@ export function wreck(street, b, cause) {
   b.alive = false;
   b.cause = cause;
   b.wreckT = street.t;
+  if (b.mind) street.fillAt = Math.max(street.fillAt, street.t + V.RESPAWN);
   street.events.push({ type: 'wreck', id: b.id, cause, x: b.x, z: b.z });
 }

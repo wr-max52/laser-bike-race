@@ -1082,8 +1082,9 @@ export const STREET = {
   RIDE: {
     SPEED: 42,             // m/s on a straight
     RESPONSE: 2.2,         // how fast speed moves toward its target
-    TURN: 2.5,             // radians a second at full lock: a circle about 17 m in radius
-    STEER_RATE: 7,         // how fast the bars follow the controls, per second
+    TURN: 1.8,             // radians a second at full lock: a circle about 20 m in radius at cornering speed
+    STEER_RATE: 4.5,       // how fast the bars turn in when a side is held, per second: a tap is a nudge
+    STEER_BACK: 10,        // and how fast they come back to straight when it is let go
     CORNER: 0.14,          // share of speed given up at full lock
     RADIUS: 0.85,          // the bike as a circle, for hitting buildings
     NOSE: 0.9,             // meters ahead of the bike's middle that circle sits
@@ -1106,15 +1107,17 @@ export const STREET = {
   // Rivals: who is out there with you, and how they ride (src/sim/streetbot.js).
   RIVALS: {
     COUNT: 5,              // rivals on the streets at once
+    SEATS: 7,              // riders they are drawn from: a wrecked one's seat waits while its wall breaks up
+    ARM_AFTER: 1,          // seconds after a rival joins before its wall switches on
     HUNTERS: 0.5,          // share of them that come after you; the rest ride their own way
     NEAR: [65, 150],       // meters from you that a rival joins at
     START_CLEAR: 110,      // and no nearer than this when the run begins
     FAR: 300,              // a rival this far from you is brought back nearer
-    RESPAWN: 2,            // seconds after a wreck before that rival's seat is filled again
+    RESPAWN: 1.5,          // seconds after a wreck before another rival joins in its place
     SEEN_EVERY: 10,        // a rival is in front of you at least this often, in seconds
     SEEN_WITHIN: 150,      // "in front of you": this near, in view, nothing in between
     SEEN_CONE: 0.5,        // and no further off your heading than this (the cosine of the angle)
-    BRING_AFTER: 3.5,      // seconds without one in view before one is brought to you
+    BRING_AFTER: 2.5,      // seconds without one in view before one is brought to you
     APART: 28,             // meters a rival joins away from any other bike
     THINK: 4,              // ticks between a rival's decisions
     RAYS: [-1.35, -0.9, -0.5, -0.22, 0, 0.22, 0.5, 0.9, 1.35], // where it looks, in radians off its heading
@@ -1130,6 +1133,8 @@ export const STREET = {
     BUMP: 1.3,             // two bikes closer than this knock each other unsteady
   },
   WALL_LIFE: 3.5,          // seconds a laser wall stays up
+  OWN_WALL_AFTER: 0.45,    // a bike's own wall wrecks it too, all but the part laid in the last this many seconds
+  WALL_DIES: 0.5,          // seconds a wrecked rider's wall breaks up into static for; it can't hurt anyone from the moment of the wreck
   ARM_AFTER: 3,            // seconds after a rider appears before their wall switches on
   CAMERA: { BACK: 7.5, UP: 3.1, AHEAD: 14, TURN_RATE: 5.5, ROOM: 1.2, FOV_BOOST: 12 },
 };

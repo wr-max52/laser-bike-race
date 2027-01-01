@@ -94,7 +94,7 @@ export function createStreetMode(g) {
         sfx.crash({ mine: true });
         cam.shake = 1;
         if (free) g.banner('WRECKED<small>BACK TO THE START</small>', 2);
-        else { over = { why: 'wrecked', wait: 1.9 }; g.banner(`WRECKED<small>${e.cause.laser ? `${street.bikes.find((b) => b.id === e.cause.laser)?.name}'S LASER WALL` : 'A ROADBLOCK'}</small>`, 1.9); }
+        else { over = { why: 'wrecked', wait: 1.9 }; g.banner(`WRECKED<small>${e.cause.laser === PLAYER ? 'YOUR OWN LASER WALL' : e.cause.laser ? `${street.bikes.find((b) => b.id === e.cause.laser)?.name}'S LASER WALL` : 'A ROADBLOCK'}</small>`, 1.9); }
       }
     }
   }
@@ -163,7 +163,7 @@ export function createStreetMode(g) {
 
   // How the run went, for the report.
   function summary() {
-    const by = me.cause?.laser ? street.bikes.find((b) => b.id === me.cause.laser)?.name : null;
+    const by = me.cause?.laser === PLAYER ? 'YOUR OWN' : me.cause?.laser ? `${street.bikes.find((b) => b.id === me.cause.laser)?.name}'S` : null;
     return { why: over.why, by, wrecks: me.stats.wrecks, earned: me.earned, time: over.t ?? me.wreckT, dist: me.dist, top: me.stats.top, saves: me.stats.saves, seed: street.seed };
   }
 

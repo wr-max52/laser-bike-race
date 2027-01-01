@@ -23,10 +23,10 @@ function scan(street, b, mind) {
     // Two rays a bike's width apart: what one misses the other catches.
     let d = Math.min(look(city, b.x - dz * 1.1, b.z + dx * 1.1, a, V.SIGHT, sight).d, look(city, b.x + dz * 1.1, b.z - dx * 1.1, a, V.SIGHT, sight).d);
     for (const o of street.bikes) {
-      if (o === b || !o.alive) continue;
+      if (!o.alive) continue;
       if (Math.abs(o.x - b.x) > wallSight + 160 || Math.abs(o.z - b.z) > wallSight + 160) continue;
       for (const p of o.trail) {
-        if (p.gap || street.t - p.t > STREET.WALL_LIFE) continue;
+        if (p.gap || street.t - p.t > STREET.WALL_LIFE || (o === b && street.t - p.t < 0.8)) continue;
         const rx = p.x - b.x, rz = p.z - b.z, along = rx * dx + rz * dz;
         if (along < 0 || along > wallSight || along > d) continue;
         if (Math.abs(rx * dz - rz * dx) < 1.7) d = Math.max(0, along - 1);

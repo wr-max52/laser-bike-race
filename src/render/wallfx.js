@@ -50,7 +50,7 @@ const VERT = `
   // over the whole screen. This keeps them on it.
   centroid varying vec4 vAt;    // across, up, meters along, part
   centroid varying vec4 vCol;   // color, and how much is left of it
-  centroid varying float vStyle, vThin;
+  centroid varying float vStyle, vThin, vDie;
   #ifdef USE_FOG
     centroid varying float vFogDepth;
   #endif
@@ -65,6 +65,10 @@ const VERT = `
     // A wrecked bike's ends softly too.
     float head = bike.y > 0.5 ? clamp((bike.x - s - 1.5) / 10.0, 0.0, 1.0) : clamp((bike.x - s) / 5.0, 0.0, 1.0);
     float left = pow(max(0.0, 1.0 - age / uLife), 0.6) * head;
+    // Open Street: a wrecked rider's wall glitches out. bike.w is how long ago the wreck
+    // was, as a share of the time that takes; past 1 there is no wall.
+    vDie = min(1.0, bike.w);
+    if (bike.w >= 1.0) left = 0.0;
     if (aPart > 1.5) left *= head * head; // seen from above, the edge starts behind the rider's back, not on it
     gl_Position = vec4(0.0, 0.0, 2.0, 1.0); vAt = vec4(0.0); vCol = vec4(0.0); vStyle = bike.z; vThin = 0.0;
     #ifdef USE_FOG
@@ -72,7 +76,13 @@ const VERT = `
     #endif
     if (uClock - max(aUpA.w, aUpB.w) >= uLife) return;
 
-    vec3 at = foot.xyz + up.xyz * (0.02 + position.z * uHeight);
+    vec3 at = foot.xyz + up.xyz * (0.02 + position.z * uHeight * (1.0 - 0.5 * vDie * vDie));
+    if (vDie > 0.0) {
+      // Whole lengths of it jump sideways and up, a different way many times a second.
+      vec2 cell = vec2(floor(s / 5.0), floor(uClock * 22.0));
+      float j1 = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453), j2 = fract(sin(dot(cell, vec2(39.346, 11.135))) * 24634.6345);
+      at += (side * (j1 - 0.5) * 2.2 + up.xyz * (j2 - 0.5) * 0.9) * step(0.45, j2) * vDie;
+    }
     float depth = -(modelViewMatrix * vec4(at, 1.0)).z;
     vThin = 0.0013 * max(depth, 0.0);   // about a pixel, as a share of the wall's height
     // Seen edge on right in front of the camera it is only a line drawn over your own bike.
@@ -102,7 +112,7 @@ const FRAG = `
   uniform sampler2D uFlow;
   uniform float uClock, uGain, uSolid, uGrain;
   centroid varying vec4 vAt, vCol;
-  centroid varying float vStyle, vThin;
+  centroid varying float vStyle, vThin, vDie;
   #ifdef USE_FOG
     uniform float fogNear, fogFar;
     centroid varying float vFogDepth;
@@ -175,6 +185,16 @@ const FRAG = `
         if (vStyle > 0.5 && vStyle < 1.5) sum = tv(sum, s, h, 1.0 - smoothstep(${num(0.4 / TV.ROWS)}, ${num(1 / TV.ROWS)}, vThin));
         solid = uSolid * (0.55 + 0.45 * h);
       }
+    }
+    if (vDie > 0.0) {
+      // Glitching out: rows and blocks of the picture drop away, more of them every moment,
+      // what is left splits into pink, cyan and white, and it all starts with a flash.
+      float tick = floor(uClock * 30.0), row = floor(h * 12.0);
+      float r = snow(vec3(row, tick, floor(s / 5.0))), b = snow(vec3(floor(s / 2.5), tick, 7.0));
+      vec3 split = r < 0.33 ? vec3(1.0, 0.15, 0.6) : r < 0.66 ? vec3(0.15, 1.0, 1.0) : vec3(1.0);
+      sum = mix(sum, split * 1.5, 0.6 * snow(vec3(row, tick, 3.0))) + vec3(max(0.0, 1.0 - vDie * 5.0));
+      left *= step(vDie * 1.1, r) * step(vDie * 0.8, b) * (1.0 + 1.4 * (1.0 - vDie));
+      solid *= 1.0 - vDie;
     }
     vec4 outc = vec4(sum * uGain * beat, solid) * left;
     #ifdef USE_FOG
@@ -284,7 +304,7 @@ export class Walls {
   // Bring bike number `i`'s wall up to date. `at` is where the bike is drawn.
   update(race, i, b, at) {
     const me = this.bikes[i], pts = b.trail, n = pts.length;
-    this.uniforms.uBike.value[i].set(at.s, b.alive ? 1 : 0, this.uniforms.uBike.value[i].z, 0);
+    this.uniforms.uBike.value[i].set(at.s, b.alive ? 1 : 0, this.uniforms.uBike.value[i].z, b.alive ? 0 : Math.max(1e-3, (clock - b.wreckT) / this.dies));
     if (n) this.live = true;
     const newest = n ? pts[n - 1] : null;
     if (newest !== me.seen) {
@@ -316,7 +336,8 @@ export class Walls {
   // ---------- Flat ground (Open Street) ----------
   // There a trail point is { x, z, s, t, gap }: where it is, how far the bike had ridden,
   // and when. `begin` is given the clock and the wall life themselves.
-  beginFlat(clock, life) {
+  beginFlat(clock, life, dies = 0.5) {
+    this.dies = dies;
     this.uniforms.uClock.value = clock;
     this.uniforms.uLife.value = life;
     this.uniforms.uRadius.value = 1e7; // the ground does not curve up at the sides
@@ -338,7 +359,7 @@ export class Walls {
   // Bring bike number `i`'s wall up to date. `at` is where it is drawn: { x, z, a, s }.
   updateFlat(i, b, at, clock) {
     const me = this.bikes[i], pts = b.trail, n = pts.length;
-    this.uniforms.uBike.value[i].set(at.s, b.alive ? 1 : 0, this.uniforms.uBike.value[i].z, 0);
+    this.uniforms.uBike.value[i].set(at.s, b.alive ? 1 : 0, this.uniforms.uBike.value[i].z, b.alive ? 0 : Math.max(1e-3, (clock - b.wreckT) / this.dies));
     if (n) this.live = true;
     const newest = n ? pts[n - 1] : null;
     if (newest !== me.seen) {

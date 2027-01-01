@@ -1327,7 +1327,7 @@ const streetMode = createStreetMode({
 // Who else is out there: the other bikes' colors, and names from the league.
 function pickRivals(rand) {
   const colors = COLORS.map((c) => c.hex).filter((h) => h !== COLORS[colorIndex].hex), names = [...BOT_NAMES];
-  return Array.from({ length: Math.min(STREET.RIVALS.COUNT, colors.length) }, () => ({ name: names.splice(Math.floor(rand() * names.length), 1)[0], color: colors.splice(Math.floor(rand() * colors.length), 1)[0] }));
+  return Array.from({ length: Math.min(STREET.RIVALS.SEATS, colors.length) }, () => ({ name: names.splice(Math.floor(rand() * names.length), 1)[0], color: colors.splice(Math.floor(rand() * colors.length), 1)[0] }));
 }
 // `paid` is a run with rivals; without it, a free ride.
 function startStreet(seed = (Math.random() * 1e9) | 0, paid = false) {
@@ -1373,7 +1373,7 @@ function showStreetReport(sum) {
     <div class="res-first you ${sum.why === 'cashed' ? '' : 'dead'}" style="--c:${COLORS[colorIndex].hex}">
       <div class="res-head">
         <b class="pl">${sum.wrecks}</b>
-        <div class="nm">${sum.wrecks === 1 ? 'RIVAL WRECKED' : 'RIVALS WRECKED'}<small>${modelOf(COLORS[colorIndex].hex)}</small><em>${sum.why === 'cashed' ? (run.net > 0 ? 'YOU LEFT WHILE YOU WERE AHEAD' : 'YOU LEFT WITH WHAT YOU HAD') : sum.by ? `YOU HIT ${sum.by}'S LASER WALL` : 'YOU HIT A ROADBLOCK'}</em></div>
+        <div class="nm">${sum.wrecks === 1 ? 'RIVAL WRECKED' : 'RIVALS WRECKED'}<small>${modelOf(COLORS[colorIndex].hex)}</small><em>${sum.why === 'cashed' ? (run.net > 0 ? 'YOU LEFT WHILE YOU WERE AHEAD' : 'YOU LEFT WITH WHAT YOU HAD') : sum.by ? `YOU HIT ${sum.by} LASER WALL` : 'YOU HIT A ROADBLOCK'}</em></div>
         <div class="st ${run.earned ? 'alive' : 'dead'}">+${fmt(run.earned)}</div>
       </div>
       <div class="res-tiles">

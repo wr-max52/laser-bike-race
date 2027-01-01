@@ -1132,4 +1132,17 @@ export const STREET = {
   WALL_LIFE: 3.5,          // seconds a laser wall stays up
   ARM_AFTER: 3,            // seconds after a rider appears before their wall switches on
   CAMERA: { BACK: 7.5, UP: 3.1, AHEAD: 14, TURN_RATE: 5.5, ROOM: 1.2, FOV_BOOST: 12 },
+  // What is felt round the bike (src/streetfx.js). The looks themselves are the race's (FX).
+  FX: {
+    NEAR: 2.4,             // a laser wall passed closer than this is a near miss: sparks, then a whoosh
+    NEAR_SPARKS: 2,        // sparks a tick that jump from a wall to a bike this close to it
+    SLIDE_SPARKS: 2,       // sparks each time a bike slides along a building (a hard hit throws BUMP.SPARKS.COUNT)
+    NEAR_EVERY: 0.5,       // seconds between near misses that are told
+    NEAR_SHAKE: 0.8,       // how hard the closest of them jolts the view (1 is a hard bump)
+    PASS: 9,               // a rival going by within this many meters is heard
+    HEARD: 220,            // a wreck further off than this is not heard
+    HOP_SEEN: 160,         // hops and shield breaks further off than this are not drawn
+    SAVE_SHAKE: 2,         // the jolt when a shield takes a hit for you
+    SAVE_RING: 10,         // meters the ring of light runs out from a shield that broke
+  },
 };

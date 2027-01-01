@@ -107,11 +107,13 @@ export class Riders {
     this.rings.update(dt);
   }
 
-  // Sparks where a bike has scraped something: `e` is the street's 'scrape' event.
-  scrape(e, speed) {
+  // Sparks where a bike has scraped something: `e` is the street's 'scrape' event. A hard
+  // hit throws the burst a race's bump does; a slide throws a few each time, which adds up
+  // to a stream. (BUMP.SPARKS counts sparks, not seconds: its RATE is 1.)
+  scrape(e, speed, sparks = e.hard ? BUMP.SPARKS.COUNT : STREET.FX.SLIDE_SPARKS) {
     at3.set(e.x, 0.5, e.z);
     out3.set(e.nx, 0, e.nz);
-    this.sparks.emit('scrape' + e.id, e.hard ? 0.09 : 0.03, at3, UP, out3, speed * 0.12, e.hard ? 1.4 : 1, BUMP.SPARKS);
+    this.sparks.emit('scrape' + e.id, sparks, at3, UP, out3, speed * 0.12, e.hard ? 1.4 : 1, BUMP.SPARKS);
   }
 
   explode(at, color, q, look) {

@@ -224,6 +224,10 @@ button.track-card {
   border-left: 3px solid var(--cyan);
 }
 .hud-box.right { text-align: right; border-left: 0; border-right: 3px solid var(--pink); }
+/* Open Street swaps the race's two boxes for its own. */
+#hud:not(.street) .street-only, #hud.street .race-only { display: none; }
+#street-leave { flex: none; pointer-events: auto; cursor: pointer; border-top: 0; border-bottom: 0; color: #fff; font-family: var(--display); font-weight: 700; font-size: 14px; letter-spacing: 3px; }
+#street-leave small { display: block; font-family: var(--mono); font-weight: normal; font-size: 10px; letter-spacing: 1px; color: var(--mute); margin-top: 2px; }
 .hud-box .lbl { font-size: 10px; letter-spacing: 3px; color: var(--mute); }
 .hud-box .val { font-family: var(--display); font-weight: 700; font-size: 22px; letter-spacing: 1px; color: #fff; text-shadow: 0 0 10px rgba(41, 230, 255, 0.8); }
 .hud-box .sub { font-size: 11px; letter-spacing: 2px; color: var(--mute); margin-top: 1px; }

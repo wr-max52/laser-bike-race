@@ -27,6 +27,7 @@ import { SlipFx } from './render/slipfx.js';
 import { FloatFx } from './render/floatfx.js';
 import { ShotFx } from './render/shotfx.js';
 import { createShop } from './shop.js';
+import { createStreetMode } from './street.js';
 import * as sfx from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1155,8 +1156,9 @@ function frame(now) {
   const dt = Math.min(0.05, raw);
   last = now;
   keepPace(raw, now);
-  if (!race) return;
-  play(dt, now);
+  if (mode === 'street') streetMode.play(dt, now);
+  else if (!race) return;
+  else play(dt, now);
   composer.render(dt);
 
   // The first picture is on screen: lift the loading screen.
@@ -1297,6 +1299,39 @@ function play(dt, now) {
   if (Math.abs(camera.fov - (baseFov + fovKick)) > 0.05) { camera.fov = baseFov + fovKick; camera.updateProjectionMatrix(); }
 }
 
+// ---------- Open Street ----------
+// A free ride through a city built from a seed (src/street.js). For now it is reached by
+// adding ?street to the address (?street=123 for a seed of your own), not from the garage.
+const streetMode = createStreetMode({
+  scene, camera, world, rig, $, put, banner, show,
+  applyTheme, theme: () => theme,
+  jumpLabel: PHONE ? 'JUMP' : 'JUMP  [SPACE]',
+  tickBanner(dt) { if (bannerTimer > 0 && (bannerTimer -= dt) <= 0) $('banner').innerHTML = ''; },
+  fov(kick, dt) {
+    fovKick += (kick - fovKick) * Math.min(1, dt * 4);
+    if (Math.abs(camera.fov - (baseFov + fovKick)) > 0.05) { camera.fov = baseFov + fovKick; camera.updateProjectionMatrix(); }
+  },
+});
+function startStreet(seed = (Math.random() * 1e9) | 0) {
+  sfx.initAudio();
+  if (tiltSupported() && tiltWanted() && !tiltActive()) enableTilt().then(renderTilt);
+  // The race behind the menu is put away: the city takes its place.
+  world.dispose();
+  actors.dispose();
+  race = null;
+  mode = 'street';
+  streetMode.start(seed, { color: COLORS[colorIndex].hex, look: shop.looks() });
+  pace.hold = performance.now() + 1500;
+  pace.n = pace.sum = 0;
+}
+function leaveStreet() {
+  streetMode.stop();
+  goMenu();
+}
+$('street-leave').onclick = leaveStreet;
+addEventListener('keydown', (e) => { if (e.code === 'Escape' && mode === 'street') leaveStreet(); });
+const streetAsked = new URLSearchParams(location.search).get('street');
+
 // Wait briefly for the display fonts so the track signs are drawn with them. The
 // loading screen is already up (it is plain HTML), so let it paint before the track
 // is built.
@@ -1304,8 +1339,9 @@ const fontsReady = Promise.all([document.fonts.load('900 17px Orbitron'), docume
 const painted = new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 Promise.all([Promise.race([fontsReady, new Promise((r) => setTimeout(r, 1000))]), painted]).then(() => {
   goMenu();
+  if (streetAsked !== null) startStreet(Number(streetAsked) || undefined);
   requestAnimationFrame(frame);
 });
 
 // Handy for debugging in the console.
-window.__game = { get race() { return race; }, get mode() { return mode; }, get theme() { return theme; }, get follow() { return follow; }, wallet, startRace, actors, camera, chase, renderer, get pixelRatio() { return pixelRatio; } };
+window.__game = { streetMode, startStreet, leaveStreet, composer, get race() { return race; }, get mode() { return mode; }, get theme() { return theme; }, get follow() { return follow; }, wallet, startRace, actors, camera, chase, renderer, get pixelRatio() { return pixelRatio; } };

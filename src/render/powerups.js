@@ -115,14 +115,16 @@ const ACTIVE = {
 };
 
 export class PowerupFx {
-  // `bikes` is the Actors map of bike id -> { model }.
-  constructor(group, race, bikes, scene) {
+  // `bikes` is the Actors map of bike id -> { model }. `many` is the most pickups drawn at once.
+  // Open Street uses this too (streetpickups.js): there a "bike" is a seat, it draws the
+  // pickups itself on flat ground, and calls begin, updateBike and end in place of update.
+  constructor(group, race, bikes, scene, many = 28) {
     this.scene = scene;
     this.camera = null;
     this.frame = 0;
     this.pickups = new Map(); // pickup id -> its node, a plain record of where it is
     this.spare = [];          // nodes waiting to be used again
-    const n = race.bikes.length, many = 28;
+    const n = race.bikes.length;
     this.fine = {}; this.plain = {};
     for (const kind of KINDS) {
       this.fine[kind] = new Batch(group, pickupShape(kind, true), solid(), 8);
@@ -142,33 +144,44 @@ export class PowerupFx {
     this.bikes = new Map();
     for (const b of race.bikes) {
       const N = FX.BURST.SHARDS, fx = { root: bikes.get(b.id).model.root, at: new THREE.Matrix4(), seed: (b.id.length * 0.37 + this.bikes.size * 0.61) % 1, state: {} };
-      for (const kind of KINDS) fx.state[kind] = { on: false, k: 0, age: 0, gone: 99, level: 0, pulse: 99 };
-      fx.burstAge = fx.breakAge = fx.shardAge = 99;
-      fx.burstKind = 'boost'; fx.burstSize = 1; fx.burstInk = INKS.boost; fx.burstGlass = false;
-      fx.breakLevel = 1;
+      this.reset(fx);
       // Per shard: where it is, its speed, its size, and the axis it tumbles about.
       fx.sc = new Float32Array(N * 3); fx.sv = new Float32Array(N * 3); fx.ss = new Float32Array(N);
       fx.sa = Array.from({ length: N }, () => new THREE.Vector4());
-      fx.shardN = 0; fx.shardTime = FX.BURST.SHARD_TIME; fx.shardInk = INKS.boost;
       this.bikes.set(b.id, fx);
     }
     this.warm = 3;
   }
 
+  // A bike with nothing working on it and nothing in the air round it.
+  reset(fx) {
+    for (const kind of KINDS) fx.state[kind] = { on: false, k: 0, age: 0, gone: 99, level: 0, pulse: 99 };
+    fx.burstAge = fx.breakAge = fx.shardAge = 99;
+    fx.burstKind = 'boost'; fx.burstSize = 1; fx.burstInk = INKS.boost; fx.burstGlass = false;
+    fx.breakLevel = 1;
+    fx.shardN = 0; fx.shardTime = FX.BURST.SHARD_TIME; fx.shardInk = INKS.boost;
+  }
+
   // Call once a frame, after the bikes have been placed.
   update(race, time, dt) {
-    this.frame++;
-    CLOCK.value = time;
-    this.camera ??= this.scene.children.find((o) => o.isCamera) || null;
-    for (const x of this.batches) x.begin();
-    for (const b of race.bikes) { const { at, root } = this.bikes.get(b.id); at.compose(root.position, root.quaternion, size.set(1, 1, 1)); }
+    this.begin(time);
     this.updatePickups(race, time, dt);
     for (const b of race.bikes) {
       if (b.alive) this.updateBike(b, this.bikes.get(b.id), time, dt);
     }
-    if (this.warm > 0) this.warmUp(race);
-    for (const x of this.batches) x.end();
+    if (this.warm > 0) this.warmUp();
+    this.end();
   }
+
+  // A frame starts: nothing is drawn yet, and every bike's effects are where the bike is.
+  begin(time) {
+    this.frame++;
+    CLOCK.value = time;
+    this.camera ??= this.scene.children.find((o) => o.isCamera) || null;
+    for (const x of this.batches) x.begin();
+    for (const fx of this.bikes.values()) fx.at.compose(fx.root.position, fx.root.quaternion, size.set(1, 1, 1));
+  }
+  end() { for (const x of this.batches) x.end(); }
 
   updateBike(b, fx, time, dt) {
     fx.breakAge += dt;
@@ -197,9 +210,9 @@ export class PowerupFx {
 
   // For the first frames of a race everything is drawn once, too small to see, so the
   // graphics card has it all ready and the first pickup doesn't cause a hitch.
-  warmUp(race) {
+  warmUp() {
     this.warm--;
-    mat.copy(this.bikes.get(race.bikes[0].id).at).scale(size.setScalar(1e-4));
+    mat.copy(this.bikes.values().next().value.at).scale(size.setScalar(1e-4));
     for (const x of this.batches) if (!x.count) x.add(mat, INKS.boost, 1, 0.5, 0, 1);
   }
 

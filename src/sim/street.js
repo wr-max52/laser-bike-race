@@ -111,7 +111,7 @@ function collide(street, b) {
     if (!o) return;
     if (o.wreck) {
       if (b.invuln > 0) return;
-      if (saved(street, b)) return;
+      if (saved(street, b, { kind: 'roadblock' })) return;
       wreck(street, b, { kind: 'roadblock' });
       return;
     }
@@ -227,10 +227,11 @@ function slipstream(street, b) {
 }
 
 // A shield takes the hit in the bike's place, and nothing else can hurt it for a moment.
-function saved(street, b) {
+// `from` is what it was saved from, as a wreck's cause would say it.
+function saved(street, b, from) {
   if (b.shield <= 0) return false;
   b.shield--; b.invuln = 1; b.stats.saves++;
-  street.events.push({ type: 'shield', id: b.id });
+  street.events.push({ type: 'shield', id: b.id, from, left: b.shield });
   return true;
 }
 
@@ -273,7 +274,7 @@ function walls(street, b) {
       struck = stretchGap(b.prevX, b.prevZ, b.x, b.z, p.x, p.z, q.x, q.z) <= TRAIL.HALF_WIDTH;
     }
     if (!struck) continue;
-    if (saved(street, b)) return;
+    if (saved(street, b, { laser: o.id })) return;
     wreck(street, b, { laser: o.id });
     if (own) return;
     o.stats.wrecks++;

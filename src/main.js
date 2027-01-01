@@ -1323,6 +1323,7 @@ const streetMode = createStreetMode({
   // A wreck is paid the moment it happens, so nothing is owed if the page is closed.
   earn(amount) { wallet.balance = wallet.balance + amount; },
   knock: showKnockout,
+  hopFx, flash: flashScreen,
   report: showStreetReport,
   leave: () => goMenu(),
 });

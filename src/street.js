@@ -2,7 +2,7 @@
 // screen. The rules are in src/sim/street.js and the city in src/sim/city.js; this file is
 // to them what main.js is to a race. main.js hands over what the two share (`g`): the
 // scene, the camera, the light, the sky and the HUD's helpers.
-import { RACE, HOP, STREET, QUALITY } from './config.js';
+import { RACE, HOP, STREET, QUALITY, FX } from './config.js';
 import { createStreet, step } from './sim/street.js';
 import { cityMap } from './sim/citymap.js';
 import { Cityscape } from './render/cityscape.js';
@@ -10,6 +10,7 @@ import { Riders } from './render/riders.js';
 import { StreetCam } from './render/streetcam.js';
 import { StreetPickups } from './render/streetpickups.js';
 import { SlipFx } from './render/slipfx.js';
+import { createStreetFx } from './streetfx.js';
 import { themeById } from './render/themes.js';
 import { steer, jumpPressed, usedJump } from './input.js';
 import * as sfx from './audio.js';
@@ -21,6 +22,7 @@ export function createStreetMode(g) {
   const before = new Map(), view = new Map();
   // Slipstream's arcs and rushing air, the race's own, told where things are on flat ground.
   const slipFx = new SlipFx(g.scene, g.camera, { flat: true, range: STREET.SLIP.RANGE });
+  const fx = createStreetFx(g, riders, cam, sfx);
   let dots = [], mapT = 0, placeDots = () => {};
   let street = null, acc = 0, scrapeAt = 0, me = null, built = 0, free = true, over = null;
 
@@ -34,7 +36,8 @@ export function createStreetMode(g) {
     me = street.bikes[0];
     city.build(street.city, g.theme());
     riders.build([{ color: player.color, look: player.look }, ...rivals.map((r) => ({ color: r.color }))]);
-    pickups.build(1 + rivals.length);
+    pickups.build(riders.seats);
+    fx.start(street);
     // The corner map: the city drawn once, and a dot for each seat moved over it.
     const map = g.$('street-map'), grid = street.city.grid;
     map.querySelector('img').src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(cityMap(street.city, { size: 264, pickups: false, start: false }));
@@ -64,6 +67,8 @@ export function createStreetMode(g) {
 
   function stop() {
     if (!street) return;
+    fx.stop();
+    cam.rest();
     street = null; me = null;
     city.dispose();
     riders.dispose();
@@ -76,6 +81,7 @@ export function createStreetMode(g) {
 
   function events() {
     for (const e of street.events) {
+      fx.event(e);
       if (e.type === 'hop' && e.id === PLAYER) sfx.hop();
       else if (e.type === 'land' && e.id === PLAYER) sfx.land();
       else if (e.type === 'scrape') {
@@ -83,9 +89,9 @@ export function createStreetMode(g) {
         if (e.id !== PLAYER) continue;
         if (e.hard) { sfx.bump(); cam.shake = 1; } else if (street.t - scrapeAt > 0.18) { scrapeAt = street.t; sfx.unstable(); cam.shake = Math.max(cam.shake, 0.3); }
       } else if (e.type === 'bump' && (e.id === PLAYER || e.other === PLAYER)) { sfx.bump(); cam.shake = 0.8; }
-      else if (e.type === 'shield' && e.id === PLAYER) { sfx.shieldBreak(); cam.shake = 0.7; g.banner('SHIELD GONE<small>IT TOOK THE HIT</small>', 1.2); }
+      else if (e.type === 'shield') { /* fx.event has it: the ring, the flash, the banner */ }
       else if (e.type === 'pickup') {
-        pickups.take(e);
+        pickups.take(e, street);
         if (e.id !== PLAYER) continue;
         if (e.kind === 'boost') { sfx.boost(e.level); g.banner(e.level > 1 ? `BOOST ×${e.level}!<small>chained</small>` : 'BOOST!', 0.9); }
         else { sfx.shieldUp(e.level); g.banner(e.level > 1 ? `SHIELD ×${e.level}` : 'SHIELD', 0.9); }
@@ -97,7 +103,7 @@ export function createStreetMode(g) {
         sfx.coins(4);
         g.banner(`+${e.amount}<small>${street.bikes.find((b) => b.id === e.from)?.name || 'RIVAL'} HIT YOUR WALL</small>`, 1.6);
       } else if (e.type === 'wreck') {
-        if (e.id !== PLAYER) { sfx.crash({ mine: false }); g.knock(e, street.events, street.bikes); continue; }
+        if (e.id !== PLAYER) { g.knock(e, street.events, street.bikes); continue; }
         sfx.crash({ mine: true });
         cam.shake = 1;
         if (free) g.banner('WRECKED<small>BACK TO THE START</small>', 2);
@@ -120,6 +126,7 @@ export function createStreetMode(g) {
       }
       step(street, { [PLAYER]: { steer: steer(), jump } });
       events();
+      fx.tick();
       // The free ride has no lives: a wrecked rider is put back at the start.
       if (free && !me.alive && street.t - me.wreckT > 1.6) {
         Object.assign(me, { ...street.city.start, alive: true, v: STREET.RIDE.SPEED * 0.6, steer: 0, trail: [], born: street.t, dist: 0, unstable: 0, hop: 0, air: false });
@@ -146,6 +153,7 @@ export function createStreetMode(g) {
     riders.update(street, now / 1000, dt, view);
     pickups.update(street, riders.seats, g.camera, now / 1000, dt);
     slipFx.update(street, dt, view, over ? null : PLAYER);
+    fx.frame(view);
     g.world.update(g.camera, now / 1000);
     g.rig.update();
 
@@ -168,7 +176,7 @@ export function createStreetMode(g) {
     g.tickBanner(dt);
     sfx.engineSet(me.alive ? { speed: me.v + 14, boost: me.boost > 0, air: me.air, steer: me.steer, t: street.t, level: 1 } : { level: 0 });
     sfx.slipSet(me.alive ? me.slip : 0);
-    g.fov(me.alive ? (me.boost > 0 ? STREET.CAMERA.FOV_BOOST : 0) + me.slip * SL.FOV : 0, dt);
+    g.fov(me.alive ? (me.boost > 0 ? STREET.CAMERA.FOV_BOOST + (me.boostTier - 1) * FX.BOOST.TIER_FOV : 0) + me.slip * SL.FOV : 0, dt);
   }
 
   // ---------- Slipstream on the HUD, as in a race ----------

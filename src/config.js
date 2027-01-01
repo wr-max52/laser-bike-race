@@ -1172,4 +1172,19 @@ export const STREET = {
     SAVE_SHAKE: 2,         // the jolt when a shield takes a hit for you
     SAVE_RING: 10,         // meters the ring of light runs out from a shield that broke
   },
+  // Wrecks: the machine and rider are thrown and tumble as in a race (WRECKS), and your own
+  // gets the race's film (WRECKS.CINE). These are only what a street needs besides
+  // (src/render/streetwrecks.js).
+  WRECK: {
+    RUN: 900,              // meters of flat ground laid out for a wreck to tumble along; it starts a third of the way in
+    NEAR: 70,              // rivals and stretches of laser wall this near the wreckage can hit it
+    WALL_REACH: 160,       // a rival this much further off may still have wall near it
+    // Buildings, cars and the rest, as wreckage meets them.
+    SOLID: { BOUNCE: 0.35, GRIP: 0.25, MACHINE: 0.7, RIDER: 0.4 }, // share of speed it comes back with, share lost along the wall, and how big each piece is, meters
+    FILM: { END: 5.6 },    // the film of your own wreck is cut shorter than a race's: the report is waiting
+    FREE_FILM: { END: 3.4 }, // and shorter still on a free ride, where you are straight back on the bike
+    CAMERA_ROOM: 1.6,      // meters a film camera keeps from anything standing in the street
+    CRANE_UP: 13,          // the fallback camera: this far above the street
+    CRANE_OUT: 5,          // and about this far to one side of the rider's line
+  },
 };

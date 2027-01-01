@@ -1132,6 +1132,28 @@ export const STREET = {
     STEER_GAIN: 2.4,       // how hard it turns toward where it wants to go
     BUMP: 1.3,             // two bikes closer than this knock each other unsteady
   },
+  // Slipstream: riding alongside a living rival's laser wall gives speed, and the closer the
+  // more, as in a race (SLIP above). The gain is zero at RANGE and full just outside the
+  // distance that wrecks (TRAIL.HALF_WIDTH). Your own wall gives nothing.
+  SLIP: {
+    RANGE: 8,              // meters to the side of a wall where the gain starts: most of a plain street's half
+    SPEED: 11.25,          // m/s added at full gain: three quarters of a tier 1 boost here, the race's share
+    CURVE: 1.4,            // above 1, the last meter is worth more than the first: +1.7 m/s at 6 m, +4.6 at 4 m, +8.2 at 2 m
+    PARALLEL: 0.7,         // the wall must run this nearly the way the bike is heading (the cosine: within about 45 degrees)
+    LEVEL: 1.5,            // meters past the end of a stretch of wall that still count as beside it
+    // Hold it and it pays out a boost: HOLD_TIME seconds at HOLD_GAIN or more (a wall
+    // within about 5 m) gives one, starting at tier HOLD_TIER (2.0 s at +21 m/s). Keep
+    // holding and the next chains a tier higher, as does any boost picked up meanwhile.
+    // Away from the wall the charge and the chain wait HOLD_GRACE seconds before they go.
+    HOLD_TIME: 2,
+    HOLD_GAIN: 0.25,
+    HOLD_TIER: 2,
+    HOLD_GRACE: 3,
+    AIR_HOLD: 1.5,         // seconds in the air that the gain and the charge are held: a hop does not break them
+    BUILD: 8,              // how fast the gain builds, per second
+    FADE: 0.9,             // and how fast it fades away from the wall: slow, so the speed carries past the rival
+    FOV: 7,                // degrees the view widens at full gain
+  },
   WALL_LIFE: 3.5,          // seconds a laser wall stays up
   OWN_WALL_AFTER: 0.45,    // a bike's own wall wrecks it too, all but the part laid in the last this many seconds
   WALL_DIES: 0.5,          // seconds a wrecked rider's wall breaks up into static for; it can't hurt anyone from the moment of the wreck

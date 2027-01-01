@@ -9,15 +9,18 @@ import { Cityscape } from './render/cityscape.js';
 import { Riders } from './render/riders.js';
 import { StreetCam } from './render/streetcam.js';
 import { StreetPickups } from './render/streetpickups.js';
+import { SlipFx } from './render/slipfx.js';
 import { themeById } from './render/themes.js';
 import { steer, jumpPressed, usedJump } from './input.js';
 import * as sfx from './audio.js';
 
-const PLAYER = 'you';
+const PLAYER = 'you', SL = STREET.SLIP;
 
 export function createStreetMode(g) {
   const city = new Cityscape(g.scene), riders = new Riders(g.scene), cam = new StreetCam(g.camera), pickups = new StreetPickups(g.scene);
   const before = new Map(), view = new Map();
+  // Slipstream's arcs and rushing air, the race's own, told where things are on flat ground.
+  const slipFx = new SlipFx(g.scene, g.camera, { flat: true, range: STREET.SLIP.RANGE });
   let dots = [], mapT = 0, placeDots = () => {};
   let street = null, acc = 0, scrapeAt = 0, me = null, built = 0, free = true, over = null;
 
@@ -65,6 +68,8 @@ export function createStreetMode(g) {
     city.dispose();
     riders.dispose();
     pickups.dispose();
+    slipFx.update({ bikes: [] }, 9, null, null);
+    g.put('hud-speedbar', 'slip', false);
     g.$('hud').classList.remove('street');
     sfx.engineStop();
   }
@@ -85,6 +90,8 @@ export function createStreetMode(g) {
         if (e.kind === 'boost') { sfx.boost(e.level); g.banner(e.level > 1 ? `BOOST ×${e.level}!<small>chained</small>` : 'BOOST!', 0.9); }
         else { sfx.shieldUp(e.level); g.banner(e.level > 1 ? `SHIELD ×${e.level}` : 'SHIELD', 0.9); }
       }
+      // A held slipstream paid out a boost.
+      else if (e.type === 'slipboost' && e.id === PLAYER) { sfx.boost(e.level); g.banner(`SLIPSTREAM KICK!<small>boost ×${e.level}</small>`, 1.1); }
       else if (e.type === 'bounty' && e.id === PLAYER) {
         g.earn(e.amount);
         sfx.coins(4);
@@ -138,6 +145,7 @@ export function createStreetMode(g) {
     city.mirror(QUALITY.STEPS[Math.min(QUALITY.STEPS.length - 1, g.quality())].reflect);
     riders.update(street, now / 1000, dt, view);
     pickups.update(street, riders.seats, g.camera, now / 1000, dt);
+    slipFx.update(street, dt, view, over ? null : PLAYER);
     g.world.update(g.camera, now / 1000);
     g.rig.update();
 
@@ -145,7 +153,8 @@ export function createStreetMode(g) {
     g.put('street-sub', 'text', free ? `SEED ${street.seed}` : `${me.stats.wrecks} WRECK${me.stats.wrecks === 1 ? '' : 'S'} · JOINED ${STREET.ANTE}`);
     if ((mapT -= dt) <= 0) { mapT = 0.12; placeDots(); }
     const times = (n) => (n > 1 ? ` ×${n}` : ''), tier = (n) => (n > 1 ? ` t${n}` : '');
-    g.put('hud-powers', 'html', (me.alive && me.boost > 0 ? `<span class="pw boost${tier(me.boostTier)}">BOOST${times(me.boostTier)}</span>` : '') + (me.alive && me.shield > 0 ? `<span class="pw shield${tier(me.shield)}">SHIELD${times(me.shield)}</span>` : ''));
+    g.put('hud-powers', 'html', (me.alive && me.boost > 0 ? `<span class="pw boost${tier(me.boostTier)}">BOOST${times(me.boostTier)}</span>` : '') + (me.alive && me.shield > 0 ? `<span class="pw shield${tier(me.shield)}">SHIELD${times(me.shield)}</span>` : '') + slipTag());
+    g.put('hud-speedbar', 'slip', me.alive && me.slip * 3 - 0.15 > 0 && !(me.boost > 0));
     // The HUD: speed and the jump bar, as in a race.
     const ready = me.hopCd <= 0;
     g.put('jump-bar', 'hidden', !me.alive);
@@ -158,7 +167,24 @@ export function createStreetMode(g) {
     g.put('warn', 'hidden', !(me.alive && me.unstable > 0));
     g.tickBanner(dt);
     sfx.engineSet(me.alive ? { speed: me.v + 14, boost: me.boost > 0, air: me.air, steer: me.steer, t: street.t, level: 1 } : { level: 0 });
-    g.fov(me.alive && me.boost > 0 ? STREET.CAMERA.FOV_BOOST : 0, dt);
+    sfx.slipSet(me.alive ? me.slip : 0);
+    g.fov(me.alive ? (me.boost > 0 ? STREET.CAMERA.FOV_BOOST : 0) + me.slip * SL.FOV : 0, dt);
+  }
+
+  // ---------- Slipstream on the HUD, as in a race ----------
+  // The tag comes up dim the moment a rival's wall is in range, then shows the gain in
+  // three steps and the speed it is adding. It fills from the left as a held slipstream
+  // charges toward its boost. Away from the wall, with a charge or a chain waiting, it
+  // counts down how long that is kept.
+  function slipTag() {
+    if (!me.alive) return '';
+    const slipStep = Math.min(3, Math.ceil(me.slip * 3 - 0.15));
+    const inRange = !me.air && me.wallOf !== null && me.wallDist < SL.RANGE;
+    const charge = Math.round((me.slipHold / SL.HOLD_TIME) * 20) * 5, filling = charge > 0 ? ' charging' : '';
+    if ((me.slipHold > 0 || me.slipChain > 0) && me.slipGap > 0 && me.slipGap <= SL.HOLD_GRACE) return `<span class="pw slip kept${filling}" style="--charge:${charge}%">SLIPSTREAM HELD ${Math.max(0, SL.HOLD_GRACE - me.slipGap).toFixed(1)}s</span>`;
+    if (slipStep <= 0 && !inRange) return '';
+    const plus = Math.round(SL.SPEED * me.slip * 3.6);
+    return `<span class="pw slip s${Math.max(0, slipStep)}${filling}" style="--charge:${charge}%">SLIPSTREAM ${'›'.repeat(Math.max(0, slipStep))}${plus > 0 ? ` +${plus}` : ''}</span>`;
   }
 
   // How the run went, for the report.

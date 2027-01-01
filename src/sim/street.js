@@ -6,7 +6,7 @@ import { buildCity, touching, clearAt, sees } from './city.js';
 import { mulberry32, range } from './rng.js';
 import { newMind, think } from './streetbot.js';
 
-const R = STREET.RIDE, V = STREET.RIVALS, P = STREET.PICKUPS;
+const R = STREET.RIDE, V = STREET.RIVALS, P = STREET.PICKUPS, S = STREET.SLIP;
 const hit = { solid: null, push: 0, nx: 0, nz: 0 };
 
 // `riders` are { id, name, color, isBot, seat }. The first is the player, put at the city's
@@ -34,6 +34,7 @@ export function addBike(street, who, at) {
     hop: 0, hopV: 0, air: false, airTime: 0, hopCd: 0, slip: 0, slow: 0,
     alive: true, cause: null, born: street.t,
     boost: 0, boostTier: 0, shield: 0, invuln: 0, ownSafe: 0, unstable: 0,
+    slipHold: 0, slipChain: 0, slipGap: Infinity, wallDist: Infinity, wallOf: null, wallX: 0, wallZ: 0,
     dist: 0, trail: [], trailClock: 0, earned: 0,
     stats: { top: 0, wrecks: 0, saves: 0, boosts: 0 },
   };
@@ -78,7 +79,8 @@ export function step(street, inputs) {
 
     b.boost = Math.max(0, b.boost - dt);
     if (b.boost === 0) b.boostTier = 0;
-    const target = R.SPEED * (1 - R.CORNER * Math.abs(b.steer)) + (b.boost > 0 ? P.BOOST_TIERS[b.boostTier - 1].speed : 0);
+    slipstream(street, b);
+    const target = R.SPEED * (1 - R.CORNER * Math.abs(b.steer)) + (b.boost > 0 ? P.BOOST_TIERS[b.boostTier - 1].speed : 0) + S.SPEED * b.slip;
     b.v += (target - b.v) * Math.min(1, R.RESPONSE * dt);
     if (b.v > b.stats.top) b.stats.top = b.v;
     b.x += Math.cos(b.a) * b.v * dt; b.z += Math.sin(b.a) * b.v * dt;
@@ -139,13 +141,89 @@ function collect(street, b) {
       if (b.shield >= P.SHIELD_MAX) continue; // left for somebody who can use it
       b.shield++;
     } else {
-      b.boostTier = Math.min(P.BOOST_TIERS.length, (b.boost > 0 ? b.boostTier : 0) + 1);
-      b.boost = P.BOOST_TIERS[b.boostTier - 1].time;
+      giveBoost(b);
       b.stats.boosts++;
     }
     p.takenAt = street.t; p.by = b.id;
     street.events.push({ type: 'pickup', id: b.id, kind: p.kind, pickup: p.id, x: p.x, z: p.z, level: p.kind === 'shield' ? b.shield : b.boostTier });
   }
+}
+
+// Start a boost on `b`, from a pickup or from a held slipstream, and return its tier, as
+// race.js does. It chains one tier up from a boost that is still burning. While a
+// slipstream is being held the chain also outlasts the burn: the next boost goes one up
+// from the last, however it came. `least` is the lowest tier it may start at.
+function giveBoost(b, least = 1) {
+  const holding = b.slipGap <= S.HOLD_GRACE;
+  const from = Math.max(b.boost > 0 ? b.boostTier : 0, holding ? b.slipChain : 0);
+  b.boostTier = Math.min(P.BOOST_TIERS.length, Math.max(least, from + 1));
+  b.boost = P.BOOST_TIERS[b.boostTier - 1].time;
+  b.slipChain = holding ? b.boostTier : 0;
+  return b.boostTier;
+}
+
+// ---------- Slipstream ----------
+// How much slipstream a wall `d` meters to the side gives, 0..1: nothing at S.RANGE,
+// everything just outside the distance that wrecks.
+export function slipGain(d) {
+  if (!(d < S.RANGE)) return 0;
+  const k = (S.RANGE - d) / (S.RANGE - TRAIL.HALF_WIDTH);
+  return Math.min(1, Math.max(0, k)) ** S.CURVE;
+}
+
+// The nearest stretch of a living rival's laser wall that `b` is riding alongside: level
+// with the bike, and running roughly the way it is heading (either way along it). A wall
+// across the bike's path is not a slipstream, it is a wreck about to happen. Sets
+// b.wallDist, b.wallOf and where on the wall (b.wallX, b.wallZ); wallOf is null with none.
+function wallBeside(street, b) {
+  // A stretch is up to about 4 m long, and only its newer end is looked at to throw it out.
+  const hx = Math.cos(b.a), hz = Math.sin(b.a), reach = S.RANGE + S.LEVEL + 5;
+  let best = S.RANGE;
+  b.wallOf = null;
+  for (const o of street.bikes) {
+    if (o === b || !o.alive) continue;
+    const pts = o.trail;
+    for (let k = pts.length - 1; k > 0; k--) {
+      const q = pts[k], p = pts[k - 1];
+      if (street.t - p.t > STREET.WALL_LIFE) break;
+      // Most of the wall is nowhere near: those stretches cost two comparisons each.
+      if (Math.abs(q.x - b.x) > reach || Math.abs(q.z - b.z) > reach || p.gap || q.gap) continue;
+      const ux = q.x - p.x, uz = q.z - p.z, len = Math.hypot(ux, uz);
+      if (len < 1e-6 || Math.abs(ux * hx + uz * hz) < S.PARALLEL * len) continue;
+      // How far along the stretch the bike is. A little past either end still counts, so
+      // the outside of a bend in the wall has no holes in it.
+      const along = ((b.x - p.x) * ux + (b.z - p.z) * uz) / len;
+      if (along < -S.LEVEL || along > len + S.LEVEL) continue;
+      const u = Math.max(0, Math.min(1, along / len)), wx = p.x + ux * u, wz = p.z + uz * u;
+      const d = Math.hypot(b.x - wx, b.z - wz);
+      if (d < best) { best = d; b.wallOf = o.id; b.wallX = wx; b.wallZ = wz; }
+    }
+  }
+  b.wallDist = b.wallOf === null ? Infinity : best;
+}
+
+// Riding beside a rival's wall gives speed, the closer the more, and held long enough it
+// pays out a boost, again and again. The same rules as a race's (race.js), on flat ground.
+function slipstream(street, b) {
+  const dt = RACE.TICK;
+  if (b.air) { b.wallOf = null; b.wallDist = Infinity; } else wallBeside(street, b);
+  const want = slipGain(b.wallDist);
+  // A hop does not break a slipstream: the gain and the charge are held while in the air.
+  const flying = b.air && b.airTime <= S.AIR_HOLD;
+  if (!flying) {
+    b.slip += (want - b.slip) * Math.min(1, (want > b.slip ? S.BUILD : S.FADE) * dt);
+    if (want === 0 && b.slip < 0.002) b.slip = 0;
+  }
+  // The charge and the chain wait out a short break: only S.HOLD_GRACE seconds away from
+  // any wall empties the one and ends the other.
+  if (flying) { /* held */ } else if (want >= S.HOLD_GAIN) {
+    b.slipGap = 0;
+    b.slipHold += dt;
+    if (b.slipHold >= S.HOLD_TIME - 1e-9) {
+      b.slipHold = 0;
+      street.events.push({ type: 'slipboost', id: b.id, level: giveBoost(b, S.HOLD_TIER) });
+    }
+  } else if ((b.slipGap += dt) > S.HOLD_GRACE) { b.slipHold = 0; b.slipChain = 0; }
 }
 
 // A shield takes the hit in the bike's place, and nothing else can hurt it for a moment.
@@ -290,5 +368,6 @@ export function wreck(street, b, cause) {
   b.cause = cause;
   b.wreckT = street.t;
   if (b.mind) street.fillAt = Math.max(street.fillAt, street.t + V.RESPAWN);
+  b.slip = 0; b.slipHold = 0; b.slipChain = 0; b.slipGap = Infinity; b.wallOf = null; b.wallDist = Infinity;
   street.events.push({ type: 'wreck', id: b.id, cause, x: b.x, z: b.z });
 }

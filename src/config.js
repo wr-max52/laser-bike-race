@@ -1093,6 +1093,32 @@ export const STREET = {
     DAZE: 0.7,             // seconds a bounce leaves the bike unsteady, with weaker steering
     CLEARS: 0.25,          // a hop clears anything this much lower than the bike is high
   },
+  // Rivals: who is out there with you, and how they ride (src/sim/streetbot.js).
+  RIVALS: {
+    COUNT: 5,              // rivals on the streets at once
+    HUNTERS: 0.5,          // share of them that come after you; the rest ride their own way
+    NEAR: [65, 150],       // meters from you that a rival joins at
+    START_CLEAR: 110,      // and no nearer than this when the run begins
+    FAR: 300,              // a rival this far from you is brought back nearer
+    RESPAWN: 2,            // seconds after a wreck before that rival's seat is filled again
+    SEEN_EVERY: 10,        // a rival is in front of you at least this often, in seconds
+    SEEN_WITHIN: 150,      // "in front of you": this near, in view, nothing in between
+    SEEN_CONE: 0.5,        // and no further off your heading than this (the cosine of the angle)
+    BRING_AFTER: 3.5,      // seconds without one in view before one is brought to you
+    APART: 28,             // meters a rival joins away from any other bike
+    THINK: 4,              // ticks between a rival's decisions
+    RAYS: [-1.35, -0.9, -0.5, -0.22, 0, 0.22, 0.5, 0.9, 1.35], // where it looks, in radians off its heading
+    SIGHT: 70,             // meters it looks ahead for buildings and roadblocks
+    DANGER: 24,            // with less clear road than this it turns away hard
+    WALL_SIGHT: [15, 42],  // meters it sees a laser wall from: the least skilled, the most skilled
+    SKILL: [0.2, 1],   // the range rivals' skill is drawn from
+    TURN_EVERY: [2.5, 6],  // seconds between a wandering rival's changes of mind
+    GRACE: 7,              // seconds into a run before hunters start to hunt
+    HUNT_WITHIN: 260,      // a hunter further off than this wanders
+    LEAD: 0.5,             // a hunter aims this share of the distance ahead of you, to cut across your nose
+    STEER_GAIN: 2.4,       // how hard it turns toward where it wants to go
+    BUMP: 1.3,             // two bikes closer than this knock each other unsteady
+  },
   WALL_LIFE: 3.5,          // seconds a laser wall stays up
   ARM_AFTER: 3,            // seconds after a rider appears before their wall switches on
   CAMERA: { BACK: 7.5, UP: 3.1, AHEAD: 14, TURN_RATE: 5.5, ROOM: 1.2, FOV_BOOST: 12 },

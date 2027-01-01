@@ -16,16 +16,18 @@ const PLAYER = 'you';
 export function createStreetMode(g) {
   const city = new Cityscape(g.scene), riders = new Riders(g.scene), cam = new StreetCam(g.camera);
   const before = new Map(), view = new Map();
-  let street = null, acc = 0, scrapeAt = 0, me = null, built = 0;
+  let street = null, acc = 0, scrapeAt = 0, me = null, built = 0, free = true, over = null;
 
-  // Start a ride. `player` is { color, look }.
-  function start(seed, player) {
+  // Start a ride. `player` is { color, look }. `rivals` are { name, color }; with none it is
+  // a free ride: nobody else about, no coins, and a wreck puts you back at the start.
+  function start(seed, player, rivals = []) {
     const t0 = performance.now();
     g.applyTheme(themeById('city'));
-    street = createStreet({ seed, riders: [{ id: PLAYER, name: 'YOU', color: player.color, isBot: false, seat: 0 }] });
+    free = !rivals.length; over = null;
+    street = createStreet({ seed, riders: [{ id: PLAYER, name: 'YOU', color: player.color, isBot: false, seat: 0 }], rivals: rivals.map((r, i) => ({ ...r, seat: i + 1 })) });
     me = street.bikes[0];
     city.build(street.city, g.theme());
-    riders.build([{ color: player.color, look: player.look }]);
+    riders.build([{ color: player.color, look: player.look }, ...rivals.map((r) => ({ color: r.color }))]);
     cam.ready = false;
     acc = 0;
     before.clear(); view.clear();
@@ -33,8 +35,8 @@ export function createStreetMode(g) {
     g.show('hud');
     g.$('hud').classList.add('street');
     g.$('hud').style.setProperty('--pick', player.color);
-    g.put('street-seed', 'text', String(seed));
-    g.banner('OPEN STREET<small>NEON DISTRICT · FREE RIDE</small>', 2.6);
+    g.put('street-leave', 'html', free ? 'LEAVE<small>back to the garage</small>' : 'CASH OUT<small>keep what you earned</small>');
+    g.banner(free ? 'OPEN STREET<small>NEON DISTRICT · FREE RIDE</small>' : `OPEN STREET<small>MAKE THEM HIT YOUR WALL · +${STREET.BOUNTY} A WRECK</small>`, 3);
     sfx.musicScene('race');
     sfx.engineStart();
   }
@@ -56,9 +58,18 @@ export function createStreetMode(g) {
         riders.scrape(e, me.v);
         if (e.id !== PLAYER) continue;
         if (e.hard) { sfx.bump(); cam.shake = 1; } else if (street.t - scrapeAt > 0.18) { scrapeAt = street.t; sfx.unstable(); cam.shake = Math.max(cam.shake, 0.3); }
-      } else if (e.type === 'wreck' && e.id === PLAYER) {
+      } else if (e.type === 'bump' && (e.id === PLAYER || e.other === PLAYER)) { sfx.bump(); cam.shake = 0.8; }
+      else if (e.type === 'shield' && e.id === PLAYER) sfx.unstable();
+      else if (e.type === 'bounty' && e.id === PLAYER) {
+        g.earn(e.amount);
+        sfx.coins(4);
+        g.banner(`+${e.amount}<small>${street.bikes.find((b) => b.id === e.from)?.name || 'RIVAL'} HIT YOUR WALL</small>`, 1.6);
+      } else if (e.type === 'wreck') {
+        if (e.id !== PLAYER) { sfx.crash({ mine: false }); g.knock(e, street.events, street.bikes); continue; }
         sfx.crash({ mine: true });
-        g.banner('WRECKED<small>BACK TO THE START</small>', 2);
+        cam.shake = 1;
+        if (free) g.banner('WRECKED<small>BACK TO THE START</small>', 2);
+        else { over = { why: 'wrecked', wait: 1.9 }; g.banner(`WRECKED<small>${e.cause.laser ? `${street.bikes.find((b) => b.id === e.cause.laser)?.name}'S LASER WALL` : 'A ROADBLOCK'}</small>`, 1.9); }
       }
     }
   }
@@ -78,12 +89,14 @@ export function createStreetMode(g) {
       step(street, { [PLAYER]: { steer: steer(), jump } });
       events();
       // The free ride has no lives: a wrecked rider is put back at the start.
-      if (!me.alive && street.t - me.wreckT > 1.6) {
+      if (free && !me.alive && street.t - me.wreckT > 1.6) {
         Object.assign(me, { ...street.city.start, alive: true, v: STREET.RIDE.SPEED * 0.6, steer: 0, trail: [], born: street.t, dist: 0, unstable: 0, hop: 0, air: false });
         before.delete(PLAYER);
         cam.ready = false;
       }
     }
+    // A wrecked rider's run is over: the report comes up once the blast has been seen.
+    if (over && over.wait > 0 && (over.wait -= dt) <= 0) g.report(summary());
     const mix = Math.min(1, acc / RACE.TICK);
     for (const b of street.bikes) {
       let v = view.get(b.id);
@@ -101,6 +114,8 @@ export function createStreetMode(g) {
     g.world.update(g.camera, now / 1000);
     g.rig.update();
 
+    g.put('street-val', 'text', free ? 'FREE RIDE' : `+${me.earned}`);
+    g.put('street-sub', 'text', free ? `SEED ${street.seed}` : `${me.stats.wrecks} WRECK${me.stats.wrecks === 1 ? '' : 'S'} · JOINED ${STREET.ANTE}`);
     // The HUD: speed and the jump bar, as in a race.
     const ready = me.hopCd <= 0;
     g.put('jump-bar', 'hidden', !me.alive);
@@ -116,5 +131,20 @@ export function createStreetMode(g) {
     g.fov(me.alive && me.boost > 0 ? STREET.CAMERA.FOV_BOOST : 0, dt);
   }
 
-  return { start, stop, play, get street() { return street; }, get built() { return built; }, cam, city, riders, view };
+  // How the run went, for the report.
+  function summary() {
+    const by = me.cause?.laser ? street.bikes.find((b) => b.id === me.cause.laser)?.name : null;
+    return { why: over.why, by, wrecks: me.stats.wrecks, earned: me.earned, time: over.t ?? me.wreckT, dist: me.dist, top: me.stats.top, saves: me.stats.saves, seed: street.seed };
+  }
+
+  // Leave with what has been earned. The city rides on behind the report.
+  function cashOut() {
+    if (!street || over) return;
+    if (free) return g.leave();
+    over = { why: 'cashed', wait: 0, t: street.t };
+    me.left = true; me.alive = false;
+    g.report(summary());
+  }
+
+  return { start, stop, play, cashOut, get over() { return over; }, get free() { return free; }, get street() { return street; }, get built() { return built; }, cam, city, riders, view };
 }

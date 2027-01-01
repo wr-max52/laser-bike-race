@@ -60,6 +60,7 @@
           <p id="bet-note" class="bet-note"></p>
           <button id="start" class="big">RANDOM TRACK <small>BET <span class="ante"></span></small></button>
           <button id="pick-track" class="ghost">Select track</button>
+          <button id="open-street" class="ghost street-btn"></button>
           <button id="open-shop" class="ghost">Shop <small>looks only</small></button>
           <button id="open-settings" class="ghost">Settings</button>
         </div>
@@ -142,7 +143,7 @@
   <section id="hud" class="hidden">
     <div class="hud-top">
       <!-- Open Street: what is shown in place of the two race boxes. -->
-      <div class="hud-box street-only"><div class="lbl">OPEN STREET</div><div class="val">FREE RIDE</div><div class="sub">SEED <span id="street-seed"></span></div></div>
+      <div class="hud-box street-only"><div class="lbl">OPEN STREET</div><div class="val" id="street-val">FREE RIDE</div><div class="sub" id="street-sub"></div></div>
       <button id="street-leave" class="hud-box right street-only">LEAVE<small>back to the garage</small></button>
       <div class="hud-box race-only"><div class="lbl">TIME</div><div class="val" id="hud-time">1:00</div><div class="sub">BET <span id="hud-bet"></span></div><div class="sub line">FINISH <span id="hud-line"></span></div></div>
       <!-- The running order: every racer by place, with the gap in seconds to the bike on screen. -->
@@ -173,13 +174,14 @@
 
   <section id="results" class="screen hidden">
     <div class="panel report">
-      <div class="panel-bar"><span><i class="blink"></i>RACE REPORT</span><span class="balance">CR <b id="res-balance"></b></span></div>
+      <div class="panel-bar"><span><i class="blink"></i><span id="res-kind">RACE REPORT</span></span><span class="balance">CR <b id="res-balance"></b></span></div>
       <h1 id="res-title" class="glitch"></h1>
       <div id="res-racers"></div>
       <div id="res-stats"></div>
       <div id="res-pot"></div>
       <div id="res-net"></div>
       <button id="again" class="big">RACE AGAIN <small>BET <span class="ante"></span></small></button>
+      <button id="street-again" class="big"></button>
       <button id="garage" class="ghost">Back to the garage</button>
     </div>
   </section>

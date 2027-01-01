@@ -94,7 +94,7 @@ export class Riders {
           burn.gain = FX.JET.GAIN;
         }
       }
-      if (seat.wasAlive && !b.alive) this.explode(model.root.position.clone(), model.color, model.root.quaternion, seat.wreck);
+      if (seat.wasAlive && !b.alive && !b.left) this.explode(model.root.position.clone(), model.color, model.root.quaternion, seat.wreck);
       model.root.visible = b.alive;
       this.ground.placeFlat(i, at.x, at.z, at.a, at.hop || 0, b.alive);
       seat.wasAlive = b.alive;

@@ -75,15 +75,17 @@ Code layout:
 - `src/main.js`: menu, betting, HUD, results.
 
 # Open Street (issue #151, being built)
-A second mode beside the races: ride a neon city made from a seed and wreck rivals for coins. It costs 100 to join and pays 30 for each rival that hits your laser wall, one life a run, and you leave when you like.
+A second mode beside the races: ride a neon city made from a seed and wreck rivals for coins. The OPEN STREET button in the garage starts a run.
 
-- **Built so far (part 1): the city and a free ride.** Open it with `?street` (or `?street=7` for city number 7) on the end of the address. Escape or LEAVE goes back to the garage. No coins, no rivals yet.
+- **The deal:** 100 to join. Every rival that rides into your laser wall pays you 30, straight into your wallet. Your own wall can't hurt you. You have one life: hit a rival's wall or a roadblock and the run is over. CASH OUT (or Escape) leaves whenever you like. Four wrecks cover the cost of joining. The report shows wrecks, coins and the run's net.
+- **Rivals** (`src/sim/streetbot.js`): five at a time, in the other bikes' colors. About half are hunters, who try to cut across your nose; the rest ride their own way. A wrecked rival's seat is filled again two seconds later, somewhere near you and out of sight when there is such a place. If none has been in front of you for 3.5 seconds, one is brought to a street ahead, so you see one at least every 10 seconds (a test rides six cities for two minutes each to check). Less skilled rivals see a wall later, which is how they come to hit yours. Hunters leave you alone for the first 7 seconds.
 - **The city** (`src/sim/city.js`): a grid of alleys (13 m), streets (20 m) and avenues (36 m), a round centre with a monument, one or two diagonal avenues, plazas, parking lots and courts. Some streets are built over or closed by barriers, and some have a roadblock part of the way across. Everything left open can be ridden to from the start; a test checks that in 200 cities. A city takes about 16 ms to make.
-- **The ride** (`src/sim/street.js`): the bike rides itself at 42 m/s and you steer. Buildings turn you along them (or bounce you back if you hit one head on), roadblocks wreck you, a hop clears low things. In free ride a wreck puts you back at the start.
+- **The ride** (`src/sim/street.js`): the bike rides itself at 42 m/s and you steer. Buildings turn you along them (or bounce you back if you hit one head on), roadblocks wreck you, a hop clears low things and laser walls. Two bikes that touch knock each other unsteady.
 - **The look** (`src/render/cityscape.js`): the Neon District's buildings, signs and wet road. The whole city is a handful of merged meshes, and the road mirrors the buildings by drawing them once more upside down.
-- **Numbers:** `STREET` in `src/config.js`.
+- **Numbers:** `STREET` in `src/config.js` (`STREET.RIVALS` for the rivals).
+- **Free ride:** `?street` on the end of the address (or `?street=7` for city 7) is the city alone, with no rivals and no coins, for looking round.
 - **Pictures and maps:** `node tools/street.mjs` fills `docs/shots/street` (the map of six seeds is `seeds.jpg`). `node tools/street-bench.mjs` compares a frame in the city with a frame on the Neon District circuit.
-- **Still to come:** part 2 is rivals, laser walls that wreck, the 100 and the 30, the report and the garage button. Part 3 is boosts and shields, and getting the triangle count down.
+- **Still to come:** boosts and shields to pick up, and getting the triangle count down.
 
 # Next steps
 1. **Real multiplayer:** a Node WebSocket server runs `src/sim` as the authority; players send only left/right; bots fill empty seats.

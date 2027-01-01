@@ -410,7 +410,7 @@ export class Cityscape {
       const pos = geo.attributes.position, col = geo.attributes.color;
       for (let i = 0; i < pos.count; i++) { light.at(pos.getX(i), pos.getZ(i), L); col.setXYZ(i, base + L[0], base + L[1], base + L[2]); }
     };
-    const ground = wetMaterial(asphalt(), 0.9, 0.07, 0.36);
+    const ground = wetMaterial(asphalt(), 0.9, ...STREET.WET.ROAD);
     const per = SQUARE / LIGHT, wide = g.w * g.cell, deep = g.h * g.cell;
     for (let z0 = 0; z0 < deep; z0 += SQUARE) for (let x0 = 0; x0 < wide; x0 += SQUARE) {
       const geo = new THREE.PlaneGeometry(SQUARE, SQUARE, per, per).rotateX(-Math.PI / 2).translate(g.x + x0 + SQUARE / 2, 0, g.z + z0 + SQUARE / 2), pos = geo.attributes.position, uv = geo.attributes.uv;
@@ -434,7 +434,7 @@ export class Cityscape {
     const placeGeo = places.done();
     if (placeGeo.index.count) {
       paint(placeGeo, 0.9);
-      const mesh = new THREE.Mesh(placeGeo, wetMaterial(paving(), 0.85, 0.12, 0.34));
+      const mesh = new THREE.Mesh(placeGeo, wetMaterial(paving(), 0.85, ...STREET.WET.PAVING));
       mesh.renderOrder = -2.9;
       group.add(mesh);
     }

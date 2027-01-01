@@ -10,6 +10,11 @@ import { Pass, FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 import { LOOK } from '../config.js';
 
 const VERT = 'varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+// One pixel of the scene can come out wrong: not a number at all, less than no light, or
+// brighter than anything painted (a sliver of a triangle will do it). Left alone the glow
+// blurs it over the whole picture, which goes black for a frame. So it is held to black, or
+// to the brightest there is, before anything is worked out from it.
+const SANE = 'vec3 sane(vec3 c) { return isnan(c.r + c.g + c.b) ? vec3(0.0) : clamp(c, 0.0, 512.0); }';
 
 export class Bloom extends UnrealBloomPass {
   constructor(scale) {
@@ -27,9 +32,10 @@ export class Bloom extends UnrealBloomPass {
       uniforms: this.highPassUniforms, vertexShader: VERT, depthTest: false, depthWrite: false,
       fragmentShader: `
         varying vec2 vUv; uniform sampler2D tDiffuse; uniform vec2 uTexel; uniform float luminosityThreshold, uKnee;
+        ${SANE}
         void main() {
-          vec3 c = texture2D(tDiffuse, vUv + uTexel * vec2(-1.0, -1.0)).rgb + texture2D(tDiffuse, vUv + uTexel * vec2(1.0, -1.0)).rgb
-                 + texture2D(tDiffuse, vUv + uTexel * vec2(-1.0, 1.0)).rgb + texture2D(tDiffuse, vUv + uTexel * vec2(1.0, 1.0)).rgb;
+          vec3 c = sane(texture2D(tDiffuse, vUv + uTexel * vec2(-1.0, -1.0)).rgb) + sane(texture2D(tDiffuse, vUv + uTexel * vec2(1.0, -1.0)).rgb)
+                 + sane(texture2D(tDiffuse, vUv + uTexel * vec2(-1.0, 1.0)).rgb) + sane(texture2D(tDiffuse, vUv + uTexel * vec2(1.0, 1.0)).rgb);
           c = min(c * 0.25, vec3(8.0)); // one white-hot pixel can't light up the whole screen
           float v = max(c.r, max(c.g, c.b));
           gl_FragColor = vec4(c * smoothstep(luminosityThreshold, luminosityThreshold + uKnee, v), 1.0);
@@ -105,9 +111,10 @@ export class Finish extends Pass {
       fragmentShader: `
         varying vec2 vUv; uniform sampler2D tScene, tGlow; uniform float uGlow, uContrast, uSaturation, uVignette;
         #include <tonemapping_pars_fragment>
+        ${SANE}
         void main() {
-          vec3 c = texture2D(tScene, vUv).rgb;
-          if (uGlow > 0.0) c += texture2D(tGlow, vUv).rgb;
+          vec3 c = sane(texture2D(tScene, vUv).rgb);
+          if (uGlow > 0.0) c += sane(texture2D(tGlow, vUv).rgb);
           vec2 q = vUv - 0.5;
           c *= 1.0 - uVignette * smoothstep(0.12, 0.6, dot(q, q) * 1.2);
           c = ${TONES[look.TONE] || TONES.vivid}(max(c, vec3(0.0)));

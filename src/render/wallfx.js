@@ -44,11 +44,15 @@ const VERT = `
   uniform float uClock, uLife, uHeight, uSpill, uRadius;
   uniform vec4 uBike[${MAX}];   // where the bike is along the track, is it alive, its wall's style
   uniform vec3 uColor[${MAX}];
-  varying vec4 vAt;             // across, up, meters along, part
-  varying vec4 vCol;            // color, and how much is left of it
-  varying float vStyle, vThin;
+  // "centroid": running away from the camera, a wall's top edge is a sliver thinner than a
+  // pixel. Smoothing the picture then asks for these at a point off the sliver, where they can
+  // come out thousands of times too big or below nothing, and the glow spreads that one pixel
+  // over the whole screen. This keeps them on it.
+  centroid varying vec4 vAt;    // across, up, meters along, part
+  centroid varying vec4 vCol;   // color, and how much is left of it
+  centroid varying float vStyle, vThin;
   #ifdef USE_FOG
-    varying float vFogDepth;
+    centroid varying float vFogDepth;
   #endif
   void main() {
     vec4 foot = position.x < 0.5 ? aFootA : aFootB, up = position.x < 0.5 ? aUpA : aUpB;
@@ -97,11 +101,11 @@ const VERT = `
 const FRAG = `
   uniform sampler2D uFlow;
   uniform float uClock, uGain, uSolid, uGrain;
-  varying vec4 vAt, vCol;
-  varying float vStyle, vThin;
+  centroid varying vec4 vAt, vCol;
+  centroid varying float vStyle, vThin;
   #ifdef USE_FOG
     uniform float fogNear, fogFar;
-    varying float vFogDepth;
+    centroid varying float vFogDepth;
   #endif
   float snow(vec3 p) { // a random number from 0 to 1 for each whole-number spot
     p = fract(mod(p, 1024.0) * vec3(0.1031, 0.1030, 0.0973));
@@ -134,8 +138,9 @@ const FRAG = `
     return own + mix(own, vec3(grey), 0.75) * speck * lift * (0.5 + 0.5 * snow(vec3(row, tick, floor(along * uGrain))));
   }
   void main() {
-    float h = vAt.y, s = vAt.z, left = vCol.a;
-    vec3 c = vCol.rgb, hot = mix(c, vec3(1.0), 0.72), sum;
+    // Held to what they can be on a wall, whatever the graphics card makes of a sliver.
+    float across = clamp(vAt.x, -1.0, 1.0), h = clamp(vAt.y, 0.0, 1.0), s = vAt.z, left = clamp(vCol.a, 0.0, 1.0), thin = max(vThin, 0.0);
+    vec3 c = clamp(vCol.rgb, 0.0, 1.0), hot = mix(c, vec3(1.0), 0.72), sum;
     float solid = 0.0, beat = 1.0;
     if (vStyle > 0.5 && vStyle < 1.5) {
       // Pulse: bands with a sharp bright front race along it toward the bike. Its static is added below.
@@ -144,12 +149,12 @@ const FRAG = `
       beat = 0.62 + 2.0 * p;
       c = mix(c, vec3(1.0), p * ${num(STYLES.PULSE.WHITE)});
     }
-    if (vAt.w > 1.5) sum = mix(c, vec3(1.0), 0.6 - 0.45 * abs(vAt.x)) * (1.35 - 0.6 * abs(vAt.x));
+    if (vAt.w > 1.5) sum = mix(c, vec3(1.0), 0.6 - 0.45 * abs(across)) * (1.35 - 0.6 * abs(across));
     else if (vAt.w > 0.5) {
-      float near = 1.0 - abs(vAt.x);
+      float near = 1.0 - abs(across);
       sum = c * near * near * near * ${W.SPILL_GAIN.toFixed(3)};
     } else {
-      float top = 1.0 - h, line = ${W.EDGE.toFixed(3)} + vThin;
+      float top = 1.0 - h, line = ${W.EDGE.toFixed(3)} + thin;
       float edge = smoothstep(line * 1.5, line * 0.4, top), foot = smoothstep(line * 1.6, 0.0, h);
       if (vStyle > 1.5 && vStyle < 2.5) {
         // Ember: tongues of flame that climb the wall, deep red at the foot of the dark gaps

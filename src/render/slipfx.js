@@ -23,7 +23,11 @@ const WHITE = new THREE.Color('#ffffff'), color = new THREE.Color();
 const rnd = () => Math.random() * 2 - 1;
 
 export class SlipFx {
-  constructor(scene, camera) {
+  // `flat` is for Open Street: bikes and walls are at (x, z) on flat ground, not on a
+  // track, and `range` is how far off a wall its slipstream starts there.
+  constructor(scene, camera, { flat = false, range = SLIP.RANGE } = {}) {
+    this.flat = flat;
+    this.range = range;
     this.bolts = new Bolts(scene, ARCS * (STEPS + BRANCHES * TWIG + 3));
     this.arcs = [];
     for (let i = 0; i < ARCS; i++) this.arcs.push({ left: 0, lit: 1, foot: 0.5, bend: new Float32Array((STEPS + 1) * 2), twigs: new Float32Array(BRANCHES * TWIG * 3), from: new Uint8Array(BRANCHES) });
@@ -74,8 +78,8 @@ export class SlipFx {
       let st = this.state.get(bike.id);
       if (!st) this.state.set(bike.id, st = { near: false, full: false, pulse: 99, big: false });
       // In range: a wall is within reach, whatever the gain has built to yet.
-      const near = bike.alive && !bike.air && bike.wallOf !== null && bike.wallDist < SLIP.RANGE;
-      const reach = near ? (SLIP.RANGE - bike.wallDist) / (SLIP.RANGE - TRAIL.HALF_WIDTH) : 0;
+      const near = bike.alive && !bike.air && bike.wallOf !== null && bike.wallDist < this.range;
+      const reach = near ? (this.range - bike.wallDist) / (this.range - TRAIL.HALF_WIDTH) : 0;
       // Two moments get a flash on the bike: entering range, and the gain locking in.
       if (near && !st.near) { st.pulse = 0; st.big = false; }
       if (bike.slip > V.FULL && !st.full) { st.full = true; st.pulse = 0; st.big = true; }
@@ -94,11 +98,20 @@ export class SlipFx {
         // The arc flickers; the closer to the wall, the more it holds.
         if ((arc.left -= dt) <= 0) { this.reroll(arc); arc.lit = Math.random() < 0.4 + vis * 0.6 ? 0.75 + Math.random() * 0.5 : 0.12; }
         // From the bike's flank to the wall beside it, a little above the deck.
-        let u = basisAt(race.track, at.s + ARC_AT[c], bike.wallX / race.R, 0, pos, null);
-        b.copy(pos).addScaledVector(n.set(u[0], u[1], u[2]), arc.foot);
-        u = basisAt(race.track, at.s + ARC_AT[c], at.th, 0, pos, null);
-        up.set(u[0], u[1], u[2]);
-        a.copy(pos).addScaledVector(up, 0.7);
+        if (this.flat) {
+          // On a street: the same arcs, with the wall's end of each moved along the wall
+          // as far as the bike's end is along the bike.
+          const fx = Math.cos(at.a) * ARC_AT[c], fz = Math.sin(at.a) * ARC_AT[c];
+          up.set(0, 1, 0);
+          b.set(bike.wallX + fx, arc.foot, bike.wallZ + fz);
+          a.set(at.x + fx, (at.hop || 0) + 0.7, at.z + fz);
+        } else {
+          let u = basisAt(race.track, at.s + ARC_AT[c], bike.wallX / race.R, 0, pos, null);
+          b.copy(pos).addScaledVector(n.set(u[0], u[1], u[2]), arc.foot);
+          u = basisAt(race.track, at.s + ARC_AT[c], at.th, 0, pos, null);
+          up.set(u[0], u[1], u[2]);
+          a.copy(pos).addScaledVector(up, 0.7);
+        }
         this.strike(arc, vis, st.full ? 1 : 0.55 + 0.35 * vis);
         // The glow on the bike belongs to its first arc, and carries the flash.
         if (c > 0) continue;

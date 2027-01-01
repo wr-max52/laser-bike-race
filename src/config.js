@@ -1082,8 +1082,9 @@ export const STREET = {
   RIDE: {
     SPEED: 42,             // m/s on a straight
     RESPONSE: 2.2,         // how fast speed moves toward its target
-    TURN: 2.5,             // radians a second at full lock: a circle about 17 m in radius
-    STEER_RATE: 7,         // how fast the bars follow the controls, per second
+    TURN: 1.8,             // radians a second at full lock: a circle about 20 m in radius at cornering speed
+    STEER_RATE: 4.5,       // how fast the bars turn in when a side is held, per second: a tap is a nudge
+    STEER_BACK: 10,        // and how fast they come back to straight when it is let go
     CORNER: 0.14,          // share of speed given up at full lock
     RADIUS: 0.85,          // the bike as a circle, for hitting buildings
     NOSE: 0.9,             // meters ahead of the bike's middle that circle sits
@@ -1109,15 +1110,17 @@ export const STREET = {
   // Rivals: who is out there with you, and how they ride (src/sim/streetbot.js).
   RIVALS: {
     COUNT: 5,              // rivals on the streets at once
+    SEATS: 7,              // riders they are drawn from: a wrecked one's seat waits while its wall breaks up
+    ARM_AFTER: 1,          // seconds after a rival joins before its wall switches on
     HUNTERS: 0.5,          // share of them that come after you; the rest ride their own way
     NEAR: [65, 150],       // meters from you that a rival joins at
     START_CLEAR: 110,      // and no nearer than this when the run begins
     FAR: 300,              // a rival this far from you is brought back nearer
-    RESPAWN: 2,            // seconds after a wreck before that rival's seat is filled again
+    RESPAWN: 1.5,          // seconds after a wreck before another rival joins in its place
     SEEN_EVERY: 10,        // a rival is in front of you at least this often, in seconds
     SEEN_WITHIN: 150,      // "in front of you": this near, in view, nothing in between
     SEEN_CONE: 0.5,        // and no further off your heading than this (the cosine of the angle)
-    BRING_AFTER: 3.5,      // seconds without one in view before one is brought to you
+    BRING_AFTER: 2.5,      // seconds without one in view before one is brought to you
     APART: 28,             // meters a rival joins away from any other bike
     THINK: 4,              // ticks between a rival's decisions
     RAYS: [-1.35, -0.9, -0.5, -0.22, 0, 0.22, 0.5, 0.9, 1.35], // where it looks, in radians off its heading
@@ -1132,7 +1135,59 @@ export const STREET = {
     STEER_GAIN: 2.4,       // how hard it turns toward where it wants to go
     BUMP: 1.3,             // two bikes closer than this knock each other unsteady
   },
+  // Slipstream: riding alongside a living rival's laser wall gives speed, and the closer the
+  // more, as in a race (SLIP above). The gain is zero at RANGE and full just outside the
+  // distance that wrecks (TRAIL.HALF_WIDTH). Your own wall gives nothing.
+  SLIP: {
+    RANGE: 8,              // meters to the side of a wall where the gain starts: most of a plain street's half
+    SPEED: 11.25,          // m/s added at full gain: three quarters of a tier 1 boost here, the race's share
+    CURVE: 1.4,            // above 1, the last meter is worth more than the first: +1.7 m/s at 6 m, +4.6 at 4 m, +8.2 at 2 m
+    PARALLEL: 0.7,         // the wall must run this nearly the way the bike is heading (the cosine: within about 45 degrees)
+    LEVEL: 1.5,            // meters past the end of a stretch of wall that still count as beside it
+    // Hold it and it pays out a boost: HOLD_TIME seconds at HOLD_GAIN or more (a wall
+    // within about 5 m) gives one, starting at tier HOLD_TIER (2.0 s at +21 m/s). Keep
+    // holding and the next chains a tier higher, as does any boost picked up meanwhile.
+    // Away from the wall the charge and the chain wait HOLD_GRACE seconds before they go.
+    HOLD_TIME: 2,
+    HOLD_GAIN: 0.25,
+    HOLD_TIER: 2,
+    HOLD_GRACE: 3,
+    AIR_HOLD: 1.5,         // seconds in the air that the gain and the charge are held: a hop does not break them
+    BUILD: 8,              // how fast the gain builds, per second
+    FADE: 0.9,             // and how fast it fades away from the wall: slow, so the speed carries past the rival
+    FOV: 7,                // degrees the view widens at full gain
+  },
   WALL_LIFE: 3.5,          // seconds a laser wall stays up
+  OWN_WALL_AFTER: 0.45,    // a bike's own wall wrecks it too, all but the part laid in the last this many seconds
+  WALL_DIES: 0.5,          // seconds a wrecked rider's wall breaks up into static for; it can't hurt anyone from the moment of the wreck
   ARM_AFTER: 3,            // seconds after a rider appears before their wall switches on
   CAMERA: { BACK: 7.5, UP: 3.1, AHEAD: 14, TURN_RATE: 5.5, ROOM: 1.2, FOV_BOOST: 12 },
+  // What is felt round the bike (src/streetfx.js). The looks themselves are the race's (FX).
+  FX: {
+    NEAR: 2.4,             // a laser wall passed closer than this is a near miss: sparks, then a whoosh
+    NEAR_SPARKS: 2,        // sparks a tick that jump from a wall to a bike this close to it
+    SLIDE_SPARKS: 2,       // sparks each time a bike slides along a building (a hard hit throws BUMP.SPARKS.COUNT)
+    NEAR_EVERY: 0.5,       // seconds between near misses that are told
+    NEAR_SHAKE: 0.8,       // how hard the closest of them jolts the view (1 is a hard bump)
+    PASS: 9,               // a rival going by within this many meters is heard
+    HEARD: 220,            // a wreck further off than this is not heard
+    HOP_SEEN: 160,         // hops and shield breaks further off than this are not drawn
+    SAVE_SHAKE: 2,         // the jolt when a shield takes a hit for you
+    SAVE_RING: 10,         // meters the ring of light runs out from a shield that broke
+  },
+  // Wrecks: the machine and rider are thrown and tumble as in a race (WRECKS), and your own
+  // gets the race's film (WRECKS.CINE). These are only what a street needs besides
+  // (src/render/streetwrecks.js).
+  WRECK: {
+    RUN: 900,              // meters of flat ground laid out for a wreck to tumble along; it starts a third of the way in
+    NEAR: 70,              // rivals and stretches of laser wall this near the wreckage can hit it
+    WALL_REACH: 160,       // a rival this much further off may still have wall near it
+    // Buildings, cars and the rest, as wreckage meets them.
+    SOLID: { BOUNCE: 0.35, GRIP: 0.25, MACHINE: 0.7, RIDER: 0.4 }, // share of speed it comes back with, share lost along the wall, and how big each piece is, meters
+    FILM: { END: 5.6 },    // the film of your own wreck is cut shorter than a race's: the report is waiting
+    FREE_FILM: { END: 3.4 }, // and shorter still on a free ride, where you are straight back on the bike
+    CAMERA_ROOM: 1.6,      // meters a film camera keeps from anything standing in the street
+    CRANE_UP: 13,          // the fallback camera: this far above the street
+    CRANE_OUT: 5,          // and about this far to one side of the rider's line
+  },
 };

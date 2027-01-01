@@ -7,7 +7,7 @@ import { streetRun } from '../src/sim/economy.js';
 import { STREET, RACE, TRAIL } from '../src/config.js';
 
 const YOU = { id: 'you', name: 'YOU', color: '#0ff', isBot: false, seat: 0 };
-const RIVALS = ['A', 'B', 'C', 'D', 'E'].map((name, i) => ({ name, color: '#fff', seat: i + 1 }));
+const RIVALS = ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((name, i) => ({ name, color: '#fff', seat: i + 1 }));
 const V = STREET.RIVALS;
 
 // The player, ridden by the same brain the rivals use, and not able to be hurt.
@@ -30,21 +30,47 @@ test('a rival is in view at least every 10 seconds, in six cities for two minute
   }
 });
 
-test('the seats are kept filled, and rivals join out of reach', () => {
+test('five rivals are kept riding, and they join out of reach', () => {
   const street = createStreet({ seed: 5, riders: [YOU], rivals: RIVALS }), me = street.player, drive = autopilot(street);
-  assert.equal(street.bikes.length, 1 + V.COUNT);
+  const riding = () => street.bikes.filter((b) => b !== me && b.alive).length;
+  assert.equal(riding(), V.COUNT);
   for (const b of street.bikes.slice(1)) assert.ok(Math.hypot(b.x - me.x, b.z - me.z) >= V.START_CLEAR, 'nobody starts on top of the player');
-  assert.equal(street.seats.filter((s) => s.role === 'hunter').length, Math.round(V.COUNT * V.HUNTERS));
-  for (let i = 0; i < 60 * 60; i++) {
+  let short = 0, longest = 0;
+  for (let i = 0; i < 60 * 90; i++) {
     step(street, drive());
     for (const e of street.events) if (e.type === 'join') {
       const b = street.bikes.find((o) => o.id === e.id);
       assert.ok(Math.hypot(b.x - me.x, b.z - me.z) >= V.NEAR[0] - 1, 'a rival joins at a distance');
     }
-    assert.ok(street.bikes.length <= 1 + V.COUNT, 'never more riders than seats');
+    assert.ok(riding() <= V.COUNT, 'never more riding than there should be');
+    assert.ok(street.bikes.length <= 1 + V.SEATS, 'never more riders than seats');
+    short = riding() < V.COUNT - 1 ? short + 1 : 0;
+    longest = Math.max(longest, short);
   }
-  const riding = street.seats.filter((s) => s.bike && (s.bike.alive || street.t - s.bike.wreckT <= V.RESPAWN + 0.1)).length;
-  assert.equal(riding, V.COUNT, 'every seat has a rider, or is about to');
+  assert.ok(longest / 60 < 4, `two short for ${(longest / 60).toFixed(1)} s at the longest`);
+  assert.ok(street.seats.some((s) => s.role === 'hunter') && street.seats.some((s) => s.role === 'wanderer'));
+});
+
+test('a wrecked rider\'s wall is gone with them: it wrecks nobody', () => {
+  for (const wrecked of [false, true]) {
+    const { street, me } = onTheAvenue();
+    const lead = addBike(street, { id: 'r', name: 'R', color: '#f00', isBot: true, seat: 1 }, { x: me.x - 14, z: me.z - 75, a: 0 });
+    lead.born = -10;
+    ride(street, 30); // its wall is across the avenue
+    if (wrecked) { lead.alive = false; lead.wreckT = street.t; }
+    ride(street, 60 * 2);
+    assert.equal(me.alive, wrecked, wrecked ? 'the wall had gone' : 'the wall was there');
+  }
+});
+
+test('the newest stretch of a wall, right behind the bike, wrecks too', () => {
+  const { street, me } = onTheAvenue();
+  ride(street, 60 * 4);
+  // Someone crosses just behind the player, nearer than the last point their wall has dropped.
+  const other = addBike(street, { id: 'r', name: 'R', color: '#f00', isBot: true, seat: 1 }, { x: me.x - 5, z: me.z + 1.4 + 42 * 0.1, a: 0 });
+  ride(street, 12);
+  assert.equal(other.alive, false);
+  assert.equal(me.earned, STREET.BOUNTY);
 });
 
 test('a rival that rides into your laser wall wrecks and pays you 30', () => {
@@ -62,12 +88,28 @@ test('a rival that rides into your laser wall wrecks and pays you 30', () => {
   assert.equal(seen.filter((e) => e.type === 'bounty' && e.id === 'you' && e.amount === 30).length, 1, 'paid once');
 });
 
-test('your own wall does nothing to you, and a wall that is not armed yet does nothing to anyone', () => {
-  const { street, me } = onTheAvenue();
-  // Ride a tight circle back through your own wall.
-  ride(street, 60 * 3.2);
-  ride(street, 60 * 6, { you: { steer: 1 } });
+test('your own wall wrecks you too, and pays nobody; a wall that is not armed yet does nothing to anyone', () => {
+  const { street, me } = onTheAvenue(3);
+  // Riding straight never touches it: only the newest of it is behind you.
+  const straight = ride(street, 60 * 4.5);
   assert.equal(me.alive, true);
+  assert.equal(straight.filter((e) => e.type === 'wreck').length, 0);
+  // Come back across the part laid a second ago.
+  const old = me.trail[me.trail.length - 20];
+  Object.assign(me, { x: old.x - 6, z: old.z, a: 0 });
+  const seen = ride(street, 20);
+  assert.equal(me.alive, false);
+  assert.deepEqual(me.cause, { laser: 'you' });
+  assert.equal(me.earned, 0);
+  assert.equal(seen.filter((e) => e.type === 'bounty').length, 0);
+
+  // Bounced straight back off a building, a bike is let through the wall right behind it.
+  const b = onTheAvenue(3);
+  ride(b.street, 60 * 4);
+  Object.assign(b.me, { a: 0 }); // turn square on to the buildings along the avenue
+  const hits = ride(b.street, 60 * 1.5);
+  assert.ok(hits.some((e) => e.type === 'scrape' && e.hard), 'it bounced');
+  assert.equal(b.me.alive, true);
 
   const fresh = onTheAvenue(2);
   ride(fresh.street, 60); // one second in: no wall yet

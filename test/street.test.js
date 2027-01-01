@@ -25,8 +25,21 @@ test('holding a side turns the bike that way, and costs a little speed', () => {
   const { street, me } = ride();
   const a0 = me.a;
   run(street, 30, { steer: 1 });
-  assert.ok(me.a > a0 + 0.8, 'turned right');
+  assert.ok(me.a > a0 + 0.55, 'turned right');
   assert.ok(me.v < R.SPEED * (1 - R.CORNER * 0.5));
+});
+
+test('the bars turn in gently and come back to straight quickly', () => {
+  const { street, me } = ride();
+  run(street, 6, { steer: 1 }); // a tap of a tenth of a second
+  assert.ok(me.steer > 0.3 && me.steer < 0.6, `a tap is a nudge: ${me.steer.toFixed(2)}`);
+  run(street, 10, { steer: 1 });
+  assert.ok(me.steer > 0.999, 'held, it is at full lock in a quarter of a second');
+  run(street, 6);
+  assert.ok(Math.abs(me.steer) < 1e-9, 'let go, it is straight again within a tenth of a second');
+  // A full turn at cornering speed is a circle about 20 m in radius.
+  const radius = (R.SPEED * (1 - R.CORNER)) / R.TURN;
+  assert.ok(radius > 18 && radius < 23, `${radius.toFixed(1)} m`);
 });
 
 test('a building never wrecks a bike: a glancing hit slides along it', () => {
@@ -94,6 +107,7 @@ test('the laser wall switches on a few seconds after a rider appears, and is not
   run(street, 4, (i) => ({ jump: i === 0 }));
   run(street, 6);
   assert.ok(me.trail[me.trail.length - 1].gap, 'none while hopping');
+  me.invuln = 99; // whatever it rides into on the way
   run(street, 600, (i) => ({ steer: i % 240 < 40 ? 1 : 0 }));
   assert.ok(me.trail.every((p) => street.t - p.t <= STREET.WALL_LIFE + 0.5 + TRAIL.SAMPLE), 'old wall is forgotten');
 });

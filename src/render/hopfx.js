@@ -14,6 +14,7 @@ const JETS = 8;
 const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), up = new THREE.Vector3(), across = new THREE.Vector3(), along = new THREE.Vector3();
 const tint = new THREE.Color(), base = new THREE.Color(), WHITE = new THREE.Color('#ffffff');
 const DOWN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
+const LAUNCH = { size: 3.2, len: 0.38, flash: false, puffs: 7 }, LAND = { size: 5, len: 0.5, flash: true, puffs: 11 };
 
 export class HopFx {
   // `styleOf(id)` gives the wall style a bike wears (src/render/looks.js), so its hop
@@ -38,11 +39,15 @@ export class HopFx {
     return wallTint(tint, this.styleOf(b.id), base.set(b.color), s, race.t);
   }
 
-  burst(race, b, { size, len, flash, puffs }) {
+  burst(race, b, look) {
     const n = basisAt(race.track, b.s, b.th, b.h, pos, quat);
-    up.set(n[0], n[1], n[2]); across.set(1, 0, 0).applyQuaternion(quat); along.set(0, 0, -1).applyQuaternion(quat);
-    const color = this.tint(race, b, b.s);
-    this.rings.add(pos, quat, color, { r0: 0.5, r1: size, life: len, gain: 1.5, white: flash ? 0.8 : 0.4, th: b.th });
+    up.set(n[0], n[1], n[2]);
+    this.puff(this.tint(race, b, b.s), b, look);
+  }
+  // The burst itself, at `pos` on ground whose up is `up`, turned like a bike there (`quat`).
+  puff(color, b, { size, len, flash, puffs }) {
+    across.set(1, 0, 0).applyQuaternion(quat); along.set(0, 0, -1).applyQuaternion(quat);
+    this.rings.add(pos, quat, color, { r0: 0.5, r1: size, life: len, gain: 1.5, white: flash ? 0.8 : 0.4, th: b.th || 0 });
     let p = this.soft.take();
     p.x = pos.x + up.x * 0.3; p.y = pos.y + up.y * 0.3; p.z = pos.z + up.z * 0.3;
     p.r0 = 1.1; p.r1 = 2.2; p.life = 0.22;
@@ -59,11 +64,36 @@ export class HopFx {
       this.soft.put(Particles.smoke(p, '#b9bccb', 0.28));
     }
   }
-  launch(race, b) { if (b) this.burst(race, b, { size: 3.2, len: 0.38, flash: false, puffs: 7 }); }
+  launch(race, b) { if (b) this.burst(race, b, LAUNCH); }
   land(race, b) {
     if (!b) return;
-    this.burst(race, b, { size: 5, len: 0.5, flash: true, puffs: 11 });
+    this.burst(race, b, LAND);
     feel('land', pos, 1); // the chase camera dips if it is following this one
+  }
+
+  // The same on flat ground (Open Street): `b` is a bike at (x, z) heading `a`, in `color`.
+  // `landed` is false for the launch.
+  flat(b, color, landed) {
+    pos.set(b.x, 0, b.z); up.set(0, 1, 0); quat.setFromAxisAngle(up, -b.a - Math.PI / 2);
+    this.puff(base.set(color), b, landed ? LAND : LAUNCH);
+    if (landed) feel('land', pos, 1);
+  }
+  // And the thruster under each bike in the air there: `each(b)` gives where it is drawn.
+  flatJets(bikes, each, colorOf) {
+    let j = 0;
+    for (const b of bikes) {
+      if (!b.alive || !b.air || j >= JETS) continue;
+      const at = each(b), hop = at.hop || 0;
+      if (hop < 0.05) continue;
+      const jet = this.jets[j++], J = jet.userData.jet;
+      jet.position.set(at.x, hop + 0.3, at.z);
+      jet.quaternion.copy(DOWN);
+      J.color.set(colorOf(b));
+      J.length = ((hop + 0.35) / FX.JET.LENGTH) * (0.92 + Math.random() * 0.16);
+      J.wide = 1; J.gain = FX.JET.GAIN;
+      jet.visible = true;
+    }
+    for (; j < JETS; j++) this.jets[j].visible = false;
   }
 
   update(race, dt, view) {

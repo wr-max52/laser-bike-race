@@ -15,6 +15,7 @@ import { Walls, STYLE_NUMBER } from './wallfx.js';
 import { jetTime } from './jet.js';
 import { inkOf } from './powerups.js';
 import { feel } from './camera.js';
+import { StreetWrecks } from './streetwrecks.js';
 import { FX, BUMP, STREET } from '../config.js';
 
 const UP = new THREE.Vector3(0, 1, 0), at3 = new THREE.Vector3(), out3 = new THREE.Vector3(), quat = new THREE.Quaternion();
@@ -48,6 +49,8 @@ export class Riders {
     this.blasts = new Blasts(this.group, this.soft, this.rings);
     this.sparks = new Sparks(this.group, 0, this.soft);
     this.ground = new Ground(this.group, this.seats.map((s) => s.model.color));
+    // What a wreck throws: the machine and its rider, tumbling on down the street.
+    this.wrecks = new StreetWrecks(this.group, this.soft, seats);
     this.scene.add(this.group);
   }
 
@@ -56,7 +59,7 @@ export class Riders {
     const ease = 1 - Math.exp(-dt * 14);
     jetTime(time);
     this.turn = (this.turn || 0) + 1;
-    this.walls.beginFlat(street.t, STREET.WALL_LIFE);
+    this.walls.beginFlat(street.t, STREET.WALL_LIFE, STREET.WALL_DIES);
     const bySeat = new Map(street.bikes.map((b) => [b.seat, b]));
     this.seats.forEach((seat, i) => {
       const b = bySeat.get(i), { model } = seat;
@@ -84,7 +87,7 @@ export class Riders {
         if (!isFar(seat.body) || (this.turn + i) % 3 === 0) { animateRider(model, motion, seat.waited); seat.waited = 0; }
         // The exhausts burn on a boost, in the boost's color.
         const boosting = b.boost > 0;
-        seat.jet = (seat.jet || 0) + ((boosting ? 1 : 0) - (seat.jet || 0)) * Math.min(1, dt * FX.SLIP_JET.RATE);
+        seat.jet = (seat.jet || 0) + ((boosting ? 1 : b.slip > FX.SLIP_JET.FROM ? b.slip : 0) - (seat.jet || 0)) * Math.min(1, dt * FX.SLIP_JET.RATE);
         model.flame.visible = boosting;
         if (boosting) {
           const more = Math.max(1, b.boostTier) - 1, burn = model.flame.children[0].userData.jet;
@@ -93,8 +96,22 @@ export class Riders {
           burn.wide = FX.JET.BOOST_WIDE * (1 + more * FX.BOOST.TIER_WIDTH);
           burn.gain = FX.JET.GAIN;
         }
+        // ---------- Slipstream ----------
+        // In a slipstream the exhausts light as a smaller jet in the bike's own color that
+        // grows with the gain, as in a race (actors.js), so the rider sees the push build.
+        else if (seat.jet > 0.02) {
+          const J = FX.SLIP_JET, burn = model.flame.children[0].userData.jet;
+          model.flame.visible = true;
+          burn.color.copy(model.color);
+          burn.length = (J.LENGTH[0] + (J.LENGTH[1] - J.LENGTH[0]) * seat.jet) * (1 - J.FLICKER / 2 + Math.random() * J.FLICKER);
+          burn.wide = J.WIDTH[0] + (J.WIDTH[1] - J.WIDTH[0]) * seat.jet;
+          burn.gain = FX.JET.GAIN * (0.45 + 0.55 * seat.jet);
+        }
       }
-      if (seat.wasAlive && !b.alive && !b.left) this.explode(model.root.position.clone(), model.color, model.root.quaternion, seat.wreck);
+      if (seat.wasAlive && !b.alive && !b.left) {
+        this.explode(model.root.position.clone(), model.color, model.root.quaternion, seat.wreck);
+        this.wrecks.throw(street, b, at, i, view);
+      }
       model.root.visible = b.alive;
       this.ground.placeFlat(i, at.x, at.z, at.a, at.hop || 0, b.alive);
       seat.wasAlive = b.alive;
@@ -102,25 +119,30 @@ export class Riders {
     });
     this.walls.end();
     this.sparks.update(dt);
+    this.wrecks.update(street, dt, view);
+    for (const bump of this.wrecks.bumps) this.explode(bump.at, bump.color, bump.quat, 'bump');
     this.blasts.update(dt);
     this.soft.update(dt);
     this.rings.update(dt);
   }
 
-  // Sparks where a bike has scraped something: `e` is the street's 'scrape' event.
-  scrape(e, speed) {
+  // Sparks where a bike has scraped something: `e` is the street's 'scrape' event. A hard
+  // hit throws the burst a race's bump does; a slide throws a few each time, which adds up
+  // to a stream. (BUMP.SPARKS counts sparks, not seconds: its RATE is 1.)
+  scrape(e, speed, sparks = e.hard ? BUMP.SPARKS.COUNT : STREET.FX.SLIDE_SPARKS) {
     at3.set(e.x, 0.5, e.z);
     out3.set(e.nx, 0, e.nz);
-    this.sparks.emit('scrape' + e.id, e.hard ? 0.09 : 0.03, at3, UP, out3, speed * 0.12, e.hard ? 1.4 : 1, BUMP.SPARKS);
+    this.sparks.emit('scrape' + e.id, sparks, at3, UP, out3, speed * 0.12, e.hard ? 1.4 : 1, BUMP.SPARKS);
   }
 
   explode(at, color, q, look) {
     this.blasts.explode(at, color, q, look);
-    feel('blast', at, 1);
+    if (look !== 'bump') feel('blast', at, look === 'supernova' ? 1.3 : 1);
   }
 
   dispose() {
     if (!this.group) return;
+    this.wrecks.dispose();
     this.group.traverse((o) => {
       if (!o.isSprite) o.geometry?.dispose();
       for (const m of [].concat(o.material || [])) disposeMaterial(m);

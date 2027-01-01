@@ -1,6 +1,6 @@
 // Antes and payouts. Everyone antes the same amount; the house takes its cut from
 // every ante; whoever is still alive at the end splits what is left.
-import { ECONOMY, FINISH } from '../config.js';
+import { ECONOMY, FINISH, STREET } from '../config.js';
 
 export function settle(racerIds, survivorIds, ante = ECONOMY.ANTE, cut = ECONOMY.HOUSE_CUT, finisher = null, bonus = FINISH.BONUS, leader = null) {
   const antes = racerIds.length * ante;
@@ -38,4 +38,11 @@ export function settle(racerIds, survivorIds, ante = ECONOMY.ANTE, cut = ECONOMY
 export function mainButton(balance, ante = ECONOMY.ANTE) {
   if (balance >= ante) return { action: 'race' };
   return { action: balance < ECONOMY.ANTE ? 'refill' : 'lower' };
+}
+
+// An Open Street run, in coins: what it cost to join, what the wrecks paid, and the two
+// together. Each wreck is paid as it happens, so `net` is what the run did to the wallet.
+export function streetRun(wrecks, ante = STREET.ANTE, bounty = STREET.BOUNTY) {
+  const earned = wrecks * bounty;
+  return { ante, bounty, wrecks, earned, net: earned - ante, even: Math.ceil(ante / bounty) };
 }

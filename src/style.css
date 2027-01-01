@@ -226,7 +226,7 @@ button.track-card {
 .hud-box.right { text-align: right; border-left: 0; border-right: 3px solid var(--pink); }
 /* Open Street swaps the race's two boxes for its own. */
 #hud:not(.street) .street-only, #hud.street .race-only { display: none; }
-#street-leave { flex: none; pointer-events: auto; cursor: pointer; border-top: 0; border-bottom: 0; color: #fff; font-family: var(--display); font-weight: 700; font-size: 14px; letter-spacing: 3px; }
+#street-leave { flex: none; width: auto; white-space: nowrap; pointer-events: auto; cursor: pointer; border-top: 0; border-bottom: 0; color: #fff; font-family: var(--display); font-weight: 700; font-size: 14px; letter-spacing: 3px; }
 #street-leave small { display: block; font-family: var(--mono); font-weight: normal; font-size: 10px; letter-spacing: 1px; color: var(--mute); margin-top: 2px; }
 .hud-box .lbl { font-size: 10px; letter-spacing: 3px; color: var(--mute); }
 .hud-box .val { font-family: var(--display); font-weight: 700; font-size: 22px; letter-spacing: 1px; color: #fff; text-shadow: 0 0 10px rgba(41, 230, 255, 0.8); }
@@ -573,3 +573,10 @@ body.touch .tilt-meter i::after { top: 0; height: 100%; }
 /* Phones: a soft glow filter over a panel is re-blurred every time anything inside it
    moves (the turning bike moves every frame). The neon frame carries the look alone. */
 body.touch .panel { filter: none; }
+
+/* Open Street: its button in the garage, and its report. */
+.street-btn { border-color: #ff4fd8; color: #fff; }
+.street-btn small { color: #ff9be9; }
+#results:not(.street) #street-again, #results.street #again, #results.street #res-stats { display: none; }
+#results.street { background: rgba(4, 5, 14, 0.55); }
+#hud.street .hud-box.street-only { white-space: nowrap; }

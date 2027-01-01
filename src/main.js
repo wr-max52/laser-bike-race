@@ -8,7 +8,7 @@ import { frameAt, newFrame } from './sim/track.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { knockout } from './knockout.js';
-import { ECONOMY, RACE, COLORS, BOT_NAMES, INPUT, HOP, FINISH, PICKUPS, FX, SLIP, SHOP, SHOP_KINDS, WRECKS, BUMP, BETS, FILM, betFor, GLOW, LOOK, QUALITY } from './config.js';
+import { ECONOMY, RACE, COLORS, BOT_NAMES, INPUT, HOP, FINISH, PICKUPS, FX, SLIP, SHOP, SHOP_KINDS, WRECKS, BUMP, BETS, FILM, betFor, GLOW, LOOK, QUALITY, STREET } from './config.js';
 import { createRace, step } from './sim/race.js';
 import { createBrain, botInput } from './sim/bot.js';
 import { mulberry32 } from './sim/rng.js';
@@ -27,6 +27,7 @@ import { SlipFx } from './render/slipfx.js';
 import { FloatFx } from './render/floatfx.js';
 import { ShotFx } from './render/shotfx.js';
 import { createShop } from './shop.js';
+import { streetRun } from './sim/economy.js';
 import { createStreetMode } from './street.js';
 import * as sfx from './audio.js';
 
@@ -438,6 +439,7 @@ function renderTracks() {
 
 function renderMenu() {
   const bal = wallet.balance;
+  dressStreet('open-street', 'OPEN STREET');
   $('menu-balance').textContent = fmt(bal);
   const mine = COLORS[colorIndex];
   // The turntable wears what is being tried in the shop, or else what is equipped.
@@ -489,6 +491,9 @@ function pickBet(b) {
 }
 
 function goMenu() {
+  streetMode.stop();
+  $('results').classList.remove('street');
+  $('res-kind').textContent = 'RACE REPORT';
   mode = 'menu';
   sfx.engineStop();
   sfx.musicScene('menu');
@@ -862,8 +867,8 @@ function flashScreen() {
 
 // A line in the knockout feed. It takes itself down when its animation ends.
 const KNOCKOUTS = 2; // lines on screen at once; a new one pushes the oldest off
-function showKnockout(e) {
-  const k = knockout(e, race.events, race.bikes);
+function showKnockout(e, events = race.events, bikes = race.bikes) {
+  const k = knockout(e, events, bikes);
   if (!k) return;
   const feed = $('knockouts'), line = document.createElement('div');
   line.className = 'ko';
@@ -1300,8 +1305,10 @@ function play(dt, now) {
 }
 
 // ---------- Open Street ----------
-// A free ride through a city built from a seed (src/street.js). For now it is reached by
-// adding ?street to the address (?street=123 for a seed of your own), not from the garage.
+// A city built from a seed, ridden with rivals for coins (src/street.js). It costs
+// STREET.ANTE to join and pays STREET.BOUNTY for every rival that hits your laser wall.
+// Adding ?street to the address (?street=123 for a seed of your own) is a free ride: the
+// city alone, for looking round.
 const streetMode = createStreetMode({
   scene, camera, world, rig, $, put, banner, show,
   applyTheme, theme: () => theme,
@@ -1311,25 +1318,87 @@ const streetMode = createStreetMode({
     fovKick += (kick - fovKick) * Math.min(1, dt * 4);
     if (Math.abs(camera.fov - (baseFov + fovKick)) > 0.05) { camera.fov = baseFov + fovKick; camera.updateProjectionMatrix(); }
   },
+  // A wreck is paid the moment it happens, so nothing is owed if the page is closed.
+  earn(amount) { wallet.balance = wallet.balance + amount; },
+  knock: showKnockout,
+  report: showStreetReport,
+  leave: () => goMenu(),
 });
-function startStreet(seed = (Math.random() * 1e9) | 0) {
+// Who else is out there: the other bikes' colors, and names from the league.
+function pickRivals(rand) {
+  const colors = COLORS.map((c) => c.hex).filter((h) => h !== COLORS[colorIndex].hex), names = [...BOT_NAMES];
+  return Array.from({ length: Math.min(STREET.RIVALS.COUNT, colors.length) }, () => ({ name: names.splice(Math.floor(rand() * names.length), 1)[0], color: colors.splice(Math.floor(rand() * colors.length), 1)[0] }));
+}
+// `paid` is a run with rivals; without it, a free ride.
+function startStreet(seed = (Math.random() * 1e9) | 0, paid = false) {
   sfx.initAudio();
   if (tiltSupported() && tiltWanted() && !tiltActive()) enableTilt().then(renderTilt);
+  streetMode.stop();
+  $('results').classList.remove('street');
   // The race behind the menu is put away: the city takes its place.
   world.dispose();
   actors.dispose();
   race = null;
   mode = 'street';
-  streetMode.start(seed, { color: COLORS[colorIndex].hex, look: shop.looks() });
+  $('knockouts').innerHTML = '';
+  streetMode.start(seed, { color: COLORS[colorIndex].hex, look: shop.looks() }, paid ? pickRivals(mulberry32(seed)) : []);
   pace.hold = performance.now() + 1500;
   pace.n = pace.sum = 0;
 }
-function leaveStreet() {
-  streetMode.stop();
-  goMenu();
+// The garage's button, and the report's: pay to join, or take the free refill when short.
+function dressStreet(id, label) {
+  const short = wallet.balance < STREET.ANTE;
+  $(id).classList.toggle('refill', short);
+  $(id).innerHTML = short ? `OUT OF CREDITS <small>TAP FOR ${fmt(ECONOMY.REFILL_AMOUNT)} FREE</small>` : `${label} <small>JOIN ${fmt(STREET.ANTE)} · +${STREET.BOUNTY} A WRECK</small>`;
 }
-$('street-leave').onclick = leaveStreet;
-addEventListener('keydown', (e) => { if (e.code === 'Escape' && mode === 'street') leaveStreet(); });
+function joinStreet() {
+  if (wallet.balance < STREET.ANTE) {
+    wallet.balance = wallet.balance + ECONOMY.REFILL_AMOUNT;
+    sfx.coins(8);
+    if (mode === 'menu') renderMenu(); else { $('res-balance').textContent = fmt(wallet.balance); dressStreet('street-again', 'RIDE AGAIN'); }
+    return;
+  }
+  wallet.balance = wallet.balance - STREET.ANTE; // joining is paid for at the door
+  startStreet(undefined, true);
+}
+// The run is over: wrecked, or cashed out. The coins are already in the wallet.
+function showStreetReport(sum) {
+  const run = streetRun(sum.wrecks), kmh = Math.round(sum.top * 3.6), tile = (val, label) => `<span><b>${val}</b>${label}</span>`;
+  sfx.engineStop();
+  sfx.musicScene('results');
+  sfx.jingle(run.net > 0 ? 'win' : sum.why === 'cashed' ? 'survive' : 'lose');
+  $('res-kind').textContent = 'STREET REPORT';
+  $('res-title').textContent = sum.why === 'cashed' ? 'CASHED OUT' : 'WRECKED';
+  $('res-racers').innerHTML = `
+    <div class="res-first you ${sum.why === 'cashed' ? '' : 'dead'}" style="--c:${COLORS[colorIndex].hex}">
+      <div class="res-head">
+        <b class="pl">${sum.wrecks}</b>
+        <div class="nm">${sum.wrecks === 1 ? 'RIVAL WRECKED' : 'RIVALS WRECKED'}<small>${modelOf(COLORS[colorIndex].hex)}</small><em>${sum.why === 'cashed' ? (run.net > 0 ? 'YOU LEFT WHILE YOU WERE AHEAD' : 'YOU LEFT WITH WHAT YOU HAD') : sum.by ? `YOU HIT ${sum.by}'S LASER WALL` : 'YOU HIT A ROADBLOCK'}</em></div>
+        <div class="st ${run.earned ? 'alive' : 'dead'}">+${fmt(run.earned)}</div>
+      </div>
+      <div class="res-tiles">
+        ${tile(`${Math.floor(sum.time / 60)}:${String(Math.floor(sum.time % 60)).padStart(2, '0')}`, 'ON THE STREET')}${tile(kmh, 'KM/H TOP')}${tile(fmt(Math.round(sum.dist)), 'METERS')}${tile(sum.saves, sum.saves === 1 ? 'SHIELD SAVE' : 'SHIELD SAVES')}
+      </div>
+    </div>`;
+  $('res-stats').innerHTML = '';
+  $('res-pot').innerHTML = `
+    Joined: <b>−${fmt(run.ante)}</b><br>
+    Wrecks: ${run.wrecks} × ${fmt(run.bounty)} = <b class="bonus">+${fmt(run.earned)}</b><br>
+    ${run.wrecks >= run.even ? 'You came out ahead.' : `${run.even} wrecks cover the cost of joining.`}`;
+  $('res-net').textContent = (run.net >= 0 ? '+' : '−') + fmt(Math.abs(run.net));
+  $('res-net').className = run.net >= 0 ? 'up' : 'down';
+  $('res-balance').textContent = fmt(wallet.balance);
+  dressStreet('street-again', 'RIDE AGAIN');
+  $('results').classList.add('street');
+  show('results');
+}
+$('open-street').onclick = joinStreet;
+$('street-again').onclick = joinStreet;
+$('street-leave').onclick = () => streetMode.cashOut();
+addEventListener('keydown', (e) => {
+  if (e.code !== 'Escape' || mode !== 'street') return;
+  if (streetMode.over) goMenu(); else streetMode.cashOut();
+});
 const streetAsked = new URLSearchParams(location.search).get('street');
 
 // Wait briefly for the display fonts so the track signs are drawn with them. The
@@ -1344,4 +1413,4 @@ Promise.all([Promise.race([fontsReady, new Promise((r) => setTimeout(r, 1000))])
 });
 
 // Handy for debugging in the console.
-window.__game = { streetMode, startStreet, leaveStreet, composer, get race() { return race; }, get mode() { return mode; }, get theme() { return theme; }, get follow() { return follow; }, wallet, startRace, actors, camera, chase, renderer, get pixelRatio() { return pixelRatio; } };
+window.__game = { streetMode, startStreet, joinStreet, leaveStreet: goMenu, composer, get race() { return race; }, get mode() { return mode; }, get theme() { return theme; }, get follow() { return follow; }, wallet, startRace, actors, camera, chase, renderer, get pixelRatio() { return pixelRatio; } };

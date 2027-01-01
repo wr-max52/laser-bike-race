@@ -1311,7 +1311,7 @@ function play(dt, now) {
 // city alone, for looking round.
 const streetMode = createStreetMode({
   scene, camera, world, rig, $, put, banner, show,
-  applyTheme, theme: () => theme,
+  applyTheme, theme: () => theme, quality: () => pace.step,
   jumpLabel: PHONE ? 'JUMP' : 'JUMP  [SPACE]',
   tickBanner(dt) { if (bannerTimer > 0 && (bannerTimer -= dt) <= 0) $('banner').innerHTML = ''; },
   fov(kick, dt) {

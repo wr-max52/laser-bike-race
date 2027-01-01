@@ -2,11 +2,13 @@
 // screen. The rules are in src/sim/street.js and the city in src/sim/city.js; this file is
 // to them what main.js is to a race. main.js hands over what the two share (`g`): the
 // scene, the camera, the light, the sky and the HUD's helpers.
-import { RACE, HOP, STREET } from './config.js';
+import { RACE, HOP, STREET, QUALITY } from './config.js';
 import { createStreet, step } from './sim/street.js';
+import { cityMap } from './sim/citymap.js';
 import { Cityscape } from './render/cityscape.js';
 import { Riders } from './render/riders.js';
 import { StreetCam } from './render/streetcam.js';
+import { StreetPickups } from './render/streetpickups.js';
 import { themeById } from './render/themes.js';
 import { steer, jumpPressed, usedJump } from './input.js';
 import * as sfx from './audio.js';
@@ -14,8 +16,9 @@ import * as sfx from './audio.js';
 const PLAYER = 'you';
 
 export function createStreetMode(g) {
-  const city = new Cityscape(g.scene), riders = new Riders(g.scene), cam = new StreetCam(g.camera);
+  const city = new Cityscape(g.scene), riders = new Riders(g.scene), cam = new StreetCam(g.camera), pickups = new StreetPickups(g.scene);
   const before = new Map(), view = new Map();
+  let dots = [], mapT = 0, placeDots = () => {};
   let street = null, acc = 0, scrapeAt = 0, me = null, built = 0, free = true, over = null;
 
   // Start a ride. `player` is { color, look }. `rivals` are { name, color }; with none it is
@@ -28,6 +31,21 @@ export function createStreetMode(g) {
     me = street.bikes[0];
     city.build(street.city, g.theme());
     riders.build([{ color: player.color, look: player.look }, ...rivals.map((r) => ({ color: r.color }))]);
+    pickups.build(1 + rivals.length);
+    // The corner map: the city drawn once, and a dot for each seat moved over it.
+    const map = g.$('street-map'), grid = street.city.grid;
+    map.querySelector('img').src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(cityMap(street.city, { size: 264, pickups: false, start: false }));
+    for (const old of map.querySelectorAll('i')) old.remove();
+    dots = [player, ...rivals].map((r, i) => { const d = document.createElement('i'); d.className = i ? 'off' : 'me'; d.style.setProperty('--c', r.color); map.append(d); return d; });
+    mapT = 0;
+    placeDots = () => {
+      const bySeat = new Map(street.bikes.map((b) => [b.seat, b]));
+      dots.forEach((d, i) => {
+        const b = bySeat.get(i), on = !!b && b.alive;
+        d.classList.toggle('off', !on);
+        if (on) { d.style.left = `${(((b.x - grid.x) / (grid.w * grid.cell)) * 100).toFixed(1)}%`; d.style.top = `${(((b.z - grid.z) / (grid.h * grid.cell)) * 100).toFixed(1)}%`; }
+      });
+    };
     cam.ready = false;
     acc = 0;
     before.clear(); view.clear();
@@ -46,6 +64,7 @@ export function createStreetMode(g) {
     street = null; me = null;
     city.dispose();
     riders.dispose();
+    pickups.dispose();
     g.$('hud').classList.remove('street');
     sfx.engineStop();
   }
@@ -59,7 +78,13 @@ export function createStreetMode(g) {
         if (e.id !== PLAYER) continue;
         if (e.hard) { sfx.bump(); cam.shake = 1; } else if (street.t - scrapeAt > 0.18) { scrapeAt = street.t; sfx.unstable(); cam.shake = Math.max(cam.shake, 0.3); }
       } else if (e.type === 'bump' && (e.id === PLAYER || e.other === PLAYER)) { sfx.bump(); cam.shake = 0.8; }
-      else if (e.type === 'shield' && e.id === PLAYER) sfx.unstable();
+      else if (e.type === 'shield' && e.id === PLAYER) { sfx.shieldBreak(); cam.shake = 0.7; g.banner('SHIELD GONE<small>IT TOOK THE HIT</small>', 1.2); }
+      else if (e.type === 'pickup') {
+        pickups.take(e);
+        if (e.id !== PLAYER) continue;
+        if (e.kind === 'boost') { sfx.boost(e.level); g.banner(e.level > 1 ? `BOOST ×${e.level}!<small>chained</small>` : 'BOOST!', 0.9); }
+        else { sfx.shieldUp(e.level); g.banner(e.level > 1 ? `SHIELD ×${e.level}` : 'SHIELD', 0.9); }
+      }
       else if (e.type === 'bounty' && e.id === PLAYER) {
         g.earn(e.amount);
         sfx.coins(4);
@@ -110,12 +135,17 @@ export function createStreetMode(g) {
     }
     const at = view.get(PLAYER);
     if (me.alive && !cam.free) cam.follow(street.city, at, me.steer, me.boost > 0, dt);
+    city.mirror(QUALITY.STEPS[Math.min(QUALITY.STEPS.length - 1, g.quality())].reflect);
     riders.update(street, now / 1000, dt, view);
+    pickups.update(street, riders.seats, g.camera, now / 1000, dt);
     g.world.update(g.camera, now / 1000);
     g.rig.update();
 
     g.put('street-val', 'text', free ? 'FREE RIDE' : `+${me.earned}`);
     g.put('street-sub', 'text', free ? `SEED ${street.seed}` : `${me.stats.wrecks} WRECK${me.stats.wrecks === 1 ? '' : 'S'} · JOINED ${STREET.ANTE}`);
+    if ((mapT -= dt) <= 0) { mapT = 0.12; placeDots(); }
+    const times = (n) => (n > 1 ? ` ×${n}` : ''), tier = (n) => (n > 1 ? ` t${n}` : '');
+    g.put('hud-powers', 'html', (me.alive && me.boost > 0 ? `<span class="pw boost${tier(me.boostTier)}">BOOST${times(me.boostTier)}</span>` : '') + (me.alive && me.shield > 0 ? `<span class="pw shield${tier(me.shield)}">SHIELD${times(me.shield)}</span>` : ''));
     // The HUD: speed and the jump bar, as in a race.
     const ready = me.hopCd <= 0;
     g.put('jump-bar', 'hidden', !me.alive);
@@ -123,7 +153,7 @@ export function createStreetMode(g) {
     g.put('jump-fill', 'width', `${Math.round((1 - me.hopCd / HOP.COOLDOWN) * 50) * 2}%`);
     g.put('jump-label', 'text', ready ? g.jumpLabel : 'CHARGING');
     g.put('hud-speed', 'html', `${Math.round(me.v * 3.6)} <small>KM/H</small>`);
-    g.put('hud-speedbar', 'width', `${Math.round(Math.min(1, Math.max(0, (me.v - 10) / 60)) * 100)}%`);
+    g.put('hud-speedbar', 'width', `${Math.round(Math.min(1, Math.max(0, (me.v - 10) / 62)) * 100)}%`);
     g.put('hud-speedbar', 'boost', me.boost > 0);
     g.put('warn', 'hidden', !(me.alive && me.unstable > 0));
     g.tickBanner(dt);

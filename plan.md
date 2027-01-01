@@ -74,7 +74,7 @@ Code layout:
 - `src/render/`: Three.js scenery, bikes, trails, camera, the garage turntable. All textures are drawn in code.
 - `src/main.js`: menu, betting, HUD, results.
 
-# Open Street (issue #151, being built)
+# Open Street (issue #151)
 A second mode beside the races: ride a neon city made from a seed and wreck rivals for coins. The OPEN STREET button in the garage starts a run.
 
 - **The deal:** 100 to join. Every rival that rides into your laser wall pays you 30, straight into your wallet. Your own wall can't hurt you. You have one life: hit a rival's wall or a roadblock and the run is over. CASH OUT (or Escape) leaves whenever you like. Four wrecks cover the cost of joining. The report shows wrecks, coins and the run's net.
@@ -84,8 +84,10 @@ A second mode beside the races: ride a neon city made from a seed and wreck riva
 - **The look** (`src/render/cityscape.js`): the Neon District's buildings, signs and wet road. The whole city is a handful of merged meshes, and the road mirrors the buildings by drawing them once more upside down.
 - **Numbers:** `STREET` in `src/config.js` (`STREET.RIVALS` for the rivals).
 - **Free ride:** `?street` on the end of the address (or `?street=7` for city 7) is the city alone, with no rivals and no coins, for looking round.
-- **Pictures and maps:** `node tools/street.mjs` fills `docs/shots/street` (the map of six seeds is `seeds.jpg`). `node tools/street-bench.mjs` compares a frame in the city with a frame on the Neon District circuit.
-- **Still to come:** boosts and shields to pick up, and getting the triangle count down.
+- **Pictures and maps:** `node tools/street.mjs` fills `docs/shots/street` (the map of six seeds is `seeds.jpg`), and `node tools/street-run.mjs` adds a paid run: the garage, rivals, pickups and the report. `node tools/street-bench.mjs` compares a frame in the city with a frame on the Neon District circuit.
+- **Boosts and shields:** about 150 boosts and 40 shields lie where the seed put them: boosts in threes down avenues and round the centre, shields in alleys, plazas, parking lots and courts. A boost adds 15 m/s for 1.6 seconds; a second one while it burns moves up a tier (three tiers, as in a race, but gentler: there are corners here). A shield takes one hit from a wall or a roadblock; a bike carries two at most. A taken one is back 14 seconds later. Rivals take them too. There are no shots. Numbers: `STREET.PICKUPS`.
+- **Corner map:** the whole city under the Open Street box, with a dot for you and one for each rival.
+- **Speed:** with five rivals riding, the three measured views come to 58 to 97 draws and 73,000 to 93,000 triangles, against 93 draws and 71,000 triangles on the Neon District circuit, and the frame takes the same time on the machine it was measured on. A device that can't keep up gives up the buildings mirrored in the road at the same step as it gives up the mirrored sky in a race.
 
 # Next steps
 1. **Real multiplayer:** a Node WebSocket server runs `src/sim` as the authority; players send only left/right; bots fill empty seats.

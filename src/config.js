@@ -1093,6 +1093,16 @@ export const STREET = {
     DAZE: 0.7,             // seconds a bounce leaves the bike unsteady, with weaker steering
     CLEARS: 0.25,          // a hop clears anything this much lower than the bike is high
   },
+  // Boosts and shields, lying where the city's seed put them (city.pickups).
+  PICKUPS: {
+    RADIUS: 2.6,           // meters from one that takes it
+    BACK_AFTER: 14,        // seconds before a taken one is back
+    // Taking a boost while one is burning moves up a tier, as in a race. Gentler than a
+    // race's: there are corners here.
+    BOOST_TIERS: [{ time: 1.6, speed: 15 }, { time: 2, speed: 21 }, { time: 2.4, speed: 27 }],
+    SHIELD_MAX: 2,         // layers of shield a bike can carry
+    SEEN_WITHIN: 230,      // meters from the camera that one is drawn
+  },
   // Rivals: who is out there with you, and how they ride (src/sim/streetbot.js).
   RIVALS: {
     COUNT: 5,              // rivals on the streets at once

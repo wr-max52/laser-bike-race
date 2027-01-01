@@ -199,7 +199,7 @@ export class ChaseCam {
     const roll = this.shoot(track, R, cine.shot, w, t, c, true);
     this.pos.copy(base);
     this.up.copy(up);
-    const blind = hidden(track, this.pos, w.pos, w.s, blocks) || clearance(track, this.pos, w.s) < c.ROOM
+    const blind = this.blocked(track, this.pos, w.pos, w.s, blocks) || this.room(track, this.pos, w.s) < c.ROOM
       // A rider who has fallen too far off to make out is as good as out of sight.
       || (stage === 'off' && this.pos.distanceTo(w.pos) > c.OFF_FAR);
     cine.lost = blind ? cine.lost + dt : 0;
@@ -256,6 +256,12 @@ export class ChaseCam {
     return list;
   }
 
+  // What the director asks of a camera: is the rider hidden from it, and how much clear air
+  // does it have? On a track that is the track's own answer (sight.js). Open Street's film
+  // (render/streetwrecks.js) has buildings to ask about as well.
+  blocked(track, from, to, s, blocks) { return hidden(track, from, to, s, blocks); }
+  room(track, at, s) { return clearance(track, at, s); }
+
   // Put `base` and `up` where this shot's camera is with the rider at `w`, `t` seconds
   // into the film. A camera that flies with the rider is only moved on when `live`.
   // Returns how far the picture is rolled over.
@@ -298,8 +304,8 @@ export class ChaseCam {
     for (let i = 0; i < list.length; i++) {
       const shot = list[i];
       this.shoot(track, R, shot, w, t, c, false);
-      const room = clearance(track, base, w.s), near = base.distanceTo(w.pos);
-      const now = room >= c.ROOM && near > c.NEAR && !hidden(track, base, w.pos, w.s, blocks);
+      const room = this.room(track, base, w.s), near = base.distanceTo(w.pos);
+      const now = room >= c.ROOM && near > c.NEAR && !this.blocked(track, base, w.pos, w.s, blocks);
       let score = now ? 4 : 0;
       // Where the rider will be shortly, going on as they are, and the camera with them.
       for (let j = 0; j < c.AHEAD.length; j++) {
@@ -314,7 +320,7 @@ export class ChaseCam {
           soon.pos.set(...P).addScaledVector(n.set(...N), c.AIM);
         }
         this.shoot(track, R, shot, soon, t + dt, c, false);
-        if (clearance(track, base, soon.s) >= c.ROOM && !hidden(track, base, soon.pos, soon.s, blocks)) score += 1.5 / (j + 1);
+        if (this.room(track, base, soon.s) >= c.ROOM && !this.blocked(track, base, soon.pos, soon.s, blocks)) score += 1.5 / (j + 1);
       }
       // Earlier on the list is closer to the plan, and the crane is the last resort.
       score -= i * 0.12 + (shot.kind === 'crane' ? 1 : 0);
